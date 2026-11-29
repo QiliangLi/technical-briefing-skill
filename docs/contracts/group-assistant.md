@@ -48,6 +48,8 @@ Admission reads message metadata only, never the body.
 
 The policy has two switches: `explicit` (on or off) and the proactive mode. Its version is a hash of exactly those; a decision records the version it was made under, and a look in flight is voided when the version changes (card copy is not). `mute [duration]` pauses speaking without changing the version.
 
+Who is a member is read once a day and again, at most every five minutes, when somebody not yet known writes: a colleague who joined the group is named by their real name in reports and answered in a direct message from their first message.
+
 | Mode | What the assistant does with a discussion |
 | --- | --- |
 | `off` | does not look at it |

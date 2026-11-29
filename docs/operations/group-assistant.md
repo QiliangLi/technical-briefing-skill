@@ -93,7 +93,8 @@ python briefing.py assistant status
 
 - 群里讨论到日报没覆盖的方向时，机器人私聊发给你：讨论要点、参与人的真实
   姓名、最接近的现有专题或方向、建议新增的检索词和建议归入的位置。每条都按
-  你在 `config/topics*.yaml` 里能直接改的字段来写。
+  你在 `config/topics*.yaml` 里能直接改的字段来写。新入群的同事从第一条消息
+  起就按真实姓名记，不用等每天的名单刷新。
 - 每天至多三条私聊，其余只进台账。它只汇报，不碰日报的任何配置，专题和检索
   词改不改由你决定。
 - `python briefing.py assistant report list` 列出，`report show <编号>` 看讨论

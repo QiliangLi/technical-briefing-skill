@@ -9,7 +9,7 @@ import pytest
 from assistant_support import ALICE, BASE, BOT, CHAT, FakeTransport, World
 from briefing_skill.assistant import lark
 from briefing_skill.assistant import service as service_module
-from briefing_skill.assistant.constants import INDEX_RETRY_SECONDS, TICK_FAILURE_LIMIT
+from briefing_skill.assistant.constants import INDEX_RETRY_SECONDS, MEMBERS_REFRESH_SECONDS, TICK_FAILURE_LIMIT
 from briefing_skill.assistant.retrieval import LexicalIndex
 from briefing_skill.assistant.service import AlreadyRunning, Service, overview, request_stop, self_check
 from briefing_skill.assistant.timeutil import iso
@@ -58,12 +58,15 @@ class FakeClient:
         self.created = {key: [] for key in lark.EVENT_KEYS}
         self.queues: dict[str, deque[dict]] = {key: deque() for key in lark.EVENT_KEYS}
         self.buses_stopped = 0
+        self.roster = {ALICE: "张三"}
+        self.member_reads = 0
 
     def bot(self) -> dict[str, str]:
         return {"open_id": BOT, "app_name": "助手"}
 
     def members(self, chat_id: str) -> dict[str, str]:
-        return {ALICE: "张三"}
+        self.member_reads += 1
+        return dict(self.roster)
 
     def transport(self) -> FakeTransport:
         return self.sender
@@ -160,6 +163,54 @@ def test_a_direct_message_is_answered_only_for_a_member(world):
         "confident", "direct_non_member"
     ]
     assert world.transport.sent[-1]["chat_id"] == OTHER
+
+
+def test_somebody_who_joined_is_named_and_answered_from_their_first_message(world):
+    """The list is read once a day; a newcomer would otherwise be a label in reports and unanswered in private until tomorrow."""
+
+    service = world.service
+    service._open()
+    try:
+        service._tick()  # the daily pass reads the list: nobody new yet
+        world.client.roster = {ALICE: "张三", "ou_new": "李四"}  # they join afterwards
+        assert "ou_new" not in world.store.get_meta("members")[CHAT]
+        world.client.push(lark.MESSAGE_EVENT, message_event("om_new", int(world.now * 1000), "液冷这块现在怎么部署", sender="ou_new"))
+        service._tick()
+        world.client.push(
+            lark.MESSAGE_EVENT, message_event("om_dm", int(world.now * 1000), CONFIDENT, sender="ou_new", chat=OTHER, chat_type="p2p")
+        )
+        service._tick()
+    finally:
+        service._shutdown()
+    assert world.store.get_meta("member_names")["ou_new"] == "李四"
+    assert world.store.get_meta("members") == {CHAT: [ALICE, "ou_new"]}
+    assert [row["reason"] for row in world.store.fetchall("SELECT reason FROM dispositions ORDER BY rowid")] == [
+        "awaiting_look", "confident"
+    ]
+
+
+def test_a_stranger_who_keeps_writing_has_the_list_read_at_most_every_five_minutes(world):
+    service = world.service
+    service._open()
+    try:
+        service._tick()  # the daily pass reads the list once
+        reads = world.client.member_reads
+        moment = int(world.now * 1000)
+        for n in (1, 2, 3):
+            world.client.push(
+                lark.MESSAGE_EVENT, message_event(f"om_s{n}", moment + n, CONFIDENT, sender="ou_stranger", chat=OTHER, chat_type="p2p")
+            )
+        service._tick()
+        assert world.client.member_reads == reads + 1
+        world.advance(MEMBERS_REFRESH_SECONDS + 1)
+        world.client.push(
+            lark.MESSAGE_EVENT, message_event("om_s4", int(world.now * 1000), CONFIDENT, sender="ou_stranger", chat=OTHER, chat_type="p2p")
+        )
+        service._tick()
+        assert world.client.member_reads == reads + 2
+        assert world.reasons("blocked") == {"direct_non_member"}
+    finally:
+        service._shutdown()
 
 
 def test_backfill_recovers_a_missed_message_and_the_replies_inside_its_thread(world):

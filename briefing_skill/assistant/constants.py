@@ -52,6 +52,9 @@ REPORT_LOOKBACK_DAYS = 30
 STALE_SECONDS = 30 * 60
 BACKFILL_INTERVAL_SECONDS = 60
 BACKFILL_REWIND_SECONDS = 5
+# Members are read once a day and again when somebody not yet known writes;
+# a stranger who keeps writing does not make that a poll.
+MEMBERS_REFRESH_SECONDS = 300
 SWEEP_INTERVAL_SECONDS = 5
 CONSUMER_READY_TIMEOUT_SECONDS = 45
 CONSUMER_MIN_STABLE_SECONDS = 60

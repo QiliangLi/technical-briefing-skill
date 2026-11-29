@@ -26,6 +26,7 @@ from .constants import (
     CONSUMER_READY_TIMEOUT_SECONDS,
     INDEX_CHECK_INTERVAL_SECONDS,
     INDEX_RETRY_SECONDS,
+    MEMBERS_REFRESH_SECONDS,
     RETENTION_DAYS,
     SERVICE_TICK_SECONDS,
     STOP_TIMEOUT_SECONDS,
@@ -271,7 +272,7 @@ class Service:
         if event_key == lark.MESSAGE_EVENT:
             trigger = from_event(event, via="event", bot_ids=self.bot_ids)
             if trigger is not None:
-                self.engine.ingest(trigger)
+                self._take(trigger)
         elif event_key in lark.REACTION_EVENTS:
             note = reaction(event)
             if note is not None:
@@ -280,6 +281,29 @@ class Service:
             action = card_action(event)
             if action is not None and self.engine.on_card_action(action, self.clock())["recorded"]:
                 self._show_on_card(action["message_id"])
+
+    def _take(self, trigger: Trigger) -> dict[str, str]:
+        """Every message passes here, live or read back from history."""
+
+        self._learn_members(trigger)
+        return self.engine.ingest(trigger)
+
+    def _learn_members(self, trigger: Trigger) -> None:
+        """Members are read once a day. Somebody who joined the group since would be named by a label in
+        a report and not answered in a direct message until tomorrow, so ask again when they first write."""
+
+        if trigger.is_bot or not (trigger.is_direct or trigger.chat_id in self.config.chat_whitelist):
+            return
+        if trigger.sender_id in self.store.get_meta("member_names", {}):
+            return
+        now = self.clock()
+        if now < self._next.get("members", 0):
+            return
+        self._next["members"] = now + MEMBERS_REFRESH_SECONDS
+        try:
+            self._refresh_members()
+        except Exception:  # the names are a courtesy; the message itself must still be processed
+            pass
 
     def _show_on_card(self, message_id: str) -> None:
         try:
@@ -293,7 +317,7 @@ class Service:
         results = self.store.get_meta("backfill", {})
         for chat_id in self.config.chat_whitelist:
             results[chat_id] = backfill(
-                self.store, self.engine.ingest, self._reader(chat_id, poll_threads), chat_id=chat_id, now=now
+                self.store, self._take, self._reader(chat_id, poll_threads), chat_id=chat_id, now=now
             )
         self.store.set_meta("backfill", results)
 
