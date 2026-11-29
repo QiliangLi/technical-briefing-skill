@@ -492,7 +492,7 @@ def overview(store: Store, root: Path, config: AssistantConfig, state_dir: Path,
             "explicit": policy_meta.get("explicit", True),
             "proactive": policy_meta.get("proactive", "auto"),
             "muted_for_seconds": max(0, int((policy_meta.get("muted_until") or 0) - now)),
-            "report_to": (service.get("report_to") or {}).get("open_id"),
+            "report_to": (store.get_meta("report_to") or {}).get("open_id"),
         },
         "index": {"input_digest": index.input_digest, "documents": index.n},
         "today": {

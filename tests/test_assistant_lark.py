@@ -90,9 +90,11 @@ def test_sec_01_the_wrapper_refuses_every_identity_but_the_bot():
 
 
 def test_stopping_the_local_bus_is_the_one_command_without_an_identity(monkeypatch):
-    calls = canned(monkeypatch, [completed(json.dumps({"ok": True, "data": {}}))])
-    lark.run(CONFIG, "event", "stop")
+    calls = canned(monkeypatch, 2 * [completed("Bus stopped for cli_test (pid=1)")])  # plain text, not an envelope
+    assert lark.run(CONFIG, "event", "stop") == {"ok": True, "output": "Bus stopped for cli_test (pid=1)"}
     assert calls[0]["command"] == ["lark-cli", "event", "stop"]
+    assert lark.LarkClient(CONFIG).stop_bus() is None
+    assert calls[1]["command"] == ["lark-cli", "event", "stop"]
     with pytest.raises(lark.LarkError, match="fixed to the bot"):
         lark.run(CONFIG, "event", "stop", "--as", "user")
 
@@ -146,12 +148,21 @@ def test_the_transport_retries_unless_the_destination_is_gone(monkeypatch):
     def failure(code, message):
         return completed(stderr=json.dumps({"ok": False, "error": {"type": "api", "code": code, "message": message}}), code=1)
 
-    canned(monkeypatch, [failure(99992354, "not a valid open_message_id or not exists"), failure(99991400, "too many requests")])
+    canned(
+        monkeypatch,
+        [
+            failure(99992354, "not a valid open_message_id or not exists"),
+            failure(99991400, "too many requests"),
+            failure(230001, "This operation is not supported for this message type."),
+        ],
+    )
     transport = lark.LarkTransport(CONFIG)
     gone = transport.send(CHAT, "om_1", "x", "a", "answer")
     retry = transport.send(CHAT, "om_1", "x", "b", "answer")
-    assert (gone.status, retry.status) == ("gone", "retry")
-    assert "not exists" in gone.error and "too many requests" in retry.error
+    # A system message, say, can never be replied to: retrying it is pointless.
+    unsupported = transport.send(CHAT, "om_sys", "x", "c", "recommendation")
+    assert (gone.status, retry.status, unsupported.status) == ("gone", "retry", "gone")
+    assert "not exists" in gone.error and "too many requests" in retry.error and "not supported" in unsupported.error
 
 
 # ---- readers ----

@@ -59,7 +59,9 @@ Both switches default to on. A state directory that already holds a policy keeps
 ## Looking at discussions
 
 - A thread's first unaddressed message is looked at ten seconds later, whatever comes after it. Messages that arrive before the look is answered join it; the session sees the latest twenty.
+- A reply belongs to its thread. A standalone message belongs to the discussion of the last standalone message a person wrote in the same group, when it comes soon enough. Only what a person wrote opens or extends a discussion: a system notice, a renamed group among them, and another bot's message do not.
 - A thread has one look in flight at most, and a new one at most every thirty seconds, so a lively discussion is followed without a task for every message.
+- A look left waiting for more than thirty minutes, as after a restart or an outage, is dropped: the thread's pending messages are ignored as stale rather than joined late.
 - Nothing else gates speaking. There is no minimum of messages or speakers and no daily cap; working hours can be configured and default to all day, every day.
 - Three things still stop it: a mute, a 👎 on a reply in that thread (that thread only), and a breaker far above normal use (thirty proactive replies in an hour), which pauses speaking until the hour passes and tells the owner. A run of 👎 over the week turns the mode back to `off`.
 
@@ -109,7 +111,7 @@ Five kinds of message may leave the machine, and only through the outbox:
 - These checks run when a row is queued and again when it is about to leave. A row that fails is kept as `refused` with the reason.
 - The session writes only the framing, one or two sentences saying what in the discussion the reply answers. Titles, dates, numbers and links are the documents' own published text, taken from the index. A reply never introduces the assistant and never reports progress.
 - Length is counted in visible characters, links excluded: 700 for an answer, 600 for a contribution, 900 for an alert, 1500 for a report. Long leads are cut at a sentence end before anything is refused.
-- A contribution and a review go into the discussion's thread. An alert is one new message naming the issue, at most three picks, each with the session's sentence on what it means for the group.
+- A contribution and a review go into the discussion's thread: as a reply to its root when a person wrote it, otherwise to the last message a person wrote there, because the platform refuses to reply to some message types. An alert is one new message naming the issue, at most three picks, each with the session's sentence on what it means for the group.
 
 ## Reports to the owner
 
@@ -119,11 +121,11 @@ Five kinds of message may leave the machine, and only through the outbox:
 
 ## Outbox
 
-Every outbound message is committed together with the decision behind it and sent afterwards. The idempotency key is the outbox row ID, hashed to fit lark-cli's 50-character limit, so a retry after a crash cannot post twice. Send results map to `sent`, `retry` (up to five attempts, then `failed`), or `gone` when the destination no longer exists.
+Every outbound message is committed together with the decision behind it and sent afterwards. The idempotency key is the outbox row ID, hashed to fit lark-cli's 50-character limit, so a retry after a crash cannot post twice. Send results map to `sent`, `retry` (up to five attempts, then `failed`), or `gone` when the destination no longer exists or is a message the platform does not let be replied to.
 
 ## State and retention
 
-One SQLite ledger in the state directory: `events` (messages), `dispositions` (one per message, with its history), `threads`, `decisions`, `tasks`, `task_searches`, `outbox`, `feedback`, `registry` (card message to idea), `reports`, `cursors` (per-chat history position), `meta` (policy, members and their names, heartbeat, self-check, service) and `pause_log`. Message bodies are cleared after 30 days; hashes and counts stay. Everything under `workspace/assistant/` and `workspace/assistant-e2e/` is ignored by git.
+One SQLite ledger in the state directory: `events` (messages), `dispositions` (one per message, with its history), `threads`, `decisions`, `tasks`, `task_searches`, `outbox`, `feedback`, `registry` (card message to idea), `reports`, `cursors` (per-chat history position), `meta` (policy, members and their names, heartbeat, self-check, service) and `pause_log`. Message bodies are cleared after 30 days; hashes and counts stay. Everything under `workspace/assistant/` and `workspace/assistant-e2e/` is ignored by git. A ledger made by an older version gains the columns it lacks the first time anything opens it (`MIGRATIONS` in `store.py`); nothing is dropped or rewritten.
 
 ## lark-cli usage
 

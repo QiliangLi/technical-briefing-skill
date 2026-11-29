@@ -176,13 +176,18 @@ class Engine:
         return members
 
     def _discussion_key(self, connection: Any, trigger: Trigger) -> str:
-        """Replies join their thread; standalone messages join a time cluster."""
+        """Replies join their thread; standalone messages join a time cluster.
+
+        Only what a person wrote opens a cluster. A system notice, such as a
+        renamed group, arrives from history as a message nobody typed; a
+        discussion named by it could not be replied to.
+        """
 
         if trigger.is_reply or trigger.is_direct:
             return trigger.thread_key
         # The message itself is already stored, so look past it for the cluster.
         last = connection.execute(
-            "SELECT thread_key, created_ms FROM events WHERE chat_id=? AND is_reply=0 AND trigger_id <> ? ORDER BY created_ms DESC, trigger_id DESC LIMIT 1",
+            "SELECT thread_key, created_ms FROM events WHERE chat_id=? AND is_reply=0 AND is_bot=0 AND trigger_id <> ? ORDER BY created_ms DESC, trigger_id DESC LIMIT 1",
             (trigger.chat_id, trigger.trigger_id),
         ).fetchone()
         if last is None:
@@ -361,9 +366,15 @@ class Engine:
         )
         looked = 0
         for row in rows:
-            if now * 1000 - row["first_ms"] < DEBOUNCE_SECONDS * 1000:
+            age = now * 1000 - row["first_ms"]
+            if age < DEBOUNCE_SECONDS * 1000:
                 continue
             with self.store.transaction() as connection:
+                if age > STALE_SECONDS * 1000:
+                    # Left waiting through a restart or an outage: joining now would be odd.
+                    self._move(connection, "thread_key=?", (row["thread_key"],), "pending", "ignored", "stale", now)
+                    looked += 1
+                    continue
                 looked += self._look(connection, row["thread_key"], policy, now)
         return looked
 
@@ -721,6 +732,25 @@ class Engine:
         )
         return {"outcome": reason}
 
+    def _reply_target(self, connection: Any, thread_key: str) -> str:
+        """The message a contribution replies to.
+
+        The thread's root when a person wrote it or when the assistant knows
+        nothing about it (its own card). Otherwise the last message a person
+        wrote in the discussion: the platform refuses to reply to some message
+        types, a system notice among them.
+        """
+
+        root = thread_key.split(":", 1)[1]
+        writer = connection.execute("SELECT is_bot FROM events WHERE message_id=?", (root,)).fetchone()
+        if writer is None or not writer["is_bot"]:
+            return root
+        last = connection.execute(
+            "SELECT message_id FROM events WHERE thread_key=? AND is_bot=0 ORDER BY created_ms DESC, trigger_id DESC LIMIT 1",
+            (thread_key,),
+        ).fetchone()
+        return last["message_id"] if last else root
+
     def _apply_contribution(self, connection: Any, task: dict[str, Any], output: dict[str, Any], policy: Policy, now: float) -> dict[str, Any]:
         act = output["act"]
         thread_key = task["thread_key"]
@@ -738,7 +768,8 @@ class Engine:
                 chat_id, root = thread_key.split(":", 1)
                 outbox.enqueue(
                     self.store, connection, key=f"recommendation:{thread_key}:{int(now)}", kind="recommendation",
-                    chat_id=chat_id, reply_to=root, text=draft or "", thread_key=thread_key, now=now,
+                    chat_id=chat_id, reply_to=self._reply_target(connection, thread_key), text=draft or "",
+                    thread_key=thread_key, now=now,
                 )
                 outcome = "said"
         cited = [citation["doc_id"] for citation in output.get("items") or []]

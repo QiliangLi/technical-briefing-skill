@@ -42,7 +42,7 @@ STOP_GRACE_SECONDS = 10
 WIRE_KEY_LENGTH = 46
 # The destination will never accept the message, so retrying is pointless.
 GONE_CODES = frozenset({99992354})
-GONE_MARKERS = ("not exists", "NOT be out of the chat")
+GONE_MARKERS = ("not exists", "NOT be out of the chat", "not supported for this message type")
 
 
 class LarkError(RuntimeError):
@@ -85,6 +85,8 @@ def run(
         raise LarkError(f"lark-cli timed out after {timeout:g}s: {' '.join(args[:3])}") from exc
     except OSError as exc:
         raise LarkError(f"lark-cli could not be run: {exc}") from exc
+    if completed.returncode == 0 and args[:2] == LOCAL_COMMANDS[0]:
+        return {"ok": True, "output": completed.stdout.strip()}  # this one answers in plain text
     envelope = _parse(completed.stdout) or _parse(completed.stderr)
     if completed.returncode != 0 or not envelope.get("ok", False):
         error = envelope.get("error") or {}

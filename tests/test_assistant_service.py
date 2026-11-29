@@ -394,6 +394,9 @@ def test_status_reads_the_ledger_without_touching_the_process(world):
     assert report["service"]["heartbeat_age_seconds"] == 0
     assert report["policy"] == {"explicit": True, "proactive": "auto", "muted_for_seconds": 0, "report_to": None}
     assert report["today"] == {"dispositions": {"answered": 1}, "sent": {"answer": 1}, "decisions": {"answer:answered": 1}}
+    # The recipient set by `report to` is its own entry, not part of what the process publishes.
+    world.store.set_meta("report_to", {"open_id": "ou_owner", "chat_id": "oc_dm"})
+    assert overview(world.store, world.root, world.config, world.state, world.now)["policy"]["report_to"] == "ou_owner"
     assert report["outbox"] == {"sent": 1} and report["tasks"] == {"wakes": 0} and report["reports"] == {}
     assert report["self_check"]["ok"] and report["index"]["documents"] == world.index.n
 

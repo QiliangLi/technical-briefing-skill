@@ -2,6 +2,7 @@
 
 import json
 import re
+import sqlite3
 from datetime import datetime
 
 import pytest
@@ -13,10 +14,12 @@ from briefing_skill.assistant.constants import (
     DEBOUNCE_SECONDS,
     REPORTS_PER_DAY,
     SESSION_SEARCHES,
+    STALE_SECONDS,
     THREAD_MIN_INTERVAL_SECONDS,
 )
 from briefing_skill.assistant.policy import Policy
 from briefing_skill.assistant.replies import compose_answer, within_limit
+from briefing_skill.assistant.store import Store
 from briefing_skill.assistant.timeutil import iso
 
 KV = [(ALICE, "KV cache 卸载到内存的方案怎么做"), (BOB, "有没有人做过分层卸载"), (ALICE, "我记得有篇讲 CXL 内存池的")]
@@ -96,6 +99,37 @@ def test_join_12_a_discussion_under_a_card_carries_the_idea(world):
     assert payload["topics"] == []  # the small repository configures none
 
 
+def test_join_03b_a_look_left_waiting_through_an_outage_is_dropped(world):
+    """The process died before it could look; joining a day-old message on restart would be odd."""
+
+    world.discuss(KV)
+    world.advance(STALE_SECONDS + 1)
+    world.engine.sweep()
+    assert world.tasks(kind="contribute") == [] and world.reasons("ignored") == {"stale"}
+
+
+def test_a_ledger_from_an_older_version_is_brought_up_to_date(world, tmp_path):
+    old = tmp_path / "old.sqlite"
+    connection = sqlite3.connect(old)
+    connection.executescript(
+        """
+        CREATE TABLE threads (thread_key TEXT PRIMARY KEY, chat_id TEXT NOT NULL, root_message_id TEXT, anchor_idea_id TEXT,
+            muted_at TEXT, last_activity_ms INTEGER, last_assessed_ms INTEGER, last_recommended_ms INTEGER, updated_at TEXT NOT NULL);
+        CREATE TABLE decisions (id TEXT PRIMARY KEY, kind TEXT NOT NULL, thread_key TEXT, trigger_id TEXT, policy_version TEXT NOT NULL,
+            mode TEXT NOT NULL, outcome TEXT NOT NULL, rules_json TEXT NOT NULL, doc_ids_json TEXT NOT NULL, draft TEXT, created_at TEXT NOT NULL);
+        INSERT INTO threads VALUES('oc_x:om_old', 'oc_x', 'om_old', NULL, NULL, 1, NULL, NULL, '2026-11-01T10:00:00');
+        INSERT INTO decisions VALUES('d1', 'assess', 'oc_x:om_old', NULL, 'v', 'auto', 'recommended', '[]', '[]', NULL, '2026-11-01T10:00:00');
+        """
+    )
+    connection.close()
+
+    store = Store(old)
+    assert store.migrated == ["threads.thread_id", "threads.last_task_ms", "decisions.scores_json", "decisions.act"]
+    assert store.fetchone("SELECT * FROM threads")["last_task_ms"] is None  # the old row is kept, not rebuilt
+    assert store.fetchone("SELECT outcome, act FROM decisions") == {"outcome": "recommended", "act": None}
+    assert Store(old).migrated == []
+
+
 # ---- what it says ----
 
 
@@ -118,6 +152,33 @@ def test_join_05_it_joins_with_a_framing_and_cited_documents_in_the_thread(world
     )
     assert within_limit(said["text"], "recommendation")
     assert world.store.fetchone("SELECT outcome, act FROM decisions WHERE kind='contribute'") == {"outcome": "said", "act": "add"}
+
+
+def test_join_15_a_notice_nobody_wrote_does_not_open_a_discussion(world):
+    """A renamed-group notice arrives from history as a message nobody typed; the next message is not joined to it."""
+
+    world.new_topic()
+    assert world.say("", sender="", bot=True, via="history", message_id="om_notice")["decision"] == "blocked"
+    world.advance(60)
+    world.discuss(KV)
+    world.advance(DEBOUNCE_SECONDS + 1)
+    world.engine.sweep()
+    task = world.tasks(kind="contribute")[0]
+    assert task["thread_key"] == f"{CHAT}:om_1"  # the discussion's first message, not the notice
+    assert world.apply(task, world.contribution(task))["outcome"] == "said"
+    world.flush()
+    assert world.transport.sent[-1]["reply_to"] == "om_1"
+
+
+def test_join_16_a_discussion_under_another_bots_message_is_replied_to_where_a_person_spoke(world):
+    """The platform refuses to reply to some message types, so the reply goes to the last message a person wrote."""
+
+    world.say("", sender="ou_otherbot", bot=True, message_id="om_otherbot")
+    task = world.look(KV, root="om_otherbot")
+    assert world.apply(task, world.contribution(task))["outcome"] == "said"
+    world.flush()
+    said = world.transport.sent[-1]
+    assert (said["reply_to"], said["key"]) == ("om_3", f"recommendation:{CHAT}:om_otherbot:{int(world.now)}")
 
 
 def test_join_06_a_proposal_gets_a_structured_review(world):

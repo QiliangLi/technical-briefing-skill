@@ -172,8 +172,31 @@ CREATE TABLE IF NOT EXISTS pause_log (
 """
 
 
+# Columns added after a ledger was first created. ``CREATE TABLE IF NOT
+# EXISTS`` leaves an existing table as it was, so a ledger opened by a newer
+# version gains the columns here; nothing is ever dropped or rewritten.
+MIGRATIONS = (
+    ("threads", "thread_id", "TEXT"),
+    ("threads", "last_task_ms", "INTEGER"),
+    ("decisions", "scores_json", "TEXT NOT NULL DEFAULT '[]'"),
+    ("decisions", "act", "TEXT"),
+)
+
+
 def text_hash(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def migrate(connection: sqlite3.Connection) -> list[str]:
+    """Add the columns a ledger made by an older version lacks; returns what was added."""
+
+    added = []
+    for table, column, definition in MIGRATIONS:
+        present = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+        if present and column not in present:
+            connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+            added.append(f"{table}.{column}")
+    return added
 
 
 class Store:
@@ -184,6 +207,7 @@ class Store:
         self._connection.row_factory = sqlite3.Row
         self._connection.execute("PRAGMA journal_mode=WAL")
         self._connection.executescript(SCHEMA)
+        self.migrated = migrate(self._connection)
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
