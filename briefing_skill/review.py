@@ -9,6 +9,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from .config import ConfigBundle
 from .db import Database
 from .emailer import EmailService
+from .freshness import pinned_reference_date_field
 from .human_feedback import (
     EDITABLE_FIELDS,
     FIELD_LABELS,
@@ -76,6 +77,7 @@ def approve_issue(
         "run_id": run_id,
         "date_from": issue.get("date_from"),
         "date_to": issue.get("date_to"),
+        **pinned_reference_date_field(issue),
         "synthesis": previous.get("synthesis") or read_json(root / issue.get("synthesis_path", ""), {}),
         "layout_mode": previous.get("layout_mode", "compact"),
         "core_items": [],

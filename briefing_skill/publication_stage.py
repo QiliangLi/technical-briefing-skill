@@ -118,6 +118,7 @@ def _structured_provenance_errors(service, run_id: str) -> list[str]:
     active = service.db.fetchone(
         """
         SELECT i.id, i.run_id, i.date_to, i.issue_json_path,
+               COALESCE(i.radar_reference_date, '') AS radar_reference_date,
                rep.execution_mode
         FROM issues i
         LEFT JOIN run_execution_provenance rep ON rep.run_id=i.run_id

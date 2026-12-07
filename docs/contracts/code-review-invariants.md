@@ -13,6 +13,7 @@ Read this file when reviewing or changing pipeline state, selection and writing 
 - Flag changes that can silently drop configured sections or items, bypass selection, Evidence Gate, required Fact Check, Reader Projection, or final validation.
 - Do not replace polished reader output with raw Machine Item text.
 - Derive the report date from the active run and configured timezone. Missing or invalid upstream dates need an explicit error or documented fallback.
+- A re-dated issue may pin `radar_reference_date`, never later than `date_to`. Radar freshness and radar-direct must follow the resolved date (pin first, else `date_to`), and issue.json, the database row and radar-direct must agree on it. Never infer the date from the wall clock or from the data.
 
 ## Published email assets
 

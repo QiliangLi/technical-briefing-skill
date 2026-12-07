@@ -8,6 +8,13 @@
 
 报告日期在 active run 创建时固定（锚定 `runs.created_at`），按配置时区（`Asia/Shanghai`）解释，并被 expanded 选择、`issues.date_from/date_to`、Radar 新鲜度与 resume 全程复用——凌晨（上海 00:57 = UTC 前一天 16:57）运行的日报不会再被标成前一天，也不会在后续阶段重新读取墙上时钟。
 
+### 改期（重新标注期次日期）
+
+只改 `issues.date_from/date_to` 与 `issue/issue.json` 的同名字段，run_id 与资产路径不变，随后 `render --execute` + `validate`。Radar 直出池每次渲染都按雷达基准日期重新取 7 天窗口：
+
+- 新日期仍落在已采集数据的范围内时，热点按新窗口确定性重选，这是预期行为；
+- 新日期晚于已采集数据（窗口内没有任何已采集条目）时，重选会清空热点雷达，邮件只剩“本地近7天暂未发现可列出的热点条目”占位，发布门不拦截。要保留已定稿的热点，把 `issues.radar_reference_date` 固定为原来的 `date_to`（不得晚于新的 `date_to`），并在 `issue.json` 写入同名字段后重渲染：雷达按固定日期取窗口，发布门核对 issue.json、数据库行与 radar-direct 三方一致。要让热点跟随新日期，留空或清除该字段即可。固定只影响 Radar 新鲜度，深读条目的新鲜度与归档、知识阶段使用的期次日期仍以 `date_to` 为准。
+
 AI Hot 是不可见的上游编辑与发现服务：
 
 - 内部机器层保留真实 provider（`aihot`）、item/story ID、AI Hot URL、原始响应和内容 hash；
@@ -38,7 +45,7 @@ AI Hot 是不可见的上游编辑与发现服务：
 
 ## 日期与文案纪律
 
-- Radar 新鲜度以 active run 的报告日期（issue `date_to`，按配置时区解释日末，默认 Asia/Shanghai）为唯一基准，同一冻结 run 任何时候 resume/render 结果一致；缺失或非法报告日期、非法时区配置都直接报错，绝不回退墙上时钟或 UTC；
+- Radar 新鲜度以 active run 的雷达基准日期（默认即 issue `date_to`；改期的期次可显式固定为不晚于它的 `radar_reference_date`，见上文「改期」；按配置时区解释日末，默认 Asia/Shanghai）为唯一基准，同一冻结 run 任何时候 resume/render 结果一致；缺失或非法基准日期、固定值晚于 `date_to`、非法时区配置都直接报错，绝不回退墙上时钟或 UTC；
 - AI 日报日期只是内部召回边界：日报条目缺少自己的原始发布日期时，公开卡片不显示日期，绝不把日报日期伪装成原始发布日期；
 - 上游 `reason`（编辑推荐理由）永不进入公开文案，只保留在内部台账；公开摘要只接受 `summary`/`description` 字段；
 - 公开标题不截断：超出上限（160 字符）的标题整条淘汰；
@@ -52,7 +59,7 @@ AI Hot 是不可见的上游编辑与发现服务：
 - 数量约束：最多 8 条、每类最多 2 条、同一 story/GitHub 项目最多 1 条；合法候选不足时允许少于 5 条并记录 underfill 原因；
 - 候选池只收本期冻结响应内的观察：深度回填 `materialize_deep_backlog` 搬运的跨期 carryover 行（payload 带 `carryover_from_run`）一律不进入 radar 直出池——其上游文本锚定的是来源期的冻结输入，无法在本期 freeze 中定位，发布门会拒绝；carryover 行仍可服务于深读与附录通道；
 - 公开文案 = 冻结上游标题 + 完整摘要（或 1-2 个连续完整句子）；run 目录 `issue/radar-direct.json` 保存每条标题与摘要的 source_field/source_text_hash/span/public_text_hash，`selection_hash` 绑定冻结输入 hash、规则版本和全部公开字段 hash；
-- 发布门从冻结输入向外单向重算整条链，并以 active run 为外部锚点：freeze、radar-direct、manifest 的 `run_id` 必填且等于当前 run，active issue 的 `date_to` 必填并与数据库 `issues` 表、radar-direct 的 `reference_date` 三方一致，配置时区不可读即为失败（整套旧 run 产物复制到别的 run 目录、删除锚点字段均无法通过）；真实 freeze 文件 hash 必须与记录的 `frozen_input_sha256` 一致（含 AI Hot 条目时该 hash 必填），每条 AI Hot 卡片必须能按 item ID/URL 在 freeze 中定位到其声称的原始字段文本（支持 daily 的 `report.sections[].items` 嵌套结构和跨 lane 文案回退：定位会扫描全部同身份观察直到文本精确匹配，copy variant 记录精确 lane key），`selection_hash`（绑定 run/报告日/时区/冻结输入/持久化规则版本/含来源名在内的全部公开字段）必须存在并按记录重算一致——规则版本持久化在文档中并校验必须在显式支持集合内（顶层 `version` 即 direct-copy schema 版本），公开来源名由原始 URL 确定性重算，manifest 必须携带同一 `selection_hash` 且来源名必填（缺失即失败）；direct、manifest、DOM 三层的记录数（含空集）、radar_id 与 URL 唯一性、分类、标题、来源名、发布日期无条件逐项交叉一致，任何一层缺失/多余/重复、hash 缺失或联合篡改都使发布失败；
+- 发布门从冻结输入向外单向重算整条链，并以 active run 为外部锚点：freeze、radar-direct、manifest 的 `run_id` 必填且等于当前 run，active issue 的 `date_to` 必填并与数据库 `issues` 表一致，radar-direct 的 `reference_date` 必须等于解析后的雷达基准日期（有固定值取固定值，否则取 `date_to`），issue.json 的 `radar_reference_date` 必须与数据库行一致，配置时区不可读即为失败（整套旧 run 产物复制到别的 run 目录、删除锚点字段均无法通过）；真实 freeze 文件 hash 必须与记录的 `frozen_input_sha256` 一致（含 AI Hot 条目时该 hash 必填），每条 AI Hot 卡片必须能按 item ID/URL 在 freeze 中定位到其声称的原始字段文本（支持 daily 的 `report.sections[].items` 嵌套结构和跨 lane 文案回退：定位会扫描全部同身份观察直到文本精确匹配，copy variant 记录精确 lane key），`selection_hash`（绑定 run/报告日/时区/冻结输入/持久化规则版本/含来源名在内的全部公开字段）必须存在并按记录重算一致——规则版本持久化在文档中并校验必须在显式支持集合内（顶层 `version` 即 direct-copy schema 版本），公开来源名由原始 URL 确定性重算，manifest 必须携带同一 `selection_hash` 且来源名必填（缺失即失败）；direct、manifest、DOM 三层的记录数（含空集）、radar_id 与 URL 唯一性、分类、标题、来源名、发布日期无条件逐项交叉一致，任何一层缺失/多余/重复、hash 缺失或联合篡改都使发布失败；
 - 发送历史由 canonical `record_delivery` 写入跨期 story/item 身份（只投影最终邮件中以 Radar 卡片出现的 URL——`published_sources.section='radar-item'`，正文 Deep 来源和未发送的数据库残留都不会附着 Radar 身份）；内部台账状态记录在独立的 `ledger-status.json` sidecar（原子写入；每次 collect 重写：resume 成功清除错误、失败记录错误，冻结响应本身不可变）；发布门不信任 sidecar 自述——冻结 run 的 sidecar 必须存在且严格校验（schema 必须在支持集合内、`run_id` 绑定当前 run、`records_attempted` 非负且等于冻结观察数、损坏 JSON 即失败），并用冻结输入推导每条记录的完整审计投影（provider/lane/身份/hash/原始 payload），与 `radar_upstream_records` 数据库实际行做双向精确比对——缺失、多余（如崩溃残留的旧计划行）或内容不符都阻断；采集顺序为先冻结后写库，崩溃恢复只会留下可重放的冻结状态；active issue 的 id/run/path 在数据库、issue.json 与 manifest 三方强制一致（外来同日期 issue JSON、越出 run 目录的路径均失败）；
 - `issue_synthesis` 不再读取 radar_candidates，也不再生成 radar_signals；确定性 finalize 负责写入兼容的 `synthesis.radar_signals`（archive/Pages 继续可用）。
 

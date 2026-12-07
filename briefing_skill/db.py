@@ -163,6 +163,7 @@ CREATE TABLE IF NOT EXISTS issues (
     status TEXT NOT NULL,
     date_from TEXT,
     date_to TEXT,
+    radar_reference_date TEXT,
     subject TEXT,
     synthesis_path TEXT,
     issue_json_path TEXT,
@@ -281,6 +282,11 @@ class Database:
                 conn.execute("ALTER TABLE radar_history ADD COLUMN upstream_item_id TEXT")
             if "story_id" not in radar_history_columns:
                 conn.execute("ALTER TABLE radar_history ADD COLUMN story_id TEXT")
+            # NULL keeps the radar measured from date_to; a re-dated issue may pin
+            # the earlier date so its finalized radar survives later renders.
+            issue_columns = {row[1] for row in conn.execute("PRAGMA table_info(issues)")}
+            if "radar_reference_date" not in issue_columns:
+                conn.execute("ALTER TABLE issues ADD COLUMN radar_reference_date TEXT")
             issue_radar_columns = {row[1] for row in conn.execute("PRAGMA table_info(issue_radar_items)")}
             if "upstream_item_id" not in issue_radar_columns:
                 conn.execute("ALTER TABLE issue_radar_items ADD COLUMN upstream_item_id TEXT")

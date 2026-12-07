@@ -8,7 +8,7 @@ from urllib.parse import urlparse
 
 from .config import ConfigBundle
 from .db import Database
-from .freshness import freshness_limits, item_age_days
+from .freshness import freshness_limits, item_age_days, pinned_reference_date_field
 from .tasks import TaskService, brief_item_validation_errors, synthesis_item_payload
 from .utils import complete_sentence_excerpt, now_iso, read_json, source_url_is_resolved
 
@@ -398,6 +398,7 @@ def plan_expanded_issue(root: Path, config: ConfigBundle, db: Database, run_id: 
         "run_id": run_id,
         "date_from": issue.get("date_from"),
         "date_to": issue.get("date_to"),
+        **pinned_reference_date_field(issue),
         "layout_mode": "expanded_v2",
         "synthesis": None,
         "core_items": core_items,

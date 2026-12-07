@@ -475,6 +475,30 @@ def _candidate_from_row(
     return candidate
 
 
+def radar_reference_date(issue_data: dict[str, Any] | None) -> str:
+    """Resolve the date the 7-day freshness window is measured from.
+
+    Defaults to the active run's report date (``date_to``). An issue re-dated
+    after its content was finalized may pin ``radar_reference_date`` to the
+    earlier date so already-collected signals stay inside the window; a pin
+    later than ``date_to`` is meaningless and fails closed.
+    """
+    data = issue_data or {}
+    date_to = str(data.get("date_to") or "").strip()
+    pinned = str(data.get("radar_reference_date") or "").strip()
+    if pinned and date_to and pinned > date_to:
+        raise ValueError(
+            f"radar reference date {pinned!r} is later than the issue report date {date_to!r}"
+        )
+    reference_date = pinned or date_to
+    if not reference_date:
+        raise ValueError(
+            "direct-copy radar requires the active run report date (issue date_to); "
+            "refusing to fall back to the wall clock"
+        )
+    return reference_date
+
+
 def normalized_radar_candidates(service, run_id: str, issue_data: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     """Normalize this run's discovery rows into direct-copy candidates.
 
@@ -483,12 +507,7 @@ def normalized_radar_candidates(service, run_id: str, issue_data: dict[str, Any]
     contract only counts legal candidates. Deep and appendix collisions are
     filtered by the caller once the final issue content is known.
     """
-    reference_date = str((issue_data or {}).get("date_to") or "")
-    if not reference_date:
-        raise ValueError(
-            "direct-copy radar requires the active run report date (issue date_to); "
-            "refusing to fall back to the wall clock"
-        )
+    reference_date = radar_reference_date(issue_data)
     db = service.db
     rows = db.fetchall("SELECT * FROM raw_items WHERE run_id=?", (run_id,))
     history = db.fetchall(
@@ -782,19 +801,27 @@ def _run_candidates(service, run_id: str, issue_data: dict[str, Any] | None) -> 
     """Shared per-build cache so email groups and reserve fill agree exactly."""
     if not run_id:
         return None
+    reference_date = radar_reference_date(issue_data)
     cache = getattr(service, "_radar_direct_cache", None)
     if cache is None:
         cache = {}
         service._radar_direct_cache = cache
-    if run_id not in cache:
+    cached_reference = getattr(service, "_radar_direct_cache_reference", None)
+    if cached_reference is None:
+        cached_reference = {}
+        service._radar_direct_cache_reference = cached_reference
+    # The cache stays keyed by run for the selection-hash reader; a different
+    # resolved reference date for the same run invalidates the entry.
+    if run_id not in cache or cached_reference.get(run_id) != reference_date:
         cache[run_id] = normalized_radar_candidates(service, run_id, issue_data)
+        cached_reference[run_id] = reference_date
         reference = getattr(service, "_radar_direct_reference", None)
         if reference is None:
             reference = {}
             service._radar_direct_reference = reference
         settings = dict(getattr(service.config, "settings", None) or {})
         reference[run_id] = {
-            "date": str((issue_data or {}).get("date_to") or ""),
+            "date": reference_date,
             "timezone": str(settings.get("timezone") or "Asia/Shanghai"),
         }
     return cache[run_id]

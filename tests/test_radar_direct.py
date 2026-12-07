@@ -570,6 +570,36 @@ def test_freshness_uses_report_date_not_wall_clock(tmp_path: Path) -> None:
     assert [c["url"] for c in widened] == ["https://example.com/six-day", "https://example.com/eight-day"]
 
 
+def test_pinned_radar_reference_keeps_finalized_window(tmp_path: Path) -> None:
+    service, db, _ = _direct_run(tmp_path)
+    run_id = "run-p1"
+    # Ten and twelve days before the report date: both outside the window a
+    # re-dated issue measures from its new date_to.
+    insert_raw(db, run_id, url="https://example.com/ten-day", title="十天前的推理调度条目",
+               summary="十天前的完整中文摘要句子，内容保持完整。", external_id="cmt-10", age_days=10)
+    insert_raw(db, run_id, url="https://example.com/twelve-day", title="十二天前的存储介质条目",
+               summary="十二天前的完整中文摘要句子，内容保持完整。", external_id="cmt-12", age_days=12)
+    unpinned = {"run_id": run_id, "items": [], "date_to": REFERENCE_DATE}
+    assert normalized_radar_candidates(service, run_id, unpinned) == []
+    # The issue was finalized eight days ago and re-dated to today: pinning the
+    # earlier report date keeps both already-collected signals in the window.
+    pinned_date = (NOW - timedelta(days=8)).date().isoformat()
+    pinned = {"run_id": run_id, "items": [], "date_to": REFERENCE_DATE, "radar_reference_date": pinned_date}
+    assert sorted(c["url"] for c in normalized_radar_candidates(service, run_id, pinned)) == [
+        "https://example.com/ten-day", "https://example.com/twelve-day",
+    ]
+
+
+def test_pinned_radar_reference_after_issue_date_fails_closed(tmp_path: Path) -> None:
+    service, db, _ = _direct_run(tmp_path)
+    with pytest.raises(ValueError, match="later than the issue report date"):
+        normalized_radar_candidates(
+            service,
+            "run-p1",
+            {"run_id": "run-p1", "items": [], "date_to": "2026-08-20", "radar_reference_date": "2026-08-21"},
+        )
+
+
 def test_oversized_title_is_dropped_not_truncated(tmp_path: Path) -> None:
     service, db, _ = _direct_run(tmp_path)
     run_id = "run-p1"
@@ -854,6 +884,99 @@ def test_site_root_url_is_not_a_specific_original_page(tmp_path: Path) -> None:
         service, run_id, {"run_id": run_id, "items": [], "date_to": REFERENCE_DATE}
     )
     assert [c["url"] for c in candidates] == ["https://example.com/page"]
+
+
+def test_release_gate_accepts_pinned_radar_reference_and_checks_three_way(tmp_path: Path) -> None:
+    from briefing_skill.publication_manifest import (
+        publication_provenance_errors,
+        write_publication_manifest,
+    )
+
+    service, db = make_service(tmp_path)
+    run_id, issue_id = "run-pin", "issue-pin"
+    seed_issue(db, tmp_path, run_id, issue_id)
+    # The issue was finalized eight days before its re-dated report date: the
+    # signal is outside the window measured from date_to, inside the pinned one.
+    pinned_date = (NOW - timedelta(days=8)).date().isoformat()
+    summary = "该推理调度器把长尾请求偏转到空闲解码节点，实测收益显著。"
+    title = "推理调度器开源发布"
+    raw_item = {
+        "id": "cmt-pin",
+        "title": title,
+        "summary": summary,
+        "links": {
+            "aihot": "https://aihot.virxact.com/items/cmt-pin",
+            "original": "https://example.com/pin",
+        },
+    }
+    freeze_dir = tmp_path / "workspace" / "runs" / run_id / "source-cache" / "aihot"
+    write_json(
+        freeze_dir / "freeze.json",
+        {
+            "connector_version": 3,
+            "run_id": run_id,
+            "lane_plan_hash": "plan",
+            "lanes": {
+                "selected": {
+                    "url": "https://aihot.virxact.com/api/v1/items?mode=selected",
+                    "payload": {"items": [raw_item]},
+                }
+            },
+        },
+    )
+    insert_raw(
+        db, run_id, url="https://example.com/pin", title=title,
+        summary=summary, external_id="cmt-pin", age_days=10,
+    )
+    # The database row and issue.json carry the same pin.
+    db.execute(
+        "UPDATE issues SET date_to=?, radar_reference_date=? WHERE id=?",
+        (REFERENCE_DATE, pinned_date, issue_id),
+    )
+    issue_path = tmp_path / "workspace" / "runs" / run_id / "issue" / "issue.json"
+    issue_document = json.loads(issue_path.read_text(encoding="utf-8"))
+    issue_document.update({"date_to": REFERENCE_DATE, "radar_reference_date": pinned_date})
+    issue_path.write_text(json.dumps(issue_document, ensure_ascii=False), encoding="utf-8")
+
+    unpinned = {"run_id": run_id, "id": issue_id, "items": [], "date_to": REFERENCE_DATE}
+    assert normalized_radar_candidates(service, run_id, unpinned) == []
+    pinned = {"run_id": run_id, "id": issue_id, "items": [], "date_to": REFERENCE_DATE,
+              "radar_reference_date": pinned_date}
+    groups = direct_copy_groups(service, issue_id, pinned)
+    final_groups, contract = finalize_radar_groups(service, groups, issue_id=issue_id, issue_data=pinned)
+    write_publication_manifest(service, pinned, final_groups, contract)
+    html = _radar_html(final_groups)
+    active_issue = dict(db.fetchone("SELECT * FROM issues WHERE id=?", (issue_id,)))
+    assert final_groups
+    assert publication_provenance_errors(tmp_path, run_id, html, active_issue=active_issue) == []
+
+    # The same gate as wired into final validation reads the pin through its own
+    # issue query, not through a hand-built row. Its query joins the execution
+    # provenance table, which this unit fixture would not otherwise create.
+    from briefing_skill.publication_stage import _structured_provenance_errors
+
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS run_execution_provenance ("
+        "run_id TEXT PRIMARY KEY, execution_mode TEXT NOT NULL, updated_at TEXT NOT NULL)"
+    )
+    email_path = tmp_path / "workspace" / "runs" / run_id / "email-illustrated.html"
+    email_path.write_text(html, encoding="utf-8")
+    db.execute("UPDATE issues SET email_path=? WHERE id=?", (str(email_path.relative_to(tmp_path)), issue_id))
+    write_json(
+        tmp_path / "workspace" / "runs" / run_id / "illustrations" / "manifest.json",
+        {"status": "fallback_to_text", "illustrations": [], "notes": []},
+    )
+    assert _structured_provenance_errors(service, run_id) == []
+
+    # issue.json losing the pin (a rebuild from a row without it) disagrees with
+    # the database and with radar-direct instead of silently re-selecting.
+    issue_document.pop("radar_reference_date")
+    issue_path.write_text(json.dumps(issue_document, ensure_ascii=False), encoding="utf-8")
+    errors = publication_provenance_errors(tmp_path, run_id, html, active_issue=active_issue)
+    assert any("issue.json radar_reference_date" in error for error in errors), errors
+    assert any("does not match the active issue radar reference date" in error for error in errors), errors
+    wired = _structured_provenance_errors(service, run_id)
+    assert any("issue.json radar_reference_date" in error for error in wired), wired
 
 
 def _build_release_chain(tmp_path: Path, *, freeze_lanes: dict, raw_rows: list[dict]):

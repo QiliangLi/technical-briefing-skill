@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from .business_time import briefing_date
 from .expanded import normalise_legacy_item, select_expanded_rows
+from .freshness import pinned_reference_date_field
 from .public_trace_scan import scrub_discovered_via
 from .tasks import synthesis_item_payload
 from .utils import now_iso, read_json, stable_hash, write_json
@@ -248,6 +249,7 @@ def install_issue_stage() -> None:
             "run_id": self.run_id,
             "date_from": issue["date_from"],
             "date_to": issue["date_to"],
+            **pinned_reference_date_field(issue),
             "synthesis": read_json(self.root / issue["synthesis_path"]),
             "layout_mode": self.config.settings.get("issue_mode", "compact"),
             "core_items": [],

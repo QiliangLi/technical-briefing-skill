@@ -61,3 +61,4 @@ These files define durable interfaces and quality rules. Prompt and schema detai
 - [Implemented per-issue knowledge stage after send](history/designs/2026-10-26-knowledge-stage-after-send.md)
 - [Implemented Feishu group assistant](history/designs/2026-11-27-feishu-group-assistant.md)
 - [Implemented Feishu group assistant as a group member](history/designs/2026-11-28-group-assistant-as-group-member.md)
+- [Implemented pinned radar reference date for re-dated issues](history/designs/2026-12-07-radar-reference-date-pin.md)

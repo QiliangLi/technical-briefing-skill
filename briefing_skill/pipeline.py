@@ -14,7 +14,7 @@ from .db import Database
 from .dedup import EventClusterer
 from .fulltext import FulltextService
 from .expanded import normalise_legacy_item, select_expanded_rows
-from .freshness import freshness_limits
+from .freshness import freshness_limits, pinned_reference_date_field
 from .matching import RuleMatcher
 from .public_trace_scan import scrub_discovered_via
 from .scoring import Scorer
@@ -696,6 +696,7 @@ class Pipeline:
             "run_id": self.run_id,
             "date_from": issue["date_from"],
             "date_to": issue["date_to"],
+            **pinned_reference_date_field(issue),
             "synthesis": read_json(self.root / issue["synthesis_path"]),
             "layout_mode": self.config.settings.get("issue_mode", "compact"),
             "core_items": [],

@@ -450,6 +450,7 @@ def _direct_copy_provenance_errors(
         direct_copy_mode,
         freeze_file_sha256,
         locate_frozen_source,
+        radar_reference_date,
         recompute_selection_hash,
         verify_copy_integrity,
     )
@@ -493,9 +494,17 @@ def _direct_copy_provenance_errors(
     active_date = str(issue_document.get("date_to") or "")
     if not active_date:
         errors.append("active issue is missing its date_to report date")
-    if str(document.get("reference_date") or "") != active_date:
+    # A re-dated issue may pin an earlier radar reference date; radar-direct must
+    # carry that resolved date, and issue.json must agree with the database pin.
+    expected_reference = active_date
+    if active_date:
+        try:
+            expected_reference = radar_reference_date(issue_document)
+        except ValueError as exc:
+            errors.append(str(exc))
+    if str(document.get("reference_date") or "") != expected_reference:
         errors.append(
-            f"radar-direct reference date {document.get('reference_date')!r} does not match the active issue date {active_date!r}"
+            f"radar-direct reference date {document.get('reference_date')!r} does not match the active issue radar reference date {expected_reference!r}"
         )
     from .radar_direct import configured_timezone
 
@@ -523,6 +532,12 @@ def _direct_copy_provenance_errors(
         elif db_date != active_date:
             errors.append(
                 f"issue.json date_to {active_date!r} does not match the database active issue {db_date!r}"
+            )
+        db_pin = str(active_issue.get("radar_reference_date") or "").strip()
+        document_pin = str(issue_document.get("radar_reference_date") or "").strip()
+        if db_pin != document_pin:
+            errors.append(
+                f"issue.json radar_reference_date {document_pin!r} does not match the database active issue {db_pin!r}"
             )
         if not db_issue_id:
             errors.append("database active issue is missing its issue id")

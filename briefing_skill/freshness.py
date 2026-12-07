@@ -56,3 +56,16 @@ def candidate_is_fresh(
 ) -> bool:
     age = published_age_days(published_at, reference=reference)
     return age is not None and age <= freshness_limits(config)["absolute"]
+
+
+def pinned_reference_date_field(issue_row: Any) -> dict[str, str]:
+    """``{"radar_reference_date": ...}`` when the issue row pins one, else ``{}``.
+
+    Issue-document builders spread this next to ``date_to`` so a pinned radar
+    reference survives every rebuild of ``issue.json`` from the database row.
+    """
+    try:
+        pinned = str(issue_row["radar_reference_date"] or "").strip()
+    except (KeyError, IndexError, TypeError):
+        pinned = ""
+    return {"radar_reference_date": pinned} if pinned else {}
