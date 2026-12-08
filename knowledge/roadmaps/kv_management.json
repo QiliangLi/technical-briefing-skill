@@ -1,10 +1,11 @@
 {
+  "schema_version": 1,
   "roadmap_id": "roadmap_kv_management",
   "topic_id": "kv_management",
   "topic_name": "KVCache管理与复用",
   "evidence_scope": "published_archive_only",
-  "updated_by_issue": "2026-11-25",
-  "summary": "自研 KV 栈下一轮改造仍应优先『流量自适应/语义感知驱逐＋含执行路径与操作历史的多维来源绑定缓存键』（回放口径下意图感知驱逐把命中率从 LRU 的 12.2% 提到 34.6%、TTFT 从 6.98 秒降到 3.76 秒，954a38c6f86e6cf1050cee83；省略权重版本的缓存键 45 页中 42 页冲突、恢复绑定后归零，f8c637164ffa4d998894ce4d），被包裹重复内容参照 KVUse/SemPIC 口径评估 KV 级复用而非只依赖前缀缓存；本期新增的 K=V 合并存储（d4b721befbfddff4ee664cd6）是不丢信息的容量杠杆而非驱逐或复用机制，不改变这一排序：Gemma 4 全局层每 KV 头每 token 只存一行、原版分页内核经交叠视图读取，16 位下每请求解码 KV 内存缩小 1.34 至 1.40 倍且 432 个答案仅 2 个不同，但只在解码池满时才换成每步多解 1.24 至 1.38 倍 token，并依赖 Gemma 4 等宽 K=V 结构、仅 16 位缓存适用、等批量 eager 步慢 4% 至 9%；对它应先排查后立项——确认自有模型是否存在可互推的 K/V 冗余、生产解码池是否常态打满，两者都成立再投入，并注意按现有证据它不能与 vLLM v0.32.0 已按架构设为默认的 FP8 低精度 KV（03ef64972818234359298513）叠加（跨条目推断）；会改变判断的观察点维持『语义驱逐命中率→时延传导的在线生产验证』『跨来源/跨适配器复用质量代价边界』『命中率×KV 压缩的联合能耗收益』三处，并新增『自有模型 K/V 冗余排查与解码池饱和度』一处。",
+  "updated_by_issue": "2026-12-07",
+  "summary": "自研 KV 栈下一轮改造仍应优先『流量自适应/语义感知驱逐＋含执行路径与操作历史的多维来源绑定缓存键』（回放口径下意图感知驱逐把命中率从 LRU 的 12.2% 提到 34.6%、TTFT 从 6.98 秒降到 3.76 秒，954a38c6f86e6cf1050cee83；省略权重版本的缓存键 45 页中 42 页冲突、恢复绑定后归零，f8c637164ffa4d998894ce4d），被包裹重复内容参照 KVUse/SemPIC 口径评估 KV 级复用而非只依赖前缀缓存；K=V 合并存储（d4b721befbfddff4ee664cd6）仍定位为不丢信息的容量杠杆而非驱逐或复用机制，先排查自有模型 K/V 冗余与生产解码池饱和度再立项；混合模型前缀复用本期出现第四条工作线：FrontierReplay 不截断前向、prefill 后由状态专用 kernel 重放循环层输入写出精确检查点、命中只需拷贝状态，goodput 达 vLLM 的 1.11-4.26 倍、中位 TTFT 降 16%-89%（acd901a8be1e019b52e1e2f5），『重放重建状态』路线在混合模型上已多线收敛，但精确检查点单份 49.1-146.8 MiB，与免检查点的近似尾部重放是存储-精度取舍（跨条目推断），选型按保留策略与精度要求决定或并行评估；驱逐评分侧 NoHairCache 用单个离线标定的幂律指数统一累计注意力与近期性、在线只多一次乘法（dc95f933fa275773a1139d9d），可作超预算时驱逐排序的校准式参考，但验证仅到 1.5B 参数与 2048 token、保留率低于约 6% 时失效，须先在自有模型规模复测；一致性侧 prefix caching 默认内核逐题翻转 1.62% 未超调度 floor 1.72%、FP8 KV 却达 3.36%（b264fe979e46b2ce368a997f），叠加 vLLM v0.32.0 已按架构默认 FP8 KV（03ef64972818234359298513），需要逐题可复现的场景应审计 batch invariant 内核或退回 16 位 KV（跨条目推断）；机密计算下的分层 KV 后台搬移干扰（ab5c998f701001390783c84e）仅在使用 GPU 机密计算时前提成立，不进入改造排序；会改变判断的观察点维持『语义驱逐命中率→时延传导的在线生产验证』『跨来源/跨适配器复用质量代价边界』『命中率×KV 压缩的联合能耗收益』，并新增『重放重建路线在自有混合模型上的存储-精度-时延实测』『FP8 KV 默认化后的逐题可复现审计』两处。",
   "view_mode": "evidence_timeline",
   "branches": [
     {
@@ -223,6 +224,22 @@
             "https://arxiv.org/abs/2611.21920v1"
           ],
           "reason": "2026-11-18 已发布日报收录：LLM 推荐器把用户画像存为文本、打分路径 prefill 占引擎工作量 86%，且画像被不同前置文本包裹使前缀缓存仅能回收开头的指令段，KVUse 改为冻结 reader 只训 LoRA 写入器、画像更新解码时同步产出可复用 KV，打分调用在新位置直接读取、位置误差由 re-rotation 修正；单张 MI300X 上打分路径饱和吞吐较全量 prefill 升 3.96-4.49 倍、画像更新路径升 1.43-1.91 倍且 NDCG@10 持平（写入器需逐数据集训练且跨域多不迁移，上传隐藏仅适用离线批任务，KV 每 token 达 128KiB 远大于文本）；跨条目推断(inferred)：与 KV-Repurpose 段级复用、SemPIC 位置无关编译同向，被动态上下文包裹的重复内容应评估 KV 级复用形态而非只依赖前缀缓存；按前缀复用分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "acd901a8be1e019b52e1e2f5",
+          "issue_date": "2026-12-07",
+          "source_urls": [
+            "https://arxiv.org/abs/2611.26020v1"
+          ],
+          "reason": "2026-12-07 已发布日报收录：混合架构模型的循环层只保留固定大小状态，粗粒度状态网格会浪费可复用前缀、细粒度精确缓存又必须截断 prefill；FrontierReplay 不截断前向，prefill 期间记录目标边界前一小段循环层输入、前向结束后由只处理状态的 replay kernel 重算并写出精确检查点，命中时只需拷贝状态；单块 A800、32 GiB 缓存预算下八个模型与负载组合的 goodput 较 vLLM 为 1.11 至 4.26 倍、中位 TTFT 降 16% 至 89%（仅适用含循环层的混合模型，单个状态检查点 49.1 至 146.8 MiB、须配合保留策略，且它管理的是循环层整块状态而非注意力 KV 分页块）；跨条目推断(inferred)：与 SuffixReplay/Tail-Replay 的命中时近似尾部重放构成『重放重建状态』路线的两个设计点——事后精确重放以每检查点 49.1-146.8 MiB 的存储换精确性与任意目标边界，与免检查点近似重放是存储-精度取舍；按前缀复用分支记录，不据此强行划分阶段。"
+        },
+        {
+          "item_id": "b264fe979e46b2ce368a997f",
+          "issue_date": "2026-12-07",
+          "source_urls": [
+            "https://arxiv.org/abs/2611.29663v1"
+          ],
+          "reason": "2026-12-07 已发布日报收录：prefix caching、chunked prefill 等特性开启后准确率往往不变，但会改变哪些题目被答对，该预印本用逐题判定翻转率对照重排噪声测量——9 个候选配置各只改一个因素、与参考配置逐题配对，对照重启 floor 1.38% 与重排请求的调度 floor 1.72%；默认内核下 prefix caching 逐题判定翻转率 1.62% 未超调度 floor，FP8 KV cache 为 3.36% 显著更高（仅一个 4B 模型、一个引擎版本、一张消费级 GPU、每候选只跑一次；本文只刻画一致性边界、无命中率收益）；跨条目推断(inferred)：与 vLLM v0.32.0 已按架构把 FP8 低精度 KV 设为默认（03ef64972818234359298513）并读，需逐题可复现的场景在 FP8 KV 下须另行审计 batch invariant 内核或退回 16 位 KV；按前缀复用分支记录，不据此强行划分阶段。"
         }
       ],
       "open_questions": [],
@@ -252,7 +269,9 @@
         "954a38c6f86e6cf1050cee83",
         "a9fc4d466fcba05d8952502c",
         "788f1bb39a068886ede516b1",
-        "6f9f030feea772db2218d230"
+        "6f9f030feea772db2218d230",
+        "acd901a8be1e019b52e1e2f5",
+        "b264fe979e46b2ce368a997f"
       ],
       "source_urls": [
         "https://github.com/sgl-project/sglang/releases/tag/v0.5.16",
@@ -280,7 +299,9 @@
         "https://arxiv.org/abs/2611.09715v1",
         "https://arxiv.org/abs/2611.03330v1",
         "https://arxiv.org/abs/2609.17109v1",
-        "https://arxiv.org/abs/2611.21920v1"
+        "https://arxiv.org/abs/2611.21920v1",
+        "https://arxiv.org/abs/2611.26020v1",
+        "https://arxiv.org/abs/2611.29663v1"
       ]
     },
     {
@@ -649,6 +670,22 @@
             "https://arxiv.org/abs/2611.22191v1"
           ],
           "reason": "2026-11-18 已发布日报收录：块扩散语言模型每步去噪都重读增长的历史 KV、长上下文推理受制于访存，RISA 以优先与可恢复双档加块内共享读取计划减少重复读取且不改骨干与解码器——新 KV 经宽限期后划入优先或可恢复档、两档常驻 GPU 按优先级而非删除区分，种子查询建立有界共享读取计划供块内复用、提交后另有全前缀终算；定轨迹 512token 解码窗口内较密集提速 1.06-1.40 倍、28 个基线点均有更快且 KL 不更高的对应（两档均驻 GPU、无 CPU/SSD 卸载且 64K 峰值显存反升至 44.20 对 39.27GiB，结论限于块扩散解码与多为固定轨迹测量）；跨条目推断(inferred)：可恢复双档与 KVFetch 冷层召回、SGLang SWA 降级同属『驱逐即降级可恢复』设计族，但其纯 GPU 驻留不省显存，迁移到自回归服务与分层放置需另行验证；按分层存储与驱逐分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "ab5c998f701001390783c84e",
+          "issue_date": "2026-12-07",
+          "source_urls": [
+            "https://arxiv.org/abs/2611.28702v1"
+          ],
+          "reason": "2026-12-07 已发布日报收录：GPU 机密计算下受保护 KV 备份与恢复的 CPU 侧处理会长时间持有驱动锁并阻塞前台请求，HiPerfCC-KVCache 重新组织后台 KV 搬移——复用传输资源、协调备份与恢复的资源生命周期、限制 KV 备份提交并优先处理延迟敏感的 token 回读，再用辅助 CUDA 上下文并行恢复；H200 九个模型与负载配对的峰值负载下，吞吐较 HiCache-Workers 几何平均加速 1.74 倍、TTFT 平均降 36%（受恢复限制的 NarrativeQA 增益最大，但吞吐仍仅为关闭机密计算时的 65%-73%；未用 GPU 机密计算时前提不成立）；按分层存储与驱逐分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "dc95f933fa275773a1139d9d",
+          "issue_date": "2026-12-07",
+          "source_urls": [
+            "https://arxiv.org/abs/2611.29006v1"
+          ],
+          "reason": "2026-12-07 已发布日报收录：H2O 按累计注意力、StreamingLLM 按近期性给长文本解码的 KV 驱逐评分，NoHairCache 用令牌得分=累计注意力×年龄的负 α 次幂的单一幂律指数统一两者——α 为 0 即 H2O、趋于无穷即 StreamingLLM，α 按层离线拟合、在线只比 H2O 多一次乘法且无需训练；Qwen2.5-1.5B 仅用 WikiText-103 校准、预算 512 时三个数据集 PPL 均比 StreamingLLM 显著低 0.057 至 0.104（验证仅到 1.5B 参数和 2048 token、保留率低于约 6% 时不及 StreamingLLM、在线开销未实测）；跨条目推断(inferred)：标定式免训练打分参数能改进默认驱逐评分，与中深层选层打分（f4d5ce4b47c33e5cec51ec66）、形式化假设搜索驱逐算法（e3a1755d2f00a1eb27855e14）同属把默认评分空间参数化/系统化的方向；按分层存储与驱逐分支记录，不据此改变阶段判断。"
         }
       ],
       "open_questions": [],
@@ -686,7 +723,9 @@
         "5b96df811876e33cfb07d93a",
         "95acb09fe1bc6fd4ec5f702a",
         "e3a1755d2f00a1eb27855e14",
-        "fe0df82b7d265fa9ec6355a4"
+        "fe0df82b7d265fa9ec6355a4",
+        "ab5c998f701001390783c84e",
+        "dc95f933fa275773a1139d9d"
       ],
       "source_urls": [
         "https://github.com/sgl-project/sglang/releases/tag/v0.5.17",
@@ -722,11 +761,12 @@
         "https://semiconductor.samsung.com/news-events/tech-blog/ocp-global-summit-2026-scaling-innovation-for-the-ai-era",
         "https://arxiv.org/abs/2610.24499v1",
         "https://arxiv.org/abs/2611.14844v1",
-        "https://arxiv.org/abs/2611.22191v1"
+        "https://arxiv.org/abs/2611.22191v1",
+        "https://arxiv.org/abs/2611.28702v1",
+        "https://arxiv.org/abs/2611.29006v1"
       ]
     }
   ],
-  "schema_version": 1,
   "version": 1,
   "change_type": "no_material_change",
   "history": [
@@ -974,6 +1014,19 @@
       "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
       "evidence_item_ids": [
         "d4b721befbfddff4ee664cd6"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_1fd554bfc271df1d149f",
+      "issue_date": "2026-12-07",
+      "change_type": "no_material_change",
+      "version": 1,
+      "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
+      "evidence_item_ids": [
+        "ab5c998f701001390783c84e",
+        "acd901a8be1e019b52e1e2f5",
+        "b264fe979e46b2ce368a997f",
+        "dc95f933fa275773a1139d9d"
       ]
     }
   ]

@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_22ea53492aad039acf89",
+  "identity": {
+    "problem_key": "post_sufficiency_over_exploration",
+    "mechanism_key": "forced_answer_scored_trajectory_truncation",
+    "target_key": "repo_qa_agent_sft_training"
+  },
+  "idea_type": "solution_concept",
+  "title": "JET：训练期强制作答打分截断轨迹，抑制仓库问答Agent信息足够后的冗余工具调用",
+  "problem": "仓库级问答Agent常在信息已足够作答后仍继续调用工具直到步数上限，产生冗余调用、步数与费用；专家轨迹SFT还会把这一过度探索习惯继承进策略，使成本在部署后持续存在。",
+  "hypothesis": "在训练期对轨迹逐步强制作答并由LLM裁判打分，以平均分最高的最早一步截断轨迹、插入rationale并以更高权重训练收尾作答段，能让模型学会在信息足够时作答，从而在推理期零额外开销的前提下显著减少工具调用且任务分数损失有限。",
+  "mechanism": "训练期逐步强迫Agent作答3次并由LLM裁判打分，取平均分最高的最早一步截断轨迹、在该步插入rationale，再以更高权重训练收尾作答段；推理流程不变、无额外开销。",
+  "target": "仓库级问答（工具调用）Agent的训练期轨迹处理与SFT训练管线",
+  "expected_effect": "两个8B模型上比基线少11%至33%工具调用、分数相差约1分以内且费用为所有方法中最低；专家轨迹设定下比SFT少18%至28%工具调用。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "单条已发布记录同时给出问题（信息足够后仍调用工具到步数上限、SFT继承该习惯）、可解释机制（逐步强制作答打分、最早最高分步截断加rationale、收尾段加权训练）、目标对象（仓库问答Agent的SFT训练管线）与可检验效应（工具调用少11%至33%、分数差约1分以内）。"
+  },
+  "evidence": [
+    {
+      "item_id": "667c79675fd56a31d1fbd740",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.22539v1"
+      ],
+      "reason": "JET记录给出问题（仓库问答Agent在信息已足够后仍调用工具直到步数上限，专家轨迹SFT继承该习惯）、机制（训练期逐步强迫作答3次由LLM裁判打分，取平均分最高最早一步截断、插入rationale、更高权重训练收尾作答段，推理期无额外开销）与可检验效应（两个8B模型少11%至33%工具调用、分数差约1分以内、费用最低；专家轨迹设定比SFT少18%至28%），并给出边界（仅Python仓库问答、两个8B模型、每设定单次训练运行、未报token与端到端时延）。",
+      "independence_group": "arxiv:2611.22539"
+    }
+  ],
+  "evidence_item_ids": [
+    "667c79675fd56a31d1fbd740"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.22539v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.22539"
+  ],
+  "unknowns": [
+    "实验仅覆盖Python仓库问答与两个8B模型且每设定只有单次训练运行，跨语言、跨规模与训练随机性的稳健性未知。",
+    "未报告token数与端到端时延，工具调用减少能否兑现为端到端加速未知。",
+    "截断点依赖LLM裁判逐步打分，裁判偏差对截断位置与作答质量的影响未量化。",
+    "机制需可训练权重（SFT），对仅API访问的闭源模型不可用。"
+  ],
+  "validation_plan": {
+    "mode": "data_analysis",
+    "minimal_model": "对现有仓库问答Agent在若干任务上采集的轨迹逐步强制作答并由LLM裁判打分，定位分数进入平台期的最早步骤，量化平台期之后的冗余工具调用比例与对应费用；据此再决定是否投入SFT微调训练收尾作答段。",
+    "inputs": [
+      "现有仓库问答Agent的任务轨迹",
+      "逐步强制作答提示与LLM裁判打分器",
+      "工具调用步数与费用日志"
+    ],
+    "baselines": [
+      "原轨迹跑满至步数上限",
+      "固定步数截断",
+      "现有SFT训练产物"
+    ],
+    "metrics": [
+      "分数进入平台期的最早步骤分布",
+      "平台期后冗余工具调用比例",
+      "平均工具调用数与费用",
+      "（如进入SFT阶段）工具调用减少百分比与作答分数变化"
+    ],
+    "support_criteria": [
+      "强制作答打分显示分数在信息足够后进入稳定平台期，平台期后工具调用占比可观（如大于15%），且候选截断位置在不同任务间一致可复现。"
+    ],
+    "reject_criteria": [
+      "分数在轨迹后段仍随工具调用持续上升而无明显平台期，或裁判打分跨任务不一致导致截断点不可复现。"
+    ],
+    "limitations": [
+      "离线强制作答打分只能估计冗余比例，SFT训练后的实际行为改变需另行训练验证；原始证据为单次训练运行，随机性未控制。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "四要素完整且身份三元组区别于既有候选与Idea（与前缀终止奖励预测候选 candidate_11ed656a018dc7b2c2d3 的运行期成败判定不同，与循环偏好对DPO候选 candidate_94a4ef184e831e5cec4e 的原样重发循环问题域也不同，本条为训练期信息足够后的过度探索抑制）；但证据仅单一独立来源组（同一arXiv版本），且边界仅覆盖Python仓库问答、两个8B模型、每设定单次训练运行、未报token与端到端时延，缺独立支持与内部适用边界，故deferred。",
+  "related_candidate_ids": [
+    "candidate_11ed656a018dc7b2c2d3",
+    "candidate_94a4ef184e831e5cec4e"
+  ],
+  "related_idea_ids": [
+    "idea_11ed656a018dc7b2c2d3"
+  ],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_22ea53492aad039acf89",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：单条触发记录四要素齐备，按Direct惯例以单一独立来源组建候选并记deferred，待独立确认与内部边界量化后再议晋升。",
+      "evidence_item_ids": [
+        "667c79675fd56a31d1fbd740"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

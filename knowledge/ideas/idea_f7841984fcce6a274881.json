@@ -360,13 +360,21 @@
         "https://arxiv.org/abs/2611.16072v1"
       ],
       "reason": "KVPath把token的KV沿深度连成路径——第0层缓存全维基KV、其余各层由自身隐状态生成低维delta KV，参数匹配时GQA缓存减少67.19%至68.65%（ResGQA困惑度低2.88%至3.48%）、MLA缓存降至标准的45%至47%且困惑度不高于基线；支持“传输字节量可在模型侧预先压缩”的判断，压缩后的残余字节应作为传输代价估算与交叉点扫描的输入；但实验止于约0.6B参数、未开发专用注意力内核、结果是解析缓存体积而非实测服务吞吐，无网络机制与端到端验证。"
+    },
+    {
+      "item_id": "3a959e4a568a56f7d5c866e5",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.32295v1"
+      ],
+      "reason": "Norn针对KV cache随上下文线性增长、卸载式推理最优计算分配与放置随之改变的问题，用离线profiling求解权重与KV cache放置及CPU/GPU计算分配得到执行计划与切换点、并把切换时的数据迁移时间计入目标，输出固定32 tokens时端到端延迟较Pipelined Sharding最高快16.8倍、比oracle配置最高快4.2倍且无需预知输出长度；给出『迁移代价进入放置/执行选择目标、按KV规模在移动与就地计算之间切换』的主机侧交叉点实例，支持交叉点假设中把迁移时间与就地计算代价统一建模（推断，文中为主机侧调度）；但评测为batch size 1、输入1K-128K、不涉及网络，两个最大值的模型、机型与输入长度未说明。"
     }
   ],
   "evidence_against": [],
   "unknowns": [
     "多租户 P95/P99 下的交叉点是否稳定。",
     "代价预测错误与画像漂移会造成多大回退。",
-    "网络侧KV传输与调度相对GPU侧覆盖度自适应稀疏解码基线（MOIRA单卡TPOT降2.2至2.5倍）、主机内存全量卸载基线（FlashOffloading 512k与1M序列仅双向卸载可服务）、放置架构基线（TKNP八节点KV容量约为DP的5倍、较DCP 1.53倍）、单卡KV内存调度基线（cμ-backfill平均时延9.47秒对vLLM默认35.49秒）与片上权重重生成单机化基线（FORGE释放28-29%参数显存、KV容量扩至1.2-2.6倍并消除跨机专家all-to-all）、带宽不敏感纯调度基线（TAILROLL不做跨引擎KV传输、rollout每步省23.6-33.9%、p95 TTFT最多降88.4%）与失效KV投机解码基线（Callo折叠47%重预填充未命中惩罚、收益不随100-400Gb/s接口变化）、scale-up内存池卸载基线（XM-Sparse匹配batch下TBT较PCIe基线降35.8%/45.8%、吞吐较HiSparse最高4.52倍，内存池为模拟且限于单节点、无TTFT与分位）的增量收益尚无对照数据。",
+    "网络侧KV传输与调度相对GPU侧覆盖度自适应稀疏解码基线（MOIRA单卡TPOT降2.2至2.5倍）、主机内存全量卸载基线（FlashOffloading 512k与1M序列仅双向卸载可服务）、放置架构基线（TKNP八节点KV容量约为DP的5倍、较DCP 1.53倍）、单卡KV内存调度基线（cμ-backfill平均时延9.47秒对vLLM默认35.49秒）与片上权重重生成单机化基线（FORGE释放28-29%参数显存、KV容量扩至1.2-2.6倍并消除跨机专家all-to-all）、带宽不敏感纯调度基线（TAILROLL不做跨引擎KV传输、rollout每步省23.6-33.9%、p95 TTFT最多降88.4%）与失效KV投机解码基线（Callo折叠47%重预填充未命中惩罚、收益不随100-400Gb/s接口变化）、scale-up内存池卸载基线（XM-Sparse匹配batch下TBT较PCIe基线降35.8%/45.8%、吞吐较HiSparse最高4.52倍，内存池为模拟且限于单节点、无TTFT与分位）、主机侧放置切换基线（Norn按上下文长度切换权重与KV cache放置及CPU/GPU计算分配并把切换迁移时间计入目标，输出固定32 tokens时较Pipelined Sharding最高快16.8倍、较oracle配置最高快4.2倍，batch size 1且不涉及网络）的增量收益尚无对照数据。",
     "带宽自适应压缩深度与容量-距离可行域作为调度输入的外推有效性未验证：HyCoInfer的RVQ深度选择限于整形带宽试验台、单模型单FPGA且无精度保持与P95，星上PDD/AFD为纯解析口径（AFD假设传输无重叠），到集群内多租户实测的迁移未经验证。",
     "模型侧跨层压缩后的残余字节作为传输量输入尚未验证：KVPath的GQA缓存减少67.19%至68.65%、MLA降至标准的45%至47%均为约0.6B参数上的解析缓存体积，无专用注意力内核与服务实测，压缩后残余字节在真实PD交接中占多少、交叉点如何随之下移均无数据。"
   ],
@@ -404,7 +412,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-08-02",
-  "last_updated_issue": "2026-11-25",
+  "last_updated_issue": "2026-12-07",
   "decision_log": [
     {
       "event_id": "idea_decision_4f7da6ed9342bd9a8339",
@@ -657,6 +665,17 @@
       "evidence_item_ids": [
         "4ac578e519611f62caa30461",
         "fc9a2fdbed7013ff0b3040c8"
+      ]
+    },
+    {
+      "event_id": "idea_decision_005debd2db01f4fedb14",
+      "issue_date": "2026-12-07",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增主机侧放置切换对照（Norn）：按上下文长度切换权重与KV cache放置及CPU/GPU计算分配、把切换迁移时间计入目标，输出固定32 tokens时较Pipelined Sharding最高快16.8倍、较oracle配置最高快4.2倍，给出迁移代价进入放置/执行选择目标的主机侧交叉点实例；状态保持observing，与传输、重算基线在统一负载下的完整对照仍缺失。",
+      "evidence_item_ids": [
+        "3a959e4a568a56f7d5c866e5"
       ]
     }
   ]

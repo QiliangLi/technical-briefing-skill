@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_a19073a6366a4e6763f4",
+  "identity": {
+    "problem_key": "kv_capacity_shortage_limits_reuse_and_concurrency",
+    "mechanism_key": "engine_agnostic_lossless_kv_compression_capacity_expansion",
+    "target_key": "kv_cache_capacity_tiering_without_engine_change"
+  },
+  "idea_type": "solution_concept",
+  "title": "免改引擎的逐头无损压缩作为KV缓存容量杠杆：分层解压重叠与池式原地读取",
+  "problem": "KV缓存溢出到DRAM与SSD分层后，原始容量不足时前缀复用与长请求并发受限；有损压缩会改变模型输出，直接扩容又受成本与部署约束。",
+  "hypothesis": "若在不改动推理引擎的前提下，用输出逐位不变的无损编码扩大KV可用容量，并让解压与PCIe传输重叠、以融合内核原地读取压缩页，则容量受限负载的goodput显著高于未压缩分层，而原始容量充足时不劣于基线。",
+  "mechanism": "对BF16 KV高字节做逐头校准的3 bit无损编码，保持解码输出不变；分层模式将解压与PCIe传输重叠，池模式用融合内核原地读取压缩页；压缩与放置、替换策略正交。",
+  "target": "不改动推理引擎的LLM服务KV缓存分层与池化容量（DRAM/SSD）",
+  "expected_effect": "BF16 KV压缩至原大小的0.71；AgentX负载、400 GB DRAM、容量不足时分层模式goodput达未压缩分层的3.6倍；原始容量充足时分层模式与基线持平。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "单条已发布记录同时给出问题（KV容量不足限制前缀复用与长请求并发）、可解释机制（免改引擎的逐头无损编码加重叠解压与原地读取）、目标对象（分层/池化KV容量）与可检验效应（0.71倍体积、容量受限时goodput 3.6倍、容量充足持平）。"
+  },
+  "evidence": [
+    {
+      "item_id": "83703bb1f59acef12df03df7",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.32954v1"
+      ],
+      "reason": "LoomKV记录完整给出问题（容量不足限制前缀复用与长请求并发、有损压缩改变输出）、机制（BF16高字节逐头校准3 bit无损编码、分层模式解压与PCIe重叠、池模式融合内核原地读压缩页）与可检验结果（压缩至0.71、容量受限goodput 3.6倍、容量充足持平）。",
+      "independence_group": "arxiv:2611.32954"
+    }
+  ],
+  "evidence_item_ids": [
+    "83703bb1f59acef12df03df7"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.32954v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.32954"
+  ],
+  "unknowns": [
+    "所有传输限于单机PCIe，跨机与广域网场景未测，字节节省能否延伸到广域网属外推",
+    "结果仅报告AgentX负载与400 GB DRAM配置，其他负载、容量点与数值格式（FP8/INT8 KV）未覆盖",
+    "逐头校准编码的解压开销与池模式融合内核在其他推理引擎中的可移植性未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在分层KV缓存（LMCache/vLLM类栈）上启用逐头3 bit无损编码，扫描DRAM容量点与Agent负载并发，度量goodput、前缀复用命中与端到端时延，并校验解码输出与未压缩逐位一致。",
+    "inputs": [
+      "AgentX式Agent负载的KV缓存与请求轨迹",
+      "DRAM容量扫描（含400 GB附近的容量受限点与充足点）",
+      "BF16 KV分层缓存数据"
+    ],
+    "baselines": [
+      "未压缩分层缓存",
+      "有损量化压缩方案",
+      "原始容量充足、不分层的配置"
+    ],
+    "metrics": [
+      "压缩后KV字节数",
+      "goodput",
+      "前缀复用命中率",
+      "可并发长请求数",
+      "TTFT与解码吞吐"
+    ],
+    "support_criteria": [
+      "压缩后解码输出与未压缩逐位一致",
+      "容量受限点goodput显著高于未压缩分层，且容量充足点与基线持平"
+    ],
+    "reject_criteria": [
+      "解码输出与未压缩不一致，或容量受限点goodput不高于未压缩分层"
+    ],
+    "limitations": [
+      "原始证据限于单机PCIe传输与AgentX负载、400 GB DRAM配置",
+      "压缩为引擎外层实现，向其他引擎迁移的适配成本未知"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应完整，但证据只有单一独立来源组（arXiv 2611.32954一篇论文），且全部传输限于单机PCIe、结果限于单一负载与容量配置，缺独立支持与跨机/广域适用边界，记deferred。",
+  "related_candidate_ids": [
+    "candidate_045301052ee5f2b35358",
+    "candidate_022ebac2708022b4feed"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_e6f36c2009484f328d0d",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制与效应完整，但仅单一独立来源组且边界限于单机PCIe与单一负载配置，缺独立支持与更广适用边界，暂缓等待人工晋升。",
+      "evidence_item_ids": [
+        "83703bb1f59acef12df03df7"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

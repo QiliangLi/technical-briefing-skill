@@ -425,10 +425,10 @@ def test_renderer_adapter_style_tables_and_vendored_cytoscape():
 
 
 # Node/edge counts track the recent3 window: last refreshed by the
-# 2026-11-25 materialization (2026-11-13 left the window, 2026-11-25 entered).
+# 2026-12-07 materialization (2026-11-13 left the window, 2026-12-07 entered).
 LENS_REPRO = {
     "topic": "agent_acceleration",
-    "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (22, 26)},
+    "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (22, 25)},
 }
 
 
@@ -587,9 +587,11 @@ def test_lens_layout_is_deterministic_and_has_no_coordinate_voids():
     # Calibrated against the largest honest layout extent: the evolution
     # lens at range=all spreads one lane per issue item (≈64px each), so
     # agent_acceleration with 159 timeline nodes already reaches 10240 as
-    # of the 2026-11-13 materialization; 12000 leaves headroom for a few
-    # more issues while still catching global-index leakage.
-    assert output["maxAbs"] < 12000, output["maxAbs"]
+    # of the 2026-11-13 materialization and 11520 as of 2026-12-07 (level
+    # with cross_region at range=all); 12800 leaves headroom for a few more
+    # issues while still catching global-index leakage (a leaked whole-graph
+    # row index would sit far above 100k units).
+    assert output["maxAbs"] < 12800, output["maxAbs"]
     assert output["violations"] == [], output["violations"]
 
 
@@ -610,6 +612,7 @@ def test_lens_layout_reports_honest_empty_states():
           ['dpu_inline', 'recent3', 'evolution'],
           ['dpu_inline', 'recent3', 'judgements'],
           ['tpn', 'recent3', 'judgements'],
+          ['storage_media', 'recent3', 'judgements'],
           ['agent_acceleration', 'recent3', 'evolution'],
           ['tpn', 'recent3', 'evolution'],
           ['kv_management', 'recent3', 'evolution'],
@@ -626,8 +629,8 @@ def test_lens_layout_reports_honest_empty_states():
     rows = {(row["topic"], row["lens"]): row for row in output}
     for key in [
         ("dpu_inline", "judgements"),
-        ("dpu_inline", "evolution"),
         ("tpn", "judgements"),
+        ("storage_media", "judgements"),
     ]:
         assert rows[key]["empty"] is True, key
         assert rows[key]["viewport"] is False, key
@@ -645,12 +648,18 @@ def test_lens_layout_reports_honest_empty_states():
     # judgement, so that topic's judgements lens is populated too, while
     # no judgement in the 2026-11-16/18/25 window cites a tpn item, so
     # tpn's judgements lens is now empty although its evolution lens stays
-    # populated. dpu_inline's only item (zram, 2026-09-30) has long left
-    # the window, so both of its lenses are empty.
+    # populated. dpu_inline's only item (zram, 2026-09-30) had long left
+    # the window, so both of its lenses were empty until the 2026-12-07
+    # issue published its S3-over-RDMA item: dpu_inline's evolution lens is
+    # populated again, while no judgement in the 2026-11-18/25/12-07 window
+    # cites a dpu_inline, tpn or storage_media item, so those three
+    # judgements lenses are empty although their evolution lenses stay
+    # populated.
     for key in [
         ("agent_acceleration", "evolution"),
         ("kv_management", "evolution"),
         ("tpn", "evolution"),
+        ("dpu_inline", "evolution"),
         ("ai_infra_horizontal", "evolution"),
         ("ai_infra_horizontal", "judgements"),
     ]:

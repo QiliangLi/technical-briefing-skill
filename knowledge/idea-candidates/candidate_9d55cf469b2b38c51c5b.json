@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_9d55cf469b2b38c51c5b",
+  "identity": {
+    "problem_key": "zns_duplicate_write_no_page_remap",
+    "mechanism_key": "per_zone_fingerprint_index_dup_append",
+    "target_key": "zns_ssd_in_drive_dedup"
+  },
+  "idea_type": "solution_concept",
+  "title": "用按区指纹索引与dup_append写原语在ZNS SSD内实现免页级FTL的盘内去重",
+  "problem": "ZNS SSD没有页级FTL来重映射重复写，也放不下全局指纹索引，重复页被迫整页物理写入，此前无法在盘内做去重。",
+  "hypothesis": "以追加式元数据与按区指纹索引替代放不下的全局索引，配合设备选定的写原语dup_append跨zone共享重复数据，可在不破坏追加写契约的前提下抑制重复页的物理写，把去重收益带进ZNS SSD。",
+  "mechanism": "追加式元数据维护按区指纹索引；写原语dup_append由设备选定，让重复数据跨zone共享；内容路由把查找限定在r=2个候选区内；命中只提交16字节描述符，未命中才写整页。",
+  "target": "ZNS SSD的盘内去重写路径",
+  "expected_effect": "模拟器中，容器、虚拟机、备份三个去重密集负载的物理写减少66.9%–85.1%，写吞吐为不去重基线的2.3–3.5倍。",
+  "topic_ids": [
+    "storage_media"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "单条已发布记录同时给出问题、可解释机制、目标对象与可检验效应。"
+  },
+  "evidence": [
+    {
+      "item_id": "6a9349e194b3a50f1c891042",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.29273v1"
+      ],
+      "reason": "《LiZoneDedup》给出按区指纹索引与dup_append机制，以及三个去重密集负载对不去重基线的模拟器对比结果。",
+      "independence_group": "arxiv:2611.29273"
+    }
+  ],
+  "evidence_item_ids": [
+    "6a9349e194b3a50f1c891042"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.29273v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.29273"
+  ],
+  "unknowns": [
+    "全部吞吐与延迟结论来自模拟器，没有真实ZNS控制器硬件计时，FEMU原型只验证了去重命中率",
+    "落地依赖NVMe厂商专有扩展（dup_append写原语），非标准NVMe能力",
+    "收益集中在容器镜像、虚拟机、备份等高冗余负载，低冗余负载下的收益与索引开销未量化"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在ZNS仿真环境实现dup_append原语、追加式按区指纹索引与r=2内容路由，跑容器镜像与备份两类去重密集负载。",
+    "inputs": [
+      "容器镜像与备份等去重密集写负载",
+      "支持dup_append的ZNS模拟器或FEMU原型",
+      "r=2内容路由参数扫描"
+    ],
+    "baselines": [
+      "不做盘内去重的ZNS顺序追加写入基线"
+    ],
+    "metrics": [
+      "物理写页数（写放大）",
+      "写吞吐",
+      "去重命中率与索引元数据开销",
+      "写尾延迟"
+    ],
+    "support_criteria": [
+      "高保真模拟器或真实器件上物理写显著下降且吞吐不低于基线",
+      "索引元数据开销处于容量与写入收益的可接受边界内"
+    ],
+    "reject_criteria": [
+      "真实ZNS控制器计时下dup_append收益消失",
+      "低冗余负载下索引维护开销超过去重收益"
+    ],
+    "limitations": [
+      "原始证据全部来自模拟器，FEMU原型仅验证命中率",
+      "落地依赖NVMe厂商专有扩展"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制与效应完整，但证据为单一来源且全部吞吐与延迟结论来自模拟器，缺少独立支持与真实器件验证。",
+  "related_candidate_ids": [
+    "candidate_bdec6affe7133892a18e"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_6dd084094145300fbc7b",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制与效应完整，但证据为单一来源且全部吞吐与延迟结论来自模拟器，缺少独立支持与真实器件验证。",
+      "evidence_item_ids": [
+        "6a9349e194b3a50f1c891042"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

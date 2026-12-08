@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_22102d6e60d21b06e59f",
+  "identity": {
+    "problem_key": "multi_domain_collectives_reconfigure_shared_ocs_ports_per_step",
+    "mechanism_key": "mega_ccl_kernel_joint_step_ordering",
+    "target_key": "llm_training_ocs_reconfiguration_overhead"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "mega CCL跨kernel联合排序的重配削减在真实重配时延与真实训练负载下的保持性",
+  "problem": "多个通信域共享OCS端口并按相同顺序推进集合通信步骤时,几乎每一步都要重配置光路;mega CCL把同一种集合通信的多个kernel合并成mega kernel,在模板允许的步骤顺序与rank映射内联合选择顺序(count model记录每轮各模式kernel数、二分匹配还原调度),M=G=H=64满载点下XOR AlltoAll重配置从不调度的62次降到3次、HD AllReduce从10次降到2次;但可见证据中没有真实集群实测、34%的降幅缺少基线说明,且收益取决于重配置时延是否低于临界值,该削减在真实重配时延与真实训练负载下是否保持未知。",
+  "hypothesis": "在加入显式OCS重配时延档位与真实LLM训练通信负载的仿真中,跨kernel联合步骤排序相对逐kernel独立调度仍保持至少一个数量级的重配置次数削减,联合排序引入的顺序约束不使集合通信时间劣于独立调度,且收益随重配时延上升的衰减与临界时延可量化;若真实负载结构下重配削减不足2倍、或通信时间劣于逐kernel独立调度、或临界时延低于毫秒级MEMS档使常见硬件下收益区间为空,则假设被证伪。",
+  "mechanism": "复现mega CCL的模板约束内重排、count model与二分匹配求解,叠加显式重配时延模型与公开LLM训练通信trace,扫描通信域数量、共享端口比例与重配时延档位,对比逐kernel独立调度、未调度口径与按部署静态光路对照。",
+  "expected_effect": "得到跨kernel联合排序的重配削减随真实重配时延、通信域数量与负载结构的保持曲线与临界时延判据,为光交换训练集群是否引入联合调度、以及与Workload-Static静态光路避免重配路线的选型对比提供可检验依据。",
+  "topic_ids": [
+    "optical_network"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "8a446a8f8281de0f16a39d5f",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.34759v1"
+      ],
+      "reason": "mega CCL论证多通信域共享OCS端口按相同顺序推进集合通信步骤时几乎每步都要重配置,其跨kernel联合步骤排序把M=G=H=64满载点下XOR AlltoAll重配置从62次降到3次、HD AllReduce从10次降到2次;论文自述收益取决于重配置时延是否低于临界值、无真实集群实测、34%降幅缺少基线说明,直接给出本假设要检验的全部边界。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "真实集群中共享OCS端口的通信域组合与步骤耦合程度未在任何已发布证据中实测",
+    "重配时延临界值与毫秒级MEMS、微秒级硅光档位的相对位置未知",
+    "34%的降幅缺少基线说明,联合排序在更强基线下是否仍优于逐kernel独立调度未知"
+  ],
+  "validation_plan": {
+    "mode": "simulation",
+    "minimal_model": "在M=G=H=64共享OCS端口场景复现mega CCL的count model加二分匹配联合排序,与逐kernel独立调度和未调度口径对比,并加入毫秒级与微秒级两档显式重配时延模型",
+    "inputs": [
+      "mega CCL论文口径的模板步骤顺序与rank映射约束及M=G=H=64负载点",
+      "毫秒级MEMS与微秒级硅光两档重配时延及重配排队模型",
+      "至少一条公开LLM训练通信trace(如Flux使用的Llama 3 8B轨迹口径)加合成多通信域collective负载",
+      "通信域数量与共享端口比例扫描"
+    ],
+    "baselines": [
+      "逐kernel独立调度的重配置序列(与论文未调度口径62次对齐)",
+      "不限制步骤顺序的自由重排上界",
+      "按部署一次配置全程复用的静态光路对照(Workload-Static OCS口径)"
+    ],
+    "metrics": [
+      "重配置次数",
+      "端到端通信时间与训练迭代时间",
+      "重配等待时间占比",
+      "联合排序求解时间"
+    ],
+    "support_criteria": [
+      "毫秒级时延档下重配削减仍保持一个数量级左右",
+      "联合排序的通信时间不劣于逐kernel独立调度",
+      "临界时延被量化且常见硬件档位下收益区间非空"
+    ],
+    "reject_criteria": [
+      "真实trace负载下重配削减不足2倍",
+      "联合排序使通信时间劣于逐kernel独立调度",
+      "临界时延低于毫秒级MEMS档导致常见硬件下收益区间为空"
+    ],
+    "limitations": [
+      "纯仿真口径,无真实OCS硬件时延与控制平面开销",
+      "34%的降幅缺少基线说明,复现对齐存在不确定性",
+      "无生产多作业混部与故障恢复场景"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_1ef3cd4e797a49fea01e",
+      "issue_date": "2026-12-07",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据2026-12-07期mega CCL的联合排序重配削减结果(62次到3次、10次到2次)及其自述边界(收益取决于重配置时延是否低于临界值、无真实集群实测、34%降幅缺少基线说明)创建该假设,检验真实重配时延与真实训练负载下削减是否保持。",
+      "evidence_item_ids": [
+        "8a446a8f8281de0f16a39d5f"
+      ]
+    }
+  ]
+}

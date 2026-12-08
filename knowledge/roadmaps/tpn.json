@@ -3,6 +3,8 @@
   "topic_id": "tpn",
   "topic_name": "状态感知网络、TPN",
   "evidence_scope": "published_archive_only",
+  "updated_by_issue": "2026-12-07",
+  "summary": "TPN方向本期证据（Norn、Contexture、Fuse-All）仍不含网络侧机制，判断维持『网络侧KV调度必须在带宽不敏感的非网络基线之上证明增量收益』，且非网络基线的形态从服务层、模型侧与内核层进一步扩到主机侧放置切换与单机运行时驱逐：Norn按上下文长度切换权重与KV cache放置及CPU/GPU计算分配、把切换时的数据迁移时间计入目标，输出固定32 tokens时端到端延迟较Pipelined Sharding最高快16.8倍、较oracle配置最高快4.2倍（batch size 1、不涉及网络）；Contexture在运行时按共享KV池压力与前缀驻留状态驱逐被工具操作取代的上下文token，8个配置上SLO内吞吐较四种基线最优者高20-73%（均为单GPU、无多节点或网络侧验证）；Fuse-All把MoE投影、激活与输出写入融合为一次launch并按阶段均衡负载，偏斜prefill时间由均衡参考2.3倍降至1.09倍、decode吞吐较Megablox升12-34.5%（内核与互连级、未报告TTFT、TPOT或KV传输指标）；三者把『KV状态信号（上下文长度、池压力、前缀驻留、阶段成本）驱动放置与执行决策』的主机侧收益进一步坐实，也正是网络侧KV调度必须跨过的对照门槛——当前最可执行的下一步不变：把vllm-rlt的在途预算与步间提交复现为网络侧调度器原语，强制以TAILROLL/Callo这类带宽不敏感纯调度基线与Norn/Contexture这类主机侧状态感知调度为对照，以KVPath式压缩后的残余字节、消息跳过比例、HyCoInfer式带宽自适应压缩深度与主机侧上下文长度、KV池压力信号为调度输入，在多节点多租户P95/P99 TTFT、TPOT与网络利用率口径下证明在线到达、共享请求不预先已知时残余流量的收益；只有出现按前缀在线归并或跨节点放置/预取并同时报告聚合KV传输量与网络利用率的已发布系统，才应上调对网络侧机制的判断。",
   "view_mode": "evidence_timeline",
   "branches": [
     {
@@ -613,6 +615,22 @@
             "https://arxiv.org/abs/2611.16072v1"
           ],
           "reason": "2026-11-25 已发布日报收录：KVPath针对Transformer每层独立缓存全量KV、显存随长度与深度线性增长的问题，把token的KV沿深度连成路径——第0层缓存全维基KV、其余各层由自身隐状态生成低维delta KV并更新上层状态，提供残差与滚动两种变体；参数匹配时GQA缓存减少67.19%至68.65%、ResGQA困惑度低2.88%至3.48%，MLA缓存降至标准的45%至47%且困惑度不高于基线（实验规模止于约0.6B参数、未开发专用注意力内核、结果是解析缓存体积而非实测服务吞吐）；按KV感知调度分支记录为模型侧压缩缓存字节的对照信号：缓存字节削减原则上可等比缩小跨节点KVCache传输量并可纳入PD解耦成本估算（推断，非文中结果），但文中无网络机制与端到端验证，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "393c2bcedd34252c325d5bfc",
+          "issue_date": "2026-12-07",
+          "source_urls": [
+            "https://arxiv.org/abs/2611.26980v1"
+          ],
+          "reason": "2026-12-07 已发布日报收录：Contexture针对agent多步执行反复携带增长的会话历史、并发会话争夺共享KV前缀缓存使共享KV容量成为服务吞吐瓶颈的问题，把harness完整历史与模型执行上下文分离、把后续工具操作取代的token作为驱逐候选、由共享KV池压力与前缀驻留状态决定是否移除，8个配置上SLO内吞吐比四种基线最优者高20-73%、准确率平均比无负载不驱逐高1.4个百分点、最差低3.7个百分点；按KV感知调度分支记录为主机内共享前缀驻留管理的对照信号：驱逐决策由KV池压力与前缀驻留驱动，状态感知位于单GPU服务层而非网络（实验均为单GPU、取代规则只覆盖沙箱与文件类工具、无多节点或网络侧验证），不据此改变阶段判断。"
+        },
+        {
+          "item_id": "3a959e4a568a56f7d5c866e5",
+          "issue_date": "2026-12-07",
+          "source_urls": [
+            "https://arxiv.org/abs/2611.32295v1"
+          ],
+          "reason": "2026-12-07 已发布日报收录：Norn针对KV cache随上下文线性增长、卸载式LLM推理的最优计算分配与放置随之改变的问题，用离线profiling求解权重与KV cache放置及CPU/GPU计算分配得到执行计划与切换点、并把切换时的数据迁移时间计入目标，输出固定32 tokens时端到端延迟较Pipelined Sharding最高快16.8倍、比oracle配置最高快4.2倍且无需预知输出长度；按KV感知调度分支记录为主机侧按KV规模切换放置与执行计划、迁移时间进入调度目标的对照信号（评测为batch size 1、输入1K-128K、不涉及网络，两个最大值的模型、机型与输入长度未说明），不据此改变阶段判断。"
         }
       ],
       "open_questions": [
@@ -695,7 +713,9 @@
         "4ac578e519611f62caa30461",
         "e0678313165756651d188df1",
         "72b76ec84b73ae5fad422fcb",
-        "fc9a2fdbed7013ff0b3040c8"
+        "fc9a2fdbed7013ff0b3040c8",
+        "393c2bcedd34252c325d5bfc",
+        "3a959e4a568a56f7d5c866e5"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2607.28150v1",
@@ -769,7 +789,9 @@
         "https://arxiv.org/abs/2611.22280v1",
         "https://arxiv.org/abs/2611.15130v1",
         "https://arxiv.org/abs/2611.23570v1",
-        "https://arxiv.org/abs/2611.16072v1"
+        "https://arxiv.org/abs/2611.16072v1",
+        "https://arxiv.org/abs/2611.26980v1",
+        "https://arxiv.org/abs/2611.32295v1"
       ]
     },
     {
@@ -1165,6 +1187,14 @@
             "https://arxiv.org/abs/2611.20893v1"
           ],
           "reason": "2026-11-18 已发布日报收录：星上分解式LLM推理的解析可行性研究以串行化加传播时延建模通信时间，给出PDD与AFD的在轨容量-距离可行域并提出紧凑编队加分布星座的分层轨道推理架构——以Qwen3-235B代入Mooncake地面TTFT实测并替换星间传输时间，星间链路从100提到800 Gbps时KVCache传输占TTFT由约24-31%降至3.8-5.8%、与地面参考相当，AFD将逐层激活交换限制在TPOT的10%内；按PD解耦通信分支记录为容量-距离约束作为KV感知放置与带宽调度输入的边界信号（纯解析研究、无真实负载仿真与端到端实测、吞吐与P95未见、AFD假设传输无重叠，只给可行性边界而非调度机制），不据此改变阶段判断。"
+        },
+        {
+          "item_id": "c3aa36d61c02016bc8050dc4",
+          "issue_date": "2026-12-07",
+          "source_urls": [
+            "https://arxiv.org/abs/2611.17857v1"
+          ],
+          "reason": "2026-12-07 已发布日报收录：Fuse-All针对MoE推理中间量经HBM往返与专家负载不均、prefill与decode成本结构不同的问题，把投影、激活与输出写入融合为一次launch并按阶段均衡负载——中间量与可复用权重驻留VMEM并与输出通信重叠、prefill用行桶调度与热专家交织、decode以对称EP8TP2把权重对半分至两核，偏斜prefill时间由均衡参考2.3倍降至1.09倍、decode内核时延较自研EP16最多降21.3%、吞吐较Megablox升12-34.5%；按PD解耦通信分支记录为内核与互连级阶段感知负载均衡的对照信号：计算侧融合与阶段放置不能替代网络侧KV调度（未报告TTFT、TPOT或KV传输指标，吞吐增益含栈内改动且偏斜负载未定义），不据此改变阶段判断。"
         }
       ],
       "open_questions": [
@@ -1195,7 +1225,8 @@
         "bd2b49eeff5341c458da618a",
         "7134df25b7f0eb47feac12bc",
         "0a483abc380e6011336e91b9",
-        "b570802a9191a1d54298c8a2"
+        "b570802a9191a1d54298c8a2",
+        "c3aa36d61c02016bc8050dc4"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2607.18002v2",
@@ -1222,7 +1253,8 @@
         "https://arxiv.org/abs/2611.05150v1",
         "https://arxiv.org/abs/2611.02543v1",
         "https://arxiv.org/abs/2611.18459v1",
-        "https://arxiv.org/abs/2611.20893v1"
+        "https://arxiv.org/abs/2611.20893v1",
+        "https://arxiv.org/abs/2611.17857v1"
       ]
     },
     {
@@ -1310,8 +1342,6 @@
       ]
     }
   ],
-  "updated_by_issue": "2026-11-25",
-  "summary": "TPN方向本期证据（XM-Sparse、Parallel Prompting、智能体间消息跳过与KVPath）均不含网络侧机制，判断维持『网络侧KV调度必须在带宽不敏感的非网络基线之上证明增量收益』，且本期证据进一步提示可证明的对象是被上游削减后的残余流量：XM-Sparse把KV与K-index缓存卸载到scale-up内存池、让DMA预取让位于按需检索与模型通信，以互连带宽换HBM容量，匹配batch下TBT较PCIe基线降35.8%/45.8%、吞吐较HiSparse最高4.52倍（内存池为模拟、单节点、无TTFT与分位），Parallel Prompting把同一长文档的多问并成单请求使每步只读一次文档KV、较原生SGLang快3.7至6.0倍但只在共享文档请求预先已知的离线批量成立，消息跳过以有限样本认证在接收方低不确定性时跳过39.9%的验证者调用、答案改动率以高概率不超过5%且P99不劣于基准，KVPath以跨层路径把GQA缓存最多压掉68.65%（仅约0.6B参数、解析体积而无服务实测）；推断：节点内以互连换容量、单请求内合并共享前缀、智能体层跳过交接与模型侧压缩字节正在网络之前消化容量、重复读取、交接等待与传输量，TAILROLL与Callo所定的『避免重新预填、感知KV位置』仍是网络侧价值仅有的证明路径，Parallel Prompting“在线服务需调度器集成”的边界正是这条路径要回答的问题；当前最可执行的下一步不变：把vllm-rlt的在途预算与步间提交复现为网络侧调度器原语，强制以TAILROLL/Callo这类带宽不敏感纯调度基线为对照，以HyCoInfer式带宽自适应压缩深度、星上容量-距离约束、KVPath式压缩后的残余字节与消息跳过比例为调度输入，在多节点多租户P95/P99 TTFT、TPOT与网络利用率口径下证明在线到达、共享请求不预先已知时残余流量的收益；只有出现按前缀在线归并或跨节点放置/预取并同时报告聚合KV传输量与网络利用率的已发布系统，才应上调对网络侧机制的判断。",
   "schema_version": 1,
   "version": 6,
   "change_type": "no_material_change",
@@ -1717,6 +1747,18 @@
         "72b76ec84b73ae5fad422fcb",
         "e0678313165756651d188df1",
         "fc9a2fdbed7013ff0b3040c8"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_fdd5957f3ab0429ee462",
+      "issue_date": "2026-12-07",
+      "change_type": "no_material_change",
+      "version": 6,
+      "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
+      "evidence_item_ids": [
+        "393c2bcedd34252c325d5bfc",
+        "3a959e4a568a56f7d5c866e5",
+        "c3aa36d61c02016bc8050dc4"
       ]
     }
   ]

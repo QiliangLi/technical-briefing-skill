@@ -40,6 +40,14 @@
         "https://arxiv.org/abs/2610.18143v1"
       ],
       "reason": "RadixFlow 补上混合模型页粒度前缀复用的执行层证据：命中还需匹配边界处的循环或卷积状态，分配失败终止扫描会留下空闲批位；状态就绪遍历把全局扫描屏障改为局部等待、被阻塞消费者等下轮复查、其余可行分支照常进批后，五个混合模型时延降 3%-24%、轮数降 11%-44%，复用率不变而时延下降（单节点 vLLM、每请求单 token 解码的预填主导负载）；跨条目推断(inferred)：页粒度混合前缀复用除状态重建外还需命中边界的状态就绪跟踪，调度层改进可在不提高命中率下兑现收益，与尾部重放机制互补。"
+    },
+    {
+      "item_id": "acd901a8be1e019b52e1e2f5",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.26020v1"
+      ],
+      "reason": "同一问题的第四条独立工作线：FrontierReplay 同样不截断前向解决混合模型状态不可回退问题——prefill 期间记录目标边界前一小段循环层输入、前向结束后由只处理状态的 replay kernel 重算写出精确检查点、命中时只需拷贝状态，单块 A800、32 GiB 缓存预算下八个模型与负载组合的 goodput 较 vLLM 为 1.11-4.26 倍、中位 TTFT 降 16%-89%，佐证『重放重建状态解锁边界粒度复用并兑现大幅 TTFT 收益』的问题命题；跨条目推断(inferred)：它以每检查点 49.1-146.8 MiB 的精确检查点存储换精确性与任意目标边界，与本假设的免检查点命中时近似尾部重放构成存储-精度取舍而非互相否定，其精确口径应作为本假设 benchmark 的补充基线；边界：仅适用含循环层的混合模型。"
     }
   ],
   "evidence_against": [],
@@ -49,7 +57,8 @@
     "PD 分离部署与 MoE 混合模型行为",
     "真实 agentic 多轮流量与长尾前缀分布",
     "无衰减门控或门控形式不同的线性注意力骨干是否同样适用",
-    "命中边界状态就绪跟踪与重放重建路径在连续批处理下的联合开销（RadixFlow 证据为预填主导负载，无解码侧指标）"
+    "命中边界状态就绪跟踪与重放重建路径在连续批处理下的联合开销（RadixFlow 证据为预填主导负载，无解码侧指标）",
+    "事后精确重放（FrontierReplay 口径，写精确检查点、命中拷贝状态）与命中时近似尾部重放（免检查点）在同一负载下的存储-精度-时延实测对比，以及两类重放预算各自的可迁移性"
   ],
   "validation_plan": {
     "mode": "benchmark",
@@ -61,7 +70,8 @@
     ],
     "baselines": [
       "全量预填充",
-      "SGLang 检查点对齐复用（SuffixReplay 的对照口径）"
+      "SGLang 检查点对齐复用（SuffixReplay 的对照口径）",
+      "FrontierReplay 事后精确重放口径（目标边界前记录循环层输入、事后重放写精确检查点，命中只拷贝状态）"
     ],
     "metrics": [
       "质量保留（LongBench/RULER 口径）",
@@ -87,7 +97,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-09-30",
-  "last_updated_issue": "2026-11-09",
+  "last_updated_issue": "2026-12-07",
   "decision_log": [
     {
       "event_id": "idea_decision_28fd9622c2c3f582bc29",
@@ -110,6 +120,17 @@
       "reason": "新增混合模型前缀缓存执行层证据：RadixFlow 状态就绪遍历把命中边界状态匹配失败从全局扫描屏障改为局部等待，五个混合模型时延降 3%-24%、轮数降 11%-44% 且不改动缓存存储，说明页粒度复用需配套状态就绪调度，与 SuffixReplay/Tail-Replay 构成第三条独立工作线。",
       "evidence_item_ids": [
         "223dedc5cf9f3e09f0dcd895"
+      ]
+    },
+    {
+      "event_id": "idea_decision_b0b50c0e53fe5c1fae9b",
+      "issue_date": "2026-12-07",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "新增第四条独立工作线证据：FrontierReplay 不截断前向、prefill 后由状态专用 replay kernel 重放循环层输入写出精确检查点、命中只拷贝状态，goodput 较 vLLM 1.11-4.26 倍、中位 TTFT 降 16%-89%，进一步佐证重放重建状态可解锁混合模型边界粒度前缀复用；其精确检查点口径（每检查点 49.1-146.8 MiB）与免检查点近似尾部重放构成存储-精度取舍，已加入 benchmark 对照基线，预算可迁移性问题仍开放，状态维持 seed。",
+      "evidence_item_ids": [
+        "acd901a8be1e019b52e1e2f5"
       ]
     }
   ]
