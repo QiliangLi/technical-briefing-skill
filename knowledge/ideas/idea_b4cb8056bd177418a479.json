@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_b4cb8056bd177418a479",
+  "identity": {
+    "problem_key": "storage_to_gpu_cpu_overhead",
+    "mechanism_key": "rdma_direct_gpu_write",
+    "target_key": "dpu_inline_storage_offload"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "DPU随路存储卸载的收益是否主要来自省去CPU拷贝而非带宽提升",
+  "problem": "对象送入GPU显存需经主机内存、内核TCP栈和CPU拷贝,占用训练可用的CPU核;该代价已有量化对照(RDMA 0.95核42.4 GB/s vs 调优HTTP loader 68.2核39.4 GB/s),但被测路径是ConnectX-7网卡加cuObject而非DPU,DPU随路存储卸载路径上的收益构成与量级尚未量化。",
+  "hypothesis": "在BlueField类DPU随路存储卸载路径上,S3 over RDMA数据面直写GPU显存相对调优HTTP loader的收益主要体现为CPU核占用下降(每条400 GbE链路从数十核量级降到接近单核),而带宽上限基本不变;且DPU随路段的纳秒级内联处理不足以改变该量级。若加入DPU段后CPU占用不降、或带宽损失超过10%、或收益无法归因于省拷贝,则假设被否定。",
+  "mechanism": "标准S3请求走REST控制面并携带RDMA令牌,对象负载改走RDMA数据面直达GPU显存,省去主机内存中转、内核协议栈和CPU拷贝;DPU以嵌入式计算承接存储数据面(BlueField-4的STX存储处理器与DOCA Memos即属此类架构),而随路P4级处理每包仅107-364纳秒,远小于主机微秒噪声,理论上不吞噬省拷贝收益。",
+  "expected_effect": "等带宽(每条400 GbE链路约40 GB/s)下,经DPU随路路径写GPU显存的CPU核占用较HTTP loader路径下降1-2个数量级,带宽损失控制在个位数百分比。",
+  "topic_ids": [
+    "dpu_inline"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "f2e13717114efd563edf4265",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://www.min.io/blog/introducing-s3-over-rdma-in-aistor-object-storage-at-the-speed-of-memory"
+      ],
+      "reason": "非DPU对照路径上给出收益归因的量化锚点:RDMA数据面直写GPU显存以0.95核达42.4 GB/s,调优HTTP loader为39.4 GB/s却占68.2核,带宽上限未变,直接支持“收益来自省CPU拷贝而非带宽”;但为厂商自测且路径不含DPU。"
+    },
+    {
+      "item_id": "9f89a0a02ec1c540d6214733",
+      "issue_date": "2026-10-18",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.39978v1"
+      ],
+      "reason": "LatencyLab测得随路P4流水线每包延迟中位数107-364纳秒、p5-p99跨度31-36纳秒,远小于主机微秒噪声,支持“DPU随路段不显著侵蚀省拷贝收益”这一假设前提;仅单一板卡家族证据。"
+    },
+    {
+      "item_id": "7db0cc8c8602ee76366cfcf1",
+      "issue_date": "2026-08-10",
+      "source_urls": [
+        "https://developer.nvidia.com/blog/scaling-agentic-ai-factories-through-extreme-co-design-with-nvidia-bluefield"
+      ],
+      "reason": "BlueField-4以嵌入式计算和STX存储处理器承接存储卸载并用DOCA Memos管理KVCache上下文内存,说明DPU侧承接存储数据面的架构条件存在;但仅架构描述、无量化数据,正是本假设要补的缺口。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "MinIO的42.4/39.4 GB/s与核占用数字为厂商自测,缺独立第三方复现;",
+    "ConnectX-7+cuObject直写路径的收益能否迁移到经DPU终止或转发的路径未验证;",
+    "真实训练负载的对象是否都能作为GPU可直接消费的字节传输;",
+    "DPU自身CPU在RDMA传输与存储处理中的占用未公布;",
+    "多链路、多租户部署下收益是否保持。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单机BlueField-3(或BlueField-2)加ConnectX-7 400 GbE,同一S3客户端分别走经DPU随路的S3 over RDMA直写GPU显存路径与调优HTTP loader经主机内存路径,复现两种loader对照并加入DPU段,各跑固定时长与固定对象大小分布。",
+    "inputs": [
+      "GPU可直接消费的对象负载(如KVCache块)与固定对象大小分布",
+      "单条400 GbE链路",
+      "经DPU与绕过DPU两种数据面路径",
+      "固定测量时长与预热策略"
+    ],
+    "baselines": [
+      "MinIO自测:RDMA 0.95核42.4 GB/s、HTTP loader 68.2核39.4 GB/s(先独立复现)",
+      "同机不经DPU的RDMA直写GPU显存路径",
+      "调优HTTP loader经主机内存与内核TCP栈路径"
+    ],
+    "metrics": [
+      "向GPU显存写出的GB/s",
+      "CPU核占用(核数与每GB CPU秒)",
+      "端到端时延",
+      "DPU段新增时延"
+    ],
+    "support_criteria": [
+      "经DPU路径在带宽损失<5%下CPU核占用较HTTP loader下降至少一个数量级",
+      "收益随对象大小变化的趋势与省拷贝解释一致且可复现"
+    ],
+    "reject_criteria": [
+      "加入DPU段后CPU占用不降或带宽下降超过10%",
+      "等带宽下CPU占用与HTTP loader相当,收益无法归因于省拷贝"
+    ],
+    "limitations": [
+      "MinIO基线为厂商自测,须先独立复现再比较;",
+      "负载必须能被GPU直接消费,真实训练负载可能不满足该前提;",
+      "单链路小规模结果不外推到多租户与多链路场景;",
+      "不同DPU固件与DOCA版本可能改变结果。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-08-10",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "idea_event_f62858a53b30a0670b89",
+      "issue_date": "2026-12-07",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "本期AIStor的S3 over RDMA在非DPU路径上给出省拷贝收益的量化对照(0.95核42.4 GB/s vs 68.2核39.4 GB/s),其边界明确指出被测路径不含DPU;结合LatencyLab证明的纳秒级随路时延与BlueField-4的存储卸载架构能力,把“DPU随路存储卸载收益主要来自省CPU拷贝而非带宽”立为可检验假设。",
+      "evidence_item_ids": [
+        "f2e13717114efd563edf4265",
+        "9f89a0a02ec1c540d6214733",
+        "7db0cc8c8602ee76366cfcf1"
+      ]
+    }
+  ]
+}

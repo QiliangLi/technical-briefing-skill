@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_3f29b296a48a5bac5792",
+  "identity": {
+    "problem_key": "kv_offload_flash_endurance",
+    "mechanism_key": "lifetime_aware_placement_admission",
+    "target_key": "llm_serving_kv_cache"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "寿命感知的放置与写入准入策略能否把 KV 卸载的闪存寿命拉回可部署区间",
+  "problem": "LLM 服务的 KV cache 卸载写入量远超 SSD 耐久预算：按访问历史做准入只能在寿命与命中率之间折中，LRU 下寿命可从数年缩短到数月，使闪存承接 KV 状态在运维上不可部署。",
+  "hypothesis": "若按上下文段寿命在 HBM 与高带宽闪存之间分层放置、并按注意力类型的复用潜力做写入准入（例如只写一次的 linear 状态留在 DRAM、按 SSD 写入与重算成本决定丢弃或搬运），则可在命中率损失可控的前提下把写入量压缩一个数量级以上，使闪存寿命回到设备年量级。",
+  "mechanism": "Lachesis 按上下文段寿命把 KV 分层放置到 HBM 与高带宽闪存，减少对闪存的重复写入；Gandalf 让通常只用一次的 linear 注意力状态留在 DRAM，内存满时按 SSD 写入成本与重算成本决定丢弃或搬运。",
+  "expected_effect": "已发表模拟口径：HBF 写寿命最高延长 3.13 倍至 4.6-12.2 设备年（Lachesis）；写入量较 LRU 少 73 倍、SSD 寿命从 3.5 天回到 253 天（Gandalf，TraceA）。可部署判据是 miss ratio 恶化可控且寿命回到设备年量级。",
+  "topic_ids": [
+    "storage_media"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "29009b89519a53921c554fa1",
+      "issue_date": "2026-09-24",
+      "source_urls": [
+        "https://arxiv.org/abs/2608.11668"
+      ],
+      "reason": "反例参照：把 SSD KV 卸载栈底层直接换成 HBF，生产 trace 模拟中端到端时延反升 2-5.5 倍，说明 KV 卸载收益取决于复用感知放置、写预算与热协调而非介质本身——策略是该问题成立的必要条件。"
+    },
+    {
+      "item_id": "a906fb0bf73676572feb45ff",
+      "issue_date": "2026-11-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.08378v1"
+      ],
+      "reason": "Lachesis 按上下文段寿命在 HBM 与高带宽闪存间放置 KV，模拟中 HBF 写寿命最高延长 3.13 倍、从 2.1-6.4 升至 4.6-12.2 设备年；但全部来自轨迹驱动模拟，写放大 1.02 是假设值。"
+    },
+    {
+      "item_id": "a19115a544668580ed9d86e5",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.30791v1"
+      ],
+      "reason": "Gandalf 按注意力类型过滤 KV 卸载写入，TraceA 上 SSD 寿命 253 天对 LRU 3.5 天、写入量少 73 倍；代价是 miss ratio 更高，且机制依赖混合注意力模型，HBF 扩展仅为 future work。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "两条支持证据均为模拟/trace 推算，无真实 SSD 老化或 HBF 器件验证。",
+    "策略收益是否依赖混合注意力模型结构、对标准 MHA/GQA 模型是否成立未知。",
+    "miss ratio 恶化对端到端服务时延的影响未量化到可部署阈值。",
+    "HBF 侧结论不可验证，因实物尚不存在。"
+  ],
+  "validation_plan": {
+    "mode": "data_analysis",
+    "minimal_model": "用公开 LLM 服务 KV 卸载 trace（Mooncake 类生产 trace 或 Gandalf 使用的 TraceA 口径）叠加一块真实消费级 NVMe SSD 的 TBW/PE 规格参数，离线重放放置与准入策略，估算写入量与寿命。",
+    "inputs": [
+      "生产 KV 卸载 trace（含请求序列与命中率记录）",
+      "真实 NVMe SSD 的 TBW 与 PE cycle 规格表",
+      "混合注意力模型的注意力类型分布统计"
+    ],
+    "baselines": [
+      "LRU 准入",
+      "按访问历史的准入策略基线",
+      "不设准入的全部卸载"
+    ],
+    "metrics": [
+      "SSD 写入字节总量",
+      "按 TBW 推算的寿命（天/设备年）",
+      "miss ratio",
+      "端到端时延变化"
+    ],
+    "support_criteria": [
+      "miss ratio 绝对增幅不超过 1 个百分点时写入量较 LRU 减少不少于 10 倍",
+      "推算寿命回到不少于 3 年"
+    ],
+    "reject_criteria": [
+      "写入量降幅不足以把寿命拉回设备年量级",
+      "miss ratio 恶化超过可接受阈值"
+    ],
+    "limitations": [
+      "寿命为按 TBW 推算而非实测老化",
+      "收益可能依赖混合注意力模型结构，非混合模型未覆盖",
+      "HBF 侧条件不可验证，因实物不存在"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-09-24",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_2bc87495854c562a2930",
+      "issue_date": "2026-12-07",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "KV 卸载写寿命问题自 2026-11-09 Lachesis 起有放置策略证据，本期 Gandalf 补上写入准入证据，两条独立工作给出同向模拟结果，立案为研究假设并置于观察状态；29009b89519a53921c554fa1 作为无策略裸替换的反例支撑问题成立性。",
+      "evidence_item_ids": [
+        "29009b89519a53921c554fa1",
+        "a906fb0bf73676572feb45ff",
+        "a19115a544668580ed9d86e5"
+      ]
+    }
+  ]
+}

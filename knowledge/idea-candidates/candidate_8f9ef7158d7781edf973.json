@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_8f9ef7158d7781edf973",
+  "identity": {
+    "problem_key": "attention_recency_eviction_scoring_dichotomy",
+    "mechanism_key": "calibrated_power_law_age_attenuation_scoring",
+    "target_key": "long_context_kv_eviction_policy"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "一个按层校准的幂律指数统一注意力与近期性驱逐评分",
+  "problem": "长文本解码必须驱逐 KV 缓存令牌，而驱逐评分被当作 H2O（累计注意力）与 StreamingLLM（近期性）两种互斥启发式，缺乏在两者之间按模型系统性取中间点的统一族。",
+  "hypothesis": "令牌得分为累计注意力乘以年龄的负 α 次幂（α=0 即 H2O、趋于无穷即 StreamingLLM），α 按层用小规模校准语料离线拟合一次，即可在多数预算区间稳定优于两端点启发式，且在线仅多一次乘法、免训练。",
+  "mechanism": "累计注意力乘以年龄的负 α 次幂评分；α 按层离线拟合；在线打分路径免训练、仅比 H2O 多一次乘法。",
+  "target": "长文本解码 KV 缓存驱逐排序",
+  "expected_effect": "Qwen2.5-1.5B 仅用 WikiText-103 校准，预算 512 时三个数据集 PPL 均比 StreamingLLM 显著低 0.057-0.104。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "单条已发布记录同时给出问题（注意力与近期性评分被当作互斥策略）、可解释机制（按层校准的幂律年龄衰减统一族）、目标对象（长文本解码驱逐排序）与可检验效应（PPL 对照区间）。"
+  },
+  "evidence": [
+    {
+      "item_id": "dc95f933fa275773a1139d9d",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.29006v1"
+      ],
+      "reason": "NoHairCache 给出幂律指数统一评分的机制与对照结果：Qwen2.5-1.5B 仅用 WikiText-103 校准、预算 512 时三数据集 PPL 较 StreamingLLM 显著低 0.057-0.104，并给出仅验证到 1.5B 参数与 2048 token、保留率低于约 6% 时失优、在线开销未实测的边界。",
+      "independence_group": "arxiv:2611.29006"
+    }
+  ],
+  "evidence_item_ids": [
+    "dc95f933fa275773a1139d9d"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.29006v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.29006"
+  ],
+  "unknowns": [
+    "仅验证到 1.5B 参数与 2048 token，模型与上下文规模外推未知",
+    "保留率低于约 6% 时不及 StreamingLLM，适用预算区间下界未刻画",
+    "在线打分开销未实测，α 逐层拟合的校准稳定性未知",
+    "与问题相关打分信号（未来查询）的关系未讨论"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在自研模型规模上离线拟合逐层 α，在多档保留预算下对比驱逐策略质量。",
+    "inputs": [
+      "校准语料（WikiText-103 口径）",
+      "保留预算扫描（含低于 6% 的区间）",
+      "长文本评测集"
+    ],
+    "baselines": [
+      "H2O（α=0 端点）",
+      "StreamingLLM（α→∞ 端点）",
+      "SnapKV"
+    ],
+    "metrics": [
+      "困惑度",
+      "下游任务质量",
+      "在线打分开销",
+      "α 逐层拟合稳定性"
+    ],
+    "support_criteria": [
+      "校准 α 在多数据集稳定优于两端点启发式",
+      "在线开销相对解码可忽略"
+    ],
+    "reject_criteria": [
+      "仅在极窄预算区间占优或低保留率失优复现",
+      "在线开销显著或 α 校准不稳定"
+    ],
+    "limitations": [
+      "原始结论限 1.5B 参数与 2048 token",
+      "低保留率区间不及 StreamingLLM"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "统一族机制完整、免训练且校准开销小，与中深层打分层 Idea（idea_d4ad44954f43a2562f13）不同义，但仅验证到 1.5B 参数与 2048 token，保留率低于约 6% 时不及 StreamingLLM，在线开销未实测，证据为单一预印本，先观察。",
+  "related_candidate_ids": [],
+  "related_idea_ids": [
+    "idea_d4ad44954f43a2562f13"
+  ],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_ed03e03c730e2ce8375f",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "统一族机制完整、免训练且校准开销小，与中深层打分层 Idea（idea_d4ad44954f43a2562f13）不同义，但仅验证到 1.5B 参数与 2048 token，保留率低于约 6% 时不及 StreamingLLM，在线开销未实测，证据为单一预印本，先观察。",
+      "evidence_item_ids": [
+        "dc95f933fa275773a1139d9d"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_0746e1669c4ae465ec6e",
+  "identity": {
+    "problem_key": "post_acceptance_silent_state_regression",
+    "mechanism_key": "non_retiring_milestones_full_retest_each_edit",
+    "target_key": "coding_agent_change_validation_loop"
+  },
+  "idea_type": "solution_concept",
+  "title": "把已通过的里程碑固化为常设验收门：后续每次编辑重测全部先前断言，按整条轨迹计分",
+  "problem": "前端/编码Agent的验收通常只按本次请求目标是否完成打分，后续补丁可能悄悄破坏先前已通过的状态：ProductWebBench实测13个模型8,737次运行中，通过全部请求工作检查的674次Change运行仍有28.2%未通过站点连续性检查，其中10.8%破坏了此前已通过的浏览器状态——回归发生在验收视野之外。",
+  "hypothesis": "若把冻结确定性验证器组成的已通过门设为常设义务，后续每次编辑都重测先前全部断言、按整条轨迹而非最终回合计分，则后续编辑对既有功能的静默破坏会逐次显式暴露并可提交前拦截，回归残留显著减少。",
+  "mechanism": "任务包冻结19门确定性验证器，不用模型裁判；已通过的里程碑不退役，作为常设义务在后续每次编辑后全量重测；得分按整条轨迹（全部历史断言）计，任何一次重测失败即计入并暴露回归。",
+  "target": "编码Agent的变更后验证/验收环节（以前端站点连续性为首要适用面，可推广到有确定性断言集的仓库任务）",
+  "expected_effect": "在ProductWebBench固定协议下，轨迹级计分把『通过请求检查但破坏既有状态』的比例（28.2%，其中10.8%破坏已通过浏览器状态）显式计入得分；移植到编码Agent的预期是后续编辑引入的回归在提交前被拦截的比例显著上升，幅度与验证成本需项目内实测。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "单条触发记录直接支撑四要素：ProductWebBench量化了后续编辑对已通过状态的静默破坏（674次通过请求检查的Change运行中28.2%未过连续性检查），其不退役里程碑逐次重测全部先前断言的轨迹级计分给出了可直接借鉴的验收门机制。"
+  },
+  "evidence": [
+    {
+      "item_id": "a9acdf78f276a96cfdd4bcde",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.31118v1"
+      ],
+      "reason": "ProductWebBench在400个前端仓库任务上同时检查请求是否完成与站点其余部分是否正常，用19门冻结的确定性验证器替代模型裁判，且通过的里程碑不退役、后续每次编辑重测先前全部断言，得分反映整条轨迹：13个模型8,737次运行中，通过全部请求工作检查的674次Change运行仍有28.2%未通过连续性检查，其中10.8%又破坏了此前已通过的浏览器状态，为『后续编辑静默破坏已通过状态』提供量化证据与可移植的验收门设计；边界：分数只描述固定协议下的表现，无读取、工具调用或时延数据。",
+      "independence_group": "arxiv:2610.31118"
+    }
+  ],
+  "evidence_item_ids": [
+    "a9acdf78f276a96cfdd4bcde"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2610.31118v1"
+  ],
+  "independence_groups": [
+    "arxiv:2610.31118"
+  ],
+  "unknowns": [
+    "证据边界自述：分数只描述固定协议下的表现，且无读取、工具调用或时延数据，逐次全量重测的时延/token成本无任何测量。",
+    "19门验证器是前端站点行为的专用冻结集，向一般仓库任务如何构建等价的确定性断言集、断言集随仓库演化如何维护未验证。",
+    "断言集随编辑轮数膨胀后的重测成本增长与按风险裁剪的取舍未测。",
+    "与既有验证粒度调度候选（candidate_7bfe1cbc9e08d81fff61）的分工——常设门定『哪些必须重测』、粒度调度定『怎么测便宜』——联合收益分担未量化。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在编码Agent harness上为一组多轮编辑任务构建冻结确定性验证器套件：首轮建立若干已通过断言，之后每次编辑后重跑全部历史断言并记录失败，其余流程不变。",
+    "inputs": [
+      "含多轮变更的仓库/前端任务集（每任务先建立已通过断言再注入后续需求变更）",
+      "冻结的确定性验证器套件（前端用浏览器状态断言，一般仓库用单元/回归测试）",
+      "每次编辑后的验证执行与成本记录"
+    ],
+    "baselines": [
+      "只验当前请求目标的最终回合检查（ProductWebBench对照语义）",
+      "仅在提交时跑一次全量测试"
+    ],
+    "metrics": [
+      "静默回归拦截率（后续编辑破坏已通过断言被捕获的比例）",
+      "最终提交时残留回归数",
+      "逐次重测的累计时延与token成本"
+    ],
+    "support_criteria": [
+      "与两个基线相比静默回归拦截率显著更高且最终提交残留回归更少，累计验证成本增幅在预设上限内。"
+    ],
+    "reject_criteria": [
+      "重测成本随编辑轮数线性膨胀且无可行裁剪手段，或拦截率与基线无显著差异。"
+    ],
+    "limitations": [
+      "单一仓库域与人工构造的后续变更序列可能过拟合。",
+      "确定性验证器覆盖不到的语义回归仍会漏检。",
+      "结果只描述固定协议下的表现，不外推为模型通用能力结论。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "四要素完整且机制可解释、效果可测，但为单一独立来源组（arXiv 2610.31118一篇）的Direct证据，无第二独立来源支持；逐次重测的验证成本与向一般仓库任务的适用边界均无测量，先deferred。",
+  "related_candidate_ids": [
+    "candidate_7bfe1cbc9e08d81fff61"
+  ],
+  "related_idea_ids": [
+    "idea_876c619ed473b24b78bc",
+    "idea_51a518e0dff7de88d2b5"
+  ],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_0746e1669c4ae465ec6e",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新候选：ProductWebBench（a9acdf78f276a96cfdd4bcde）以不退役里程碑逐次重测全部先前断言的轨迹级验收门，直接量化了后续编辑对已通过状态的静默破坏（28.2%未过连续性检查），身份与既有验证粒度调度候选及版本化项目状态Idea含义不同；但单一独立来源组且成本与适用边界无测量，列deferred。",
+      "evidence_item_ids": [
+        "a9acdf78f276a96cfdd4bcde"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

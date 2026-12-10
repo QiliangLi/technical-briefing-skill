@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_bb6daf9d586b0ec7f248",
+  "identity": {
+    "problem_key": "storage_to_gpu_ingest_cpu_copy_overhead",
+    "mechanism_key": "dpu_inline_rdma_data_plane_gpu_direct_write",
+    "target_key": "dpu_inline_storage_gpu_ingest_data_plane"
+  },
+  "idea_type": "solution_concept",
+  "title": "把S3 over RDMA的数据面终结于DPU随路内联处理：存储到GPU直写摄取与KVCache随路管理",
+  "problem": "面向GPU集群的对象摄取要经过主机内存、内核TCP栈和CPU拷贝，实测调优HTTP loader以68.2个CPU核只取得39.4GB/s，挤占训练可用核；DPU侧虽已有内联存储卸载与KVCache随路管理能力（BlueField-4/DOCA Memos），但二者尚未组合成随路终结RDMA数据面并直写显存的摄取路径，该路径上的CPU节省收益也缺乏独立归因。",
+  "hypothesis": "把S3 over RDMA的对象数据面终结在DPU内联处理上、经PCIe Gen6直写GPU显存，可在保住约1个CPU核支撑约40GB/s摄取这一收益（主要来自省去主机拷贝而非带宽提升）的同时，获得随路的KVCache上下文与元数据管理；该组合机制在现有任一单条记录中都未被陈述。",
+  "mechanism": "控制面保持S3/REST并携带RDMA令牌；数据面改为RDMA并在DPU上终结，由随路内联处理完成KVCache/元数据与安全管理，再经GPUDirect RDMA（PCIe Gen6）直写GPU显存，绕过主机内存与内核TCP栈；带宽上限不变，收益按省去的CPU拷贝归因计量。",
+  "target": "智能体AI工厂中的DPU随路存储到GPU直写摄取数据面（BlueField类DPU、对象存储与GPU训练/推理集群）。",
+  "expected_effect": "对象摄取以约1个CPU核量级支撑约40GB/s级写入（对照68.2核路径），把主机核回收给训练；KVCache上下文内存随路管理；端到端摄取时延不因内联终结而显著上升。",
+  "topic_ids": [
+    "dpu_inline"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-07",
+    "rationale": "跨期组合：2026-08-10的BlueField-4提供随路内联存储处理与KVCache管理的硬件软件基底（仅架构描述），2026-12-07的MinIO AIStor提供S3控制面加RDMA数据面直写显存的机制与CPU核节省实测（但被测路径为ConnectX-7而非DPU），再以2026-08-02的DOCA 3.4.0故障清单界定随路数据面的可靠性边界；合并指向数据面终结于DPU随路内联处理并直写显存这一任何单条记录都未陈述的机制。"
+  },
+  "evidence": [
+    {
+      "item_id": "7db0cc8c8602ee76366cfcf1",
+      "issue_date": "2026-08-10",
+      "source_urls": [
+        "https://developer.nvidia.com/blog/scaling-agentic-ai-factories-through-extreme-co-design-with-nvidia-bluefield"
+      ],
+      "reason": "提供DPU随路内联存储卸载与KVCache上下文管理的基底：800G网络加PCIe Gen6、STX存储处理器与DOCA Memos；是组合路径内联处理一侧的架构依据，其自身缺少CPU降低比例与端到端时延实测。",
+      "independence_group": "url:https://developer.nvidia.com/blog/scaling-agentic-ai-factories-through-extreme-co-design-with-nvidia-bluefield"
+    },
+    {
+      "item_id": "f2e13717114efd563edf4265",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://www.min.io/blog/introducing-s3-over-rdma-in-aistor-object-storage-at-the-speed-of-memory"
+      ],
+      "reason": "提供S3/REST控制面携带RDMA令牌、对象负载改走RDMA数据面直写GPU显存的路径机制与CPU核节省实测（0.95核42.4GB/s对68.2核39.4GB/s）；是组合路径数据面一侧的机制与量化依据，且明确被测路径为ConnectX-7网卡而非DPU。",
+      "independence_group": "url:https://www.min.io/blog/introducing-s3-over-rdma-in-aistor-object-storage-at-the-speed-of-memory"
+    },
+    {
+      "item_id": "6d36315d4458bbd4dbcecb6a",
+      "issue_date": "2026-08-02",
+      "source_urls": [
+        "https://networking-docs.nvidia.com/doca/archive/3-4-0/bug-fixes-in-this-version"
+      ],
+      "reason": "界定BlueField随路数据面的故障边界：静默丢包、特定PCC配置下RDMA停滞、热重启断言与FLR后数据损坏；为组合路径的上线前可靠性边界提供依据，不能证明修复后的端到端收益。",
+      "independence_group": "url:https://networking-docs.nvidia.com/doca/archive/3-4-0/bug-fixes-in-this-version"
+    }
+  ],
+  "evidence_item_ids": [
+    "7db0cc8c8602ee76366cfcf1",
+    "f2e13717114efd563edf4265",
+    "6d36315d4458bbd4dbcecb6a"
+  ],
+  "source_urls": [
+    "https://developer.nvidia.com/blog/scaling-agentic-ai-factories-through-extreme-co-design-with-nvidia-bluefield",
+    "https://www.min.io/blog/introducing-s3-over-rdma-in-aistor-object-storage-at-the-speed-of-memory",
+    "https://networking-docs.nvidia.com/doca/archive/3-4-0/bug-fixes-in-this-version"
+  ],
+  "independence_groups": [
+    "url:https://developer.nvidia.com/blog/scaling-agentic-ai-factories-through-extreme-co-design-with-nvidia-bluefield",
+    "url:https://www.min.io/blog/introducing-s3-over-rdma-in-aistor-object-storage-at-the-speed-of-memory",
+    "url:https://networking-docs.nvidia.com/doca/archive/3-4-0/bug-fixes-in-this-version"
+  ],
+  "unknowns": [
+    "DPU终结RDMA数据面后经PCIe Gen6直写显存，能否复现MinIO在ConnectX-7上0.95核写42.4GB/s的CPU节省量",
+    "随路KVCache/元数据管理加入数据面后，对端到端时延与吞吐的额外开销",
+    "BlueField-2/3已记录的RDMA停滞、热重启断言与FLR后数据损坏，在BlueField-4内联摄取路径上的残余风险",
+    "收益归因（省CPU拷贝而非带宽提升）在DPU路径上是否成立，尚无独立评测"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在单条400GbE链路上搭建存储节点到GPU显存的RDMA直写微基准原型，设三臂对照：主机HTTP/TCP loader、ConnectX-7加cuObject直写、DPU（BlueField）终结RDMA数据面后直写，并在内联臂加KVCache元数据管理桩。",
+    "inputs": [
+      "单条400GbE链路与GPU可直接消费的字节负载（KVCache页或checkpoint块）",
+      "ConnectX-7或同级网卡加cuObject",
+      "BlueField类DPU与DOCA（含KVCache管理桩）",
+      "固定的对象大小分布与并发度"
+    ],
+    "baselines": [
+      "调优HTTP/内核TCP loader路径（对照实测39.4GB/s占68.2核）",
+      "MinIO自报ConnectX-7直写路径（42.4GB/s占0.95核）",
+      "400GbE带宽上限（约50GB/s理论值）"
+    ],
+    "metrics": [
+      "有效写入吞吐（GB/s）",
+      "每GB/s写入占用的CPU核数",
+      "端到端时延（P50/P99）",
+      "收益归因分解：省去拷贝的贡献对带宽上限的贡献"
+    ],
+    "support_criteria": [
+      "DPU内联终结臂的CPU核占用与吞吐不劣于ConnectX-7直写臂的常数因子范围",
+      "收益主要由CPU核节省解释且写入吞吐接近带宽上限",
+      "加入KVCache管理桩后时延上升不超过预设阈值"
+    ],
+    "reject_criteria": [
+      "DPU内联终结使CPU核占用或时延显著劣化且无法用已知故障边界解释",
+      "收益差异可完全由带宽上限差异解释"
+    ],
+    "limitations": [
+      "MinIO数据为厂商自测，需独立复测",
+      "负载必须是GPU可直接消费的字节，不适用于需要CPU预处理的数据",
+      "BlueField-4仅有架构描述，无CPU降低比例与端到端实测；DOCA已知故障边界以版本清单为准",
+      "DOCA Memos与STX行为以桩近似，可能与真实存储处理器不符"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "候选完整且与既有身份含义不同（区别于仅就RDMA直写做收益归因提问的既有种子Idea），但缺独立支持：两条核心证据均为厂商自述（MinIO自测数据、NVIDIA架构介绍），组合路径无任何独立实测；适用边界（负载须为GPU可直接消费字节、带宽上限不变、BlueField已知故障边界）也未经独立验证，故记deferred，待独立评测后再议晋升。",
+  "related_candidate_ids": [],
+  "related_idea_ids": [
+    "idea_b4cb8056bd177418a479"
+  ],
+  "first_seen_issue": "2026-08-02",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "dec_candidate_bb6daf9d586b0ec7f248_20261207",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "以跨期综合新建候选：合并BlueField-4随路内联存储与KVCache管理基底、MinIO S3 over RDMA直写显存的机制及CPU核节省实测，并以DOCA 3.4.0故障清单界定随路数据面可靠性边界；因证据均为厂商自述、缺独立支持而暂缓。",
+      "evidence_item_ids": [
+        "7db0cc8c8602ee76366cfcf1",
+        "f2e13717114efd563edf4265",
+        "6d36315d4458bbd4dbcecb6a"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

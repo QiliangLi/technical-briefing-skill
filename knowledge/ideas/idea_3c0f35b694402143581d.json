@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_3c0f35b694402143581d",
+  "identity": {
+    "problem_key": "runtime_energy_decoupled_from_time",
+    "mechanism_key": "activity_counter_analytical_energy_model",
+    "target_key": "gpu_llm_energy_efficiency"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "运行能耗与运行时间解耦，可由组件活动量的解析模型零拟合预测并用于功耗墙下选内核",
+  "problem": "LLM训练与推理的能耗决策（芯片选型、内核选择、功耗上限设定）普遍以运行时间或FLOPs作代理，而A100上运行时间相差不到10%的运行能耗可相差6.6倍（TokenJoule），按时间代理做能耗决策会系统性误判；同时各芯片的能效声称缺乏统一的核对基准，未建造硬件的吞吐数字常被当作实测。",
+  "hypothesis": "LLM训练与推理的每步能耗，能否由性能模型推导的组件活动量（每设备FLOPs、各层内存与网络字节数、SM/L2/DRAM事件计数）乘以单位能耗常量、在零负载拟合下预测到个位数百分比误差，并在功耗墙下用该模型选择内核时同时降低能耗与运行时间？",
+  "mechanism": "两条互补路径：TokenJoule由性能模型给出分块与缓存参数、据此推导每设备FLOPs与各层内存、网络字节数并按能耗常量定价，零负载拟合下组件活动量相对NCU硬件计数器MAPE为A100 3.3%、H100 6.6%、A100步能耗MAPE 3.0–6.8%；Joule用事件计数、SM/L2/跨die/DRAM单位能耗与非线性电压缩放，在功耗上限下求可持续频率与运行时间并据此指导内核设计，B200上8192³ MXFP8 GEMM较cuBLAS best快5.19%、能耗从403.4 mJ降到381.0 mJ。",
+  "expected_effect": "若成立，能耗预测摆脱逐负载剖析拟合（零拟合MAPE个位数百分比、与A100的3.0–6.8%同量级），功耗受限部署按能耗模型而非时间代理选内核可同时省能耗与提速（Joule量级：能耗降约5%、吞吐快约5%）；若不成立，能耗常量随代际或负载漂移使零拟合误差超过10%，或功耗墙下能耗最优与时间最优的内核选择无显著差异。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "26d85fdba62b0201b263f506",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.31509v1"
+      ],
+      "reason": "《TokenJoule：面向分布式LLM训练与推理的解析能耗模型》给出时间不是能耗代理的直接实测：A100上运行时间相差不到10%的运行能耗可相差6.6倍；其机制由性能模型给出分块与缓存参数、无需性能剖析即推导每设备FLOPs与各层内存、网络字节数并按能耗常量定价，零负载拟合下组件活动量相对NCU硬件计数器MAPE为A100 3.3%、H100 6.6%，A100训练与推理步能耗MAPE为3.0–6.8%（能耗验证仅A100完成、内存封装与3D-DRAM案例只是未建造硬件的模型推演、工具尚未发布）。"
+    },
+    {
+      "item_id": "be8973d01a9188c9a56f846e",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.32440v1"
+      ],
+      "reason": "《Joule：功耗墙下延迟隐藏的数据搬移仍耗能》给出该机理的内核选择侧应用：功耗墙下被延迟隐藏的访存流量仍耗能并压低频率，用事件计数、SM/L2/跨die/DRAM单位能耗与非线性电压缩放在功耗上限下求可持续频率与运行时间并据此选内核，B200上8192³ MXFP8 GEMM较cuBLAS best快5.19%、SM周期略多、能耗从403.4 mJ降到381.0 mJ，证明按能耗目标选内核可与提速兼得（仅对功耗上限且搬移占能耗较大的内核有效、需逐设备校准、无端到端训练或推理服务数据）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "能耗常量的跨代际稳定性未测：TokenJoule的能耗验证仅在A100完成，Joule需逐设备校准，两者能否迁移到H100/GB300等代际未知",
+    "功耗墙下能耗最优与时间最优内核选择的分歧频率未刻画（Joule仅测8192³ MXFP8 GEMM单一形状）",
+    "活动量定价与功耗墙约束求解两条建模路径在同一负载上的精度对照未测",
+    "推理解码相位与多机网络能耗的零拟合误差未单独报告（TokenJoule步能耗MAPE覆盖A100训练与推理，但未拆分网络能耗）",
+    "TokenJoule的内存封装与3D-DRAM吞吐只是未建造硬件的预硅推演，不能当作实测核对基准"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单机8卡A100与H100上运行稠密LLM与16B级MoE的训练及推理步，复现TokenJoule式活动量推导与Joule式功耗墙成本模型，不做任何事后负载拟合，与每步实测能耗及NCU计数器直接对照。",
+    "inputs": [
+      "开源稠密LLM与MoE的训练及推理配置（批次、序列长度、张量并行度）",
+      "NCU组件活动量硬件计数器数据（仅作精度参照，不作拟合输入）",
+      "目标设备的单位能耗常量表与电压-频率曲线",
+      "功耗上限（功耗墙）配置扫描范围"
+    ],
+    "baselines": [
+      "按运行时间或FLOPs代理折算能耗",
+      "逐负载实测剖析（精度上界参照）",
+      "cuBLAS与厂商默认内核选择"
+    ],
+    "metrics": [
+      "零拟合每步能耗MAPE",
+      "组件活动量相对硬件计数器MAPE",
+      "功耗墙下吞吐与每步能耗（mJ）",
+      "能耗最优与时间最优内核选择的分歧率"
+    ],
+    "support_criteria": [
+      "零拟合步能耗MAPE不超过10%且在A100与H100两代上同时保持（对齐已发表3.0–6.8%参照）",
+      "功耗墙下按能耗模型选内核较时间最优基线能耗更低且吞吐不降"
+    ],
+    "reject_criteria": [
+      "能耗常量需逐负载重校才能达到个位数百分比误差",
+      "按能耗模型选内核与时间最优选择在实测负载上无显著能耗差"
+    ],
+    "limitations": [
+      "首版限单机NVIDIA主流代际，不含多机网络能耗拆分与非NVIDIA加速器",
+      "未建造硬件（3D-DRAM、内存封装）只能作预硅推演，不进入实测对照"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_bbe67bfbda867b536084",
+      "issue_date": "2026-12-07",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "本期两条已发布证据收敛于同一机理：TokenJoule证明运行时间不是能耗的可靠代理（A100时间差不到10%而能耗差最高6.6倍）且组件活动量解析模型可零拟合预测步能耗（MAPE 3.0–6.8%），Joule证明功耗墙下按能耗模型选内核可同时降耗与提速（B200快5.19%、能耗降22.4 mJ）；按problem+mechanism+target身份新建Idea并进入observing，尚缺能耗常量跨代际稳定性与两条建模路径的对照数据。",
+      "evidence_item_ids": [
+        "26d85fdba62b0201b263f506",
+        "be8973d01a9188c9a56f846e"
+      ]
+    }
+  ]
+}

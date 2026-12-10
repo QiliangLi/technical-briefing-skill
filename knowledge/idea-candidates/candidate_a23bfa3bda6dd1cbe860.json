@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_a23bfa3bda6dd1cbe860",
+  "identity": {
+    "problem_key": "moe_intermediate_hbm_roundtrip_stage_load_imbalance",
+    "mechanism_key": "fused_single_launch_stage_aware_load_balancing",
+    "target_key": "tpu_moe_inference_kernels"
+  },
+  "idea_type": "solution_concept",
+  "title": "以单launch融合与阶段感知负载均衡消除TPU MoE推理的HBM往返与阶段负载偏斜",
+  "problem": "MoE推理内核受两重限制：投影、激活等中间量每次都要经HBM往返，专家负载不均又使偏斜prefill被慢桶拖住；且prefill与decode成本结构不同（前者受负载偏斜主导，后者受权重放置与EP/TP切分主导），固定的launch方式与单一负载均衡策略无法同时适配两个阶段。",
+  "hypothesis": "把投影、激活与输出写入融合为一次launch，让中间量与可复用权重驻留VMEM并与输出通信重叠，再按阶段分别调度负载（prefill用行桶调度并交织热专家，decode用对称EP8TP2把权重对半分至两核），可在偏斜负载下把prefill退化压回接近均衡水平，同时降低decode内核时延并提升吞吐。",
+  "mechanism": "单launch融合消除中间量的HBM往返：中间量与可复用权重驻留VMEM并与输出通信重叠；负载均衡按阶段分治——prefill按行桶调度并把热专家与慢桶交织，decode以对称EP8TP2把每专家权重对半分至两核使两侧负载对称。",
+  "target": "TPU上MoE推理的单主机内核执行路径（Fuse-All式融合内核及其阶段感知调度；属内核与互连级而非网络侧）",
+  "expected_effect": "偏斜prefill时间相对均衡参考由2.3倍降至1.09倍；decode内核时延较自研EP16最多降21.3%；吞吐较Megablox提升12–34.5%。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "Direct模式：单条已发布记录同时给出问题（中间量HBM往返与阶段负载不均）、可解释机制（一次launch融合、VMEM驻留与输出通信重叠、prefill行桶加热专家交织与decode对称EP8TP2分核）、目标对象（TPU MoE推理内核执行）与可检验效应（偏斜prefill 2.3倍降至1.09倍、decode内核时延较自研EP16最多降21.3%、吞吐较Megablox升12–34.5%）。身份与全部既有Candidate与Idea不同：candidate_2745372d201969f8b506以片上重生成替代专家权重的HBM加载，对象是权重存储路径而非中间量驻留；candidate_44ec3b507db01363db15与candidate_3e8af628b225ab4e43d5优化的是跨机EP集合通信的执行位置，本候选限于单主机内核与互连级；idea_f7841984fcce6a274881与idea_e63d79458c2079f00edf均为网络侧身份，该记录本身明确以对照身份定位——计算侧融合与阶段放置不能替代网络侧KV调度。"
+  },
+  "evidence": [
+    {
+      "item_id": "c3aa36d61c02016bc8050dc4",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.17857v1"
+      ],
+      "reason": "《Fuse-All MoE内核以阶段感知负载均衡优化TPU推理》给出完整问题、机制、目标与量化效应：单launch融合使中间量与可复用权重驻留VMEM并与输出通信重叠，prefill行桶调度交织热专家、decode对称EP8TP2对半分权重；偏斜prefill时间由均衡参考2.3倍降至1.09倍、decode内核时延较自研EP16最多降21.3%、吞吐较Megablox升12–34.5%。边界为内核与互连级而非网络侧优化，未报告TTFT、TPOT或KV传输指标；吞吐增益含栈内改动且偏斜负载未定义。",
+      "independence_group": "arxiv:2611.17857"
+    }
+  ],
+  "evidence_item_ids": [
+    "c3aa36d61c02016bc8050dc4"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.17857v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.17857"
+  ],
+  "unknowns": [
+    "未报告TTFT、TPOT或KV传输指标，对端到端服务指标的贡献及其与网络侧KV调度的关系未量化",
+    "吞吐增益含栈内其他改动，融合与阶段调度的单独贡献未分离",
+    "偏斜负载未定义，prefill退化改善所依赖的负载前提不可复现",
+    "TPU特有机制（VMEM容量、双核对称EP8TP2）向GPU或其他拓扑的可迁移性未评估"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单主机MoE推理栈上实现单launch融合与阶段感知调度（prefill行桶调度加热专家交织、decode权重对称对半切分），在显式定义的偏斜与均衡负载下测prefill退化倍数、decode内核时延与吞吐，并与逐算子多launch执行及现有负载均衡基线对照。",
+    "inputs": [
+      "MoE模型与专家负载档位（含显式定义的偏斜分布）",
+      "单主机TPU或具备近似VMEM层级的平台",
+      "prefill与decode负载集",
+      "栈内改动清单（用于分离吞吐归因）"
+    ],
+    "baselines": [
+      "逐算子多launch内核执行基线",
+      "自研EP16 decode内核",
+      "Megablox吞吐基线",
+      "均衡负载参考"
+    ],
+    "metrics": [
+      "偏斜prefill时间相对均衡参考的倍数",
+      "decode内核时延",
+      "吞吐",
+      "中间量HBM往返次数"
+    ],
+    "support_criteria": [
+      "偏斜prefill倍数接近1.1倍量级（由约2.3倍压回约1.09倍）",
+      "排除栈内改动后decode时延与吞吐增益仍保持"
+    ],
+    "reject_criteria": [
+      "增益主要来自栈内其他改动而非融合与阶段调度",
+      "偏斜负载明确定义后prefill改善不复现"
+    ],
+    "limitations": [
+      "原始证据未报告TTFT、TPOT或KV传输指标",
+      "偏斜负载未定义，需先显式化负载分布",
+      "仅单一arXiv来源，无独立佐证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应完整，身份与既有候选与Idea均不同：candidate_2745372d201969f8b506在片上重生成的是专家权重，本候选驻留VMEM的是中间量与可复用权重；candidate_44ec3b507db01363db15与candidate_3e8af628b225ab4e43d5优化跨机EP集合通信路径，本候选限于单主机内核执行；idea_f7841984fcce6a274881的KV传输/重算交叉点属KV交接决策，本记录明确以计算侧对照身份出现、不能替代网络侧KV调度。但仅有单一独立性来源，且未报告TTFT、TPOT或KV传输指标、吞吐增益含栈内改动、偏斜负载未定义，缺独立佐证与适用边界，等待人工谱系决策。",
+  "related_candidate_ids": [
+    "candidate_2745372d201969f8b506",
+    "candidate_44ec3b507db01363db15"
+  ],
+  "related_idea_ids": [
+    "idea_f7841984fcce6a274881"
+  ],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_35048ba020e495898d9a",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可检验效应完整，身份与既有候选与Idea均不同：candidate_2745372d201969f8b506在片上重生成的是专家权重，本候选驻留VMEM的是中间量与可复用权重；candidate_44ec3b507db01363db15与candidate_3e8af628b225ab4e43d5优化跨机EP集合通信路径，本候选限于单主机内核执行；idea_f7841984fcce6a274881的KV传输/重算交叉点属KV交接决策，本记录明确以计算侧对照身份出现、不能替代网络侧KV调度。但仅有单一独立性来源，且未报告TTFT、TPOT或KV传输指标、吞吐增益含栈内改动、偏斜负载未定义，缺独立佐证与适用边界，等待人工谱系决策。",
+      "evidence_item_ids": [
+        "c3aa36d61c02016bc8050dc4"
+      ],
+      "actor": "agent"
+    }
+  ]
+}
