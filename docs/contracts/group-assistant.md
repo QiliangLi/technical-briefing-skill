@@ -93,10 +93,13 @@ Apply rejects, finally and silently, an output that:
 - cites a document outside the task's candidates and its own searches, or cites again what was already said in that discussion;
 - quotes text that is not a verbatim substring of the discussion or the question;
 - puts a number in its framing that appears in no cited document and not in the discussion;
+- combines talk with a selection, `none_relevant` or a framing, or puts in talk a link, a mention tag, or a number that appears nowhere in what was said;
 - contains a link, or an internal field name in card copy;
 - names, as the nearest scope of a gap, a topic or direction that is not configured.
 
 A rejected or expired refinement falls back to the low-confidence answer, marked as not refined; a rejected or expired look ends in silence.
+
+A `refine` input holds what was said and at most twenty candidates. The session ends it in one of three ways. A selection of at most three documents is answered with the session's framing and the documents' own published lines. `none_relevant` marks a question the library does not answer, which gets one fixed sentence. `talk` marks talk addressed to the assistant, a greeting, thanks, a summons or a joke, which is answered with what the session wrote, as a member of the group would answer it. Talk that nobody addresses to the assistant is looked at like any other message and ends in silence.
 
 ## Replies
 
@@ -111,7 +114,7 @@ Five kinds of message may leave the machine, and only through the outbox:
 | `card` | a confirmed card push recorded the idea first |
 
 - These checks run when a row is queued and again when it is about to leave. A row that fails is kept as `refused` with the reason.
-- The session writes only the framing, one or two sentences saying what in the discussion the reply answers. Titles, dates, numbers and links are the documents' own published text, taken from the index. A reply never introduces the assistant and never reports progress.
+- The session writes only the framing, one or two sentences saying what in the discussion the reply answers, and for talk the whole reply, at most 120 characters. Titles, dates, numbers and links are the documents' own published text, taken from the index. A reply never introduces the assistant and never reports progress.
 - Length is counted in visible characters, links excluded: 700 for an answer, 600 for a contribution, 900 for an alert, 1500 for a report. Long leads are cut at a sentence end before anything is refused.
 - A contribution and a review go into the discussion's thread: as a reply to its root when a person wrote it, otherwise to the last message a person wrote there, because the platform refuses to reply to some message types. An alert is one new message naming the issue, at most three picks, each with the session's sentence on what it means for the group. It goes to the first whitelisted group and is matched only against that group's own discussions; when that group has discussed nothing, the alert is settled as silent without a task.
 

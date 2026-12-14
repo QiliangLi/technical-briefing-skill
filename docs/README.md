@@ -63,3 +63,4 @@ These files define durable interfaces and quality rules. Prompt and schema detai
 - [Implemented Feishu group assistant as a group member](history/designs/2026-11-28-group-assistant-as-group-member.md)
 - [Implemented pinned radar reference date for re-dated issues](history/designs/2026-12-07-radar-reference-date-pin.md)
 - [Implemented topic illustrations inside their topic block](history/designs/2026-12-14-illustration-inside-topic-block.md)
+- [Implemented talk addressed to the Feishu group assistant](history/designs/2026-12-14-group-assistant-talk-addressed-to-the-assistant.md)

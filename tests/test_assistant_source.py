@@ -286,6 +286,50 @@ def test_ans_10_an_invalid_refinement_is_rejected_and_falls_back(world, output):
     assert world.sent()[0].startswith(LOW_CONFIDENCE_HEADER)
 
 
+TALK = "在吗，出来聊聊？"
+ANSWER_TO_TALK = "在呢，日报里的事随时问。"
+
+
+def test_ans_11_talk_addressed_to_the_assistant_is_answered_as_a_member_would(world):
+    world.say(TALK, mention=True)
+    task = world.tasks(kind="refine")[0]
+    assert world.apply(task, world.refinement(task, talk=ANSWER_TO_TALK))["outcome"] == "talk"
+    world.flush()
+    assert world.sent() == [ANSWER_TO_TALK]
+    row = world.outbox_rows()[0]
+    assert (row["kind"], row["reply_to"], row["chat_id"]) == ("answer", "om_1", CHAT)
+    disposition = world.store.fetchone("SELECT decision, reason FROM dispositions WHERE trigger_id=?", (task["trigger_id"],))
+    assert (disposition["decision"], disposition["reason"]) == ("answered", "talk")
+
+
+@pytest.mark.parametrize(
+    "talk",
+    ["在呢，看这里 https://example.com/x", '在呢 <at user_id="all">所有人</at>', "第 3 期里都有", "在" * 121],
+    ids=["a link", "a mention tag", "a number nobody said", "past 120 characters"],
+)
+def test_ans_12_talk_that_breaks_a_rule_is_rejected_and_falls_back(world, talk):
+    world.say(TALK, mention=True)
+    task = world.tasks(kind="refine")[0]
+    result = world.apply(task, world.refinement(task, talk=talk))
+    assert result["ok"] is False and result["errors"]
+    assert world.store.fetchone("SELECT status FROM tasks WHERE task_id=?", (task["task_id"],))["status"] == "invalid"
+    world.flush()
+    assert len(world.sent()) == 1 and world.sent()[0] != talk and "没能细查" in world.sent()[0]
+
+
+@pytest.mark.parametrize(
+    "output",
+    [{"selected": [{"doc_id": "item:" + "0" * 24, "quote": "在吗"}]}, {"none_relevant": True}, {"framing": "在呢"}],
+    ids=["a selection", "none_relevant", "a framing"],
+)
+def test_ans_13_talk_cannot_be_combined_with_an_answer(world, output):
+    world.say(TALK, mention=True)
+    task = world.tasks(kind="refine")[0]
+    result = world.apply(task, {**world.refinement(task, talk="在呢"), **output})
+    assert result["ok"] is False
+    assert any(message.startswith("talk cannot be combined") for message in result["errors"])
+
+
 def test_a_mention_inside_a_thread_is_answered_in_that_thread(world):
     root = world.say("主频道的第一条")
     world.say(CONFIDENT, mention=True, root=root["message_id"])

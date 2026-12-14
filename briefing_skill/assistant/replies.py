@@ -14,6 +14,8 @@ from typing import Any, Callable
 from .constants import ANSWER_MAX_ITEMS, ROADMAP_PER_ANSWER
 
 URL = re.compile(r"https?://\S+")
+# The tag that turns text into a mention of a user; the assistant alone decides whom it names.
+MENTION_TAG = re.compile(r"</?at\b", re.IGNORECASE)
 CJK_CHAR = re.compile(r"[\u3400-\u9fff]")
 ASCII_WORD = re.compile(r"[A-Za-z0-9]+")
 SENTENCE_END = re.compile(r"(?<=[。！？!?；;])\s*|\n+")

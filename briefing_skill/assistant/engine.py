@@ -46,7 +46,7 @@ from .constants import (
 )
 from .events import Trigger
 from .policy import Policy, admit
-from .replies import NO_MATCH_TEXT, URL, compose_add, compose_alert, compose_answer, compose_review
+from .replies import MENTION_TAG, NO_MATCH_TEXT, URL, compose_add, compose_alert, compose_answer, compose_review
 from .retrieval import LexicalIndex, assess, search_discussion
 from .store import Store, text_hash
 from .timeutil import day_start, iso, local
@@ -665,6 +665,28 @@ class Engine:
             errors.append("none_relevant cannot be combined with a selection")
         if output.get("framing"):
             errors += self._framing_errors(output["framing"], (output.get("selected") or [{"quote": ""}])[0]["quote"], docs, [question])
+        errors += self._talk_errors(output, question)
+        return errors
+
+    def _talk_errors(self, output: dict[str, Any], question: str) -> list[str]:
+        """Talk is the session's own whole reply, so it may carry nothing only the program may write."""
+
+        talk = output.get("talk") or ""
+        if not talk:
+            return []
+        errors = []
+        if output.get("selected"):
+            errors.append("talk cannot be combined with a selection")
+        if output.get("none_relevant"):
+            errors.append("talk cannot be combined with none_relevant")
+        if output.get("framing"):
+            errors.append("talk cannot be combined with a framing")
+        if URL.search(talk):
+            errors.append("talk contains a link")
+        if MENTION_TAG.search(talk):
+            errors.append("talk mentions a user")
+        for number in sorted(_numbers(talk) - _numbers(question)):
+            errors.append(f"a number in talk appears nowhere in the question: {number}")
         return errors
 
     def _contribute_errors(self, task: dict[str, Any], output: dict[str, Any], payload: dict[str, Any]) -> list[str]:
@@ -732,12 +754,14 @@ class Engine:
         return outcome
 
     def _apply_refine(self, connection: Any, task: dict[str, Any], output: dict[str, Any], policy: Policy, now: float) -> dict[str, Any]:
-        docs = [self.index.get(selection["doc_id"]) for selection in output.get("selected") or []]
-        found = [doc for doc in docs if doc]
-        framing = output.get("framing") or ""
-        text = compose_answer([{"doc": doc} for doc in found], framing=framing, refined=True) if found else NO_MATCH_TEXT
+        talk = output.get("talk") or ""
+        found = [] if talk else [doc for doc in (self.index.get(s["doc_id"]) for s in output.get("selected") or []) if doc]
+        if talk:
+            text = talk
+        else:
+            text = compose_answer([{"doc": doc} for doc in found], framing=output.get("framing") or "", refined=True) if found else NO_MATCH_TEXT
         self._queue_refined_answer(connection, task, text, now)
-        reason = "refined" if found else "none_relevant"
+        reason = "talk" if talk else "refined" if found else "none_relevant"
         self._move(connection, "trigger_id=?", (task["trigger_id"],), "refine", "answered", reason, now)
         self._record_decision(
             connection, "refine", task["trigger_id"], task["thread_key"], policy, reason, now, ((doc["id"], 0.0) for doc in found)

@@ -255,7 +255,7 @@ class World:
         return self.contribution(task, act="add" if chosen else "none", doc_id=chosen["id"] if chosen else None)
 
     def refinement(self, task: dict[str, Any], ids: list[str] | None = None, *, none: bool = False, quote: str | None = None,
-                   framing: str = "") -> dict[str, Any]:
+                   framing: str = "", talk: str = "") -> dict[str, Any]:
         payload = self.task_input(task)
         question = payload["question"]
         chosen = ids if ids is not None else [payload["candidates"][0]["id"]] if payload["candidates"] else []
@@ -266,6 +266,8 @@ class World:
         }
         if framing:
             output["framing"] = framing
+        if talk:
+            output.update(queries=[], selected=[], none_relevant=False, talk=talk)
         return output
 
     def apply(self, task: dict[str, Any], output: dict[str, Any]) -> dict[str, Any]:
