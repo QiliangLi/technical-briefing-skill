@@ -3,8 +3,8 @@
   "topic_id": "dpu_inline",
   "topic_name": "DPU随路卸载",
   "evidence_scope": "published_archive_only",
-  "updated_by_issue": "2026-12-07",
-  "summary": "随路卸载应按“省下的CPU核数”而非带宽评估:AIStor的S3 over RDMA让对象负载绕过主机内存、内核TCP栈和CPU拷贝,经RDMA数据面直写GPU显存,单条400 GbE链路上0.95个CPU核写出42.4 GB/s,而调优HTTP loader为39.4 GB/s却占68.2核(f2e13717114efd563edf4265,厂商自测,路径为ConnectX-7网卡加cuObject而非DPU);配合LatencyLab证明的随路P4处理纳秒级时延代价(9f89a0a02ec1c540d6214733),随路卸载在时延预算内可行,立项与验收应以CPU核节省和端到端时延为指标。两分支维持emerging:仍缺DPU路径上独立第三方的CPU/吞吐量化对照,一旦出现非厂商自测的DPU卸载收益数据即可升级判断。",
+  "updated_by_issue": "2026-12-14",
+  "summary": "随路卸载按省CPU核数评估收益、RDMA直写GPU显存与纳秒级随路时延的可行性已有量化锚点(f2e13717114efd563edf4265,厂商自测,路径不含DPU;9f89a0a02ec1c540d6214733),本期独立学术测量补上关键限制因素:BlueField-3上并发随路服务共享片上资源产生争用,使服务性能系统性偏离单组件基准预期——anti-replay单独近乎零开销、与包克隆组合即吞吐坍缩,加密LineFS与竞争流量共跑最大损失54.9%(6fb9143d16841899ad21b664);当前应把随路卸载的立项与验收从单组件达标改为按组合共存场景评测,省核收益的独立第三方DPU路径量化对照仍缺,争用结论仅覆盖单台BlueField-3与DOCA 3.1.0,跨卡型或更新DOCA上的复现与否将改变判断。",
   "view_mode": "evidence_timeline",
   "branches": [
     {
@@ -39,18 +39,41 @@
             "https://arxiv.org/abs/2609.39978v1"
           ],
           "reason": "2026-10-18 已发布日报收录：FPGA网卡P4流水线缺少边界时间戳、主机回环RTT微秒噪声分辨不出亚微秒贡献,LatencyLab以双路径差分补齐测量:探测包复制到两端口,一份过P4流水线一份走同构旁路,DPDK接收端以TSC配对作差,空位流校准扣除端口不对称,无需时钟同步;Alveo U280上各P4程序延迟中位数107-364纳秒、p5-p99跨度31-36纳秒,保留估计均低于厂商最坏界;仅测P4流水线新增延迟,不含CPU卸载收益、吞吐或端到端时延,证据来自单一板卡家族；按随路数据路径处理分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "3ec79d50f16e6afdde62fb6d",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "http://arxiv.org/abs/2612.04149v1"
+          ],
+          "reason": "2026-12-09 已发布日报收录：In-Network PTP 面向异构云环境把 IEEE-1588 PTP 时间同步处理移入网络侧、落到 SmartNIC 执行；可见证据仅为 arXiv 摘要页外壳，具体卸载环节、主机交互、定量结果与部署约束均不可见，暂无法形成收益判断；按随路数据路径处理分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "6fb9143d16841899ad21b664",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://rboutaba.cs.uwaterloo.ca/Papers/2026/tyler-pomacs26.pdf"
+          ],
+          "reason": "2026-12-14 已发布日报收录:POMACS 2026论文在BlueField-3(DOCA 3.1.0)上完成SoC SmartNIC多硬件单元共享片上资源的首个系统争用测量,按常见部署模式与standalone基线对比并做参数扫描,归纳四种争用模式:anti-replay单独近乎零开销、与包克隆组合即吞吐坍缩;加密LineFS与竞争流量共跑最大损失54.9%,隔离时无明显退化;说明并发随路卸载的组合性能难以由单组件基准预判,单组件达标不外推组合部署;边界是单台BlueField-3与单一DOCA版本,对其他SmartNIC仅为架构层面类比;据此为本分支补充开放问题(争用是否跨卡型/跨DOCA复现、组合共存下省核收益是否保持),仍不据此强行划分阶段。"
         }
       ],
-      "open_questions": [],
+      "open_questions": [
+        "并发随路服务的争用退化是否在BlueField-3与DOCA 3.1.0之外(其他SmartNIC家族、更新DOCA版本)同样出现,还是单卡现象;",
+        "多服务组合共存场景下随路卸载的省CPU核数收益是否保持,还是被片上资源争用侵蚀,需要组合场景的独立量化对照。"
+      ],
       "evidence_item_ids": [
-        "e869af2f2aac101341cb16d2",
+        "3ec79d50f16e6afdde62fb6d",
+        "6fb9143d16841899ad21b664",
         "7db0cc8c8602ee76366cfcf1",
-        "9f89a0a02ec1c540d6214733"
+        "9f89a0a02ec1c540d6214733",
+        "e869af2f2aac101341cb16d2"
       ],
       "source_urls": [
-        "https://developer.nvidia.com/blog/scaling-agentic-ai-factories-through-extreme-co-design-with-nvidia-bluefield",
         "https://doc.dpdk.org/guides/rel_notes/release_26_07.html",
-        "https://arxiv.org/abs/2609.39978v1"
+        "https://developer.nvidia.com/blog/scaling-agentic-ai-factories-through-extreme-co-design-with-nvidia-bluefield",
+        "https://arxiv.org/abs/2609.39978v1",
+        "http://arxiv.org/abs/2612.04149v1",
+        "https://rboutaba.cs.uwaterloo.ca/Papers/2026/tyler-pomacs26.pdf"
       ]
     },
     {
@@ -89,8 +112,8 @@
       ],
       "open_questions": [],
       "evidence_item_ids": [
-        "6d36315d4458bbd4dbcecb6a",
         "63648f6aebf2e2bb65637456",
+        "6d36315d4458bbd4dbcecb6a",
         "f2e13717114efd563edf4265"
       ],
       "source_urls": [
@@ -101,14 +124,20 @@
     }
   ],
   "schema_version": 1,
-  "version": 1,
-  "change_type": "no_material_change",
+  "version": 2,
+  "change_type": "material_change",
   "history": [
     {
       "version": 1,
       "issue_date": "2026-08-10",
       "change_type": "material_change",
       "path": "knowledge/history/roadmaps/dpu_inline/v1.json"
+    },
+    {
+      "version": 2,
+      "issue_date": "2026-12-14",
+      "change_type": "material_change",
+      "path": "knowledge/history/roadmaps/dpu_inline/v2.json"
     }
   ],
   "change_log": [
@@ -152,6 +181,26 @@
       "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
       "evidence_item_ids": [
         "f2e13717114efd563edf4265"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_09472959496395d365ea",
+      "issue_date": "2026-12-09",
+      "change_type": "no_material_change",
+      "version": 1,
+      "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
+      "evidence_item_ids": [
+        "3ec79d50f16e6afdde62fb6d"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_e4a5512a5b85e5b34415",
+      "issue_date": "2026-12-14",
+      "change_type": "material_change",
+      "version": 2,
+      "summary": "本期证据改变了分支、阶段、状态或开放问题。",
+      "evidence_item_ids": [
+        "6fb9143d16841899ad21b664"
       ]
     }
   ]

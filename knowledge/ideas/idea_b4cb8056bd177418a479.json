@@ -42,13 +42,23 @@
       "reason": "BlueField-4以嵌入式计算和STX存储处理器承接存储卸载并用DOCA Memos管理KVCache上下文内存,说明DPU侧承接存储数据面的架构条件存在;但仅架构描述、无量化数据,正是本假设要补的缺口。"
     }
   ],
-  "evidence_against": [],
+  "evidence_against": [
+    {
+      "item_id": "6fb9143d16841899ad21b664",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://rboutaba.cs.uwaterloo.ca/Papers/2026/tyler-pomacs26.pdf"
+      ],
+      "reason": "反例信号:当DPU与其他随路服务并发共跑时,片上资源争用可使吞吐最大下降54.9%、特定组合(anti-replay加包克隆)即坍缩,触及本假设'加入DPU段后带宽损失超过10%即否定'的触发条件;但测量对象是非存储负载(anti-replay、包克隆、加密LineFS),且隔离运行时无明显退化,尚不构成对存储卸载路径的直接否定,应把与竞争性随路服务共存的组合场景纳入验证计划。"
+    }
+  ],
   "unknowns": [
     "MinIO的42.4/39.4 GB/s与核占用数字为厂商自测,缺独立第三方复现;",
     "ConnectX-7+cuObject直写路径的收益能否迁移到经DPU终止或转发的路径未验证;",
     "真实训练负载的对象是否都能作为GPU可直接消费的字节传输;",
     "DPU自身CPU在RDMA传输与存储处理中的占用未公布;",
-    "多链路、多租户部署下收益是否保持。"
+    "多链路、多租户部署下收益是否保持。",
+    "DPU与竞争性随路服务并发共跑时,省拷贝收益与带宽是否因片上资源争用而退化(6fb9143d显示非存储负载下最大损失54.9%),存储路径尚未测;"
   ],
   "validation_plan": {
     "mode": "benchmark",
@@ -57,12 +67,14 @@
       "GPU可直接消费的对象负载(如KVCache块)与固定对象大小分布",
       "单条400 GbE链路",
       "经DPU与绕过DPU两种数据面路径",
-      "固定测量时长与预热策略"
+      "固定测量时长与预热策略",
+      "与竞争性随路服务(如包处理/安全类)并发共存的组合场景"
     ],
     "baselines": [
       "MinIO自测:RDMA 0.95核42.4 GB/s、HTTP loader 68.2核39.4 GB/s(先独立复现)",
       "同机不经DPU的RDMA直写GPU显存路径",
-      "调优HTTP loader经主机内存与内核TCP栈路径"
+      "调优HTTP loader经主机内存与内核TCP栈路径",
+      "BlueField-3上各服务standalone基线与并发共跑对照(对应6fb9143d的争用测量模式)"
     ],
     "metrics": [
       "向GPU显存写出的GB/s",
@@ -87,7 +99,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-08-10",
-  "last_updated_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-14",
   "decision_log": [
     {
       "event_id": "idea_event_f62858a53b30a0670b89",
@@ -100,6 +112,17 @@
         "f2e13717114efd563edf4265",
         "9f89a0a02ec1c540d6214733",
         "7db0cc8c8602ee76366cfcf1"
+      ]
+    },
+    {
+      "event_id": "idea_event_c6831acb94466fef967b",
+      "issue_date": "2026-12-14",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "本期BlueField-3争用测量显示并发随路服务组合下吞吐最大损失54.9%、特定组合即坍缩,给'DPU段不侵蚀省拷贝收益'的前提补上首个已发布的反例信号(非存储负载);状态保持seed,验证计划加入组合共存场景。",
+      "evidence_item_ids": [
+        "6fb9143d16841899ad21b664"
       ]
     }
   ]

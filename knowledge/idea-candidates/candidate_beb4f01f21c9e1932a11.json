@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_beb4f01f21c9e1932a11",
+  "identity": {
+    "problem_key": "pd_disaggregated_rdma_kv_handoff_latency_dominant",
+    "mechanism_key": "cxl_software_visible_unified_handoff_prefix_publish",
+    "target_key": "pd_disaggregated_cxl_shared_memory_kv_path"
+  },
+  "idea_type": "solution_concept",
+  "title": "CXL共享内存统一PD分离KV交接与前缀复用：无跨主机一致性下软件可见性协议单次发布绕开RDMA网络栈",
+  "problem": "PD分离后单请求KV达数百MB，跨主机交接经RDMA网络栈传输成为端到端时延主导；前缀复用又走独立的缓存写入路径，同一份KV在交接与缓存插入间重复搬运，网络栈排队与两次拷贝同时放大TTFT。",
+  "hypothesis": "把KV交接与前缀复用统一搬进机架级CXL共享内存后，即便CXL设备没有跨主机硬件一致性，仅凭两级软件锁互斥、软件可见性协议与偏移量寻址也能保证元数据跨节点安全可见；此时prefill侧一次发布即可同时完成decode侧KV交接与前缀缓存插入，TTFT与吞吐优于RDMA交接加独立前缀缓存写入的组合。",
+  "mechanism": "在无跨主机一致性的CXL设备上不依赖硬件缓存一致性：两级软件锁互斥保护并发写入，软件可见性协议保证元数据跨节点可见，共享池内以偏移量替代裸指针寻址；prefill完成后单次发布同时完成两件事——decode节点的KV交接与前缀缓存插入，数据路径完全绕开RDMA网络栈。边界：CXL设备无跨主机一致性且CPU侧带宽仅10.1GB/s，对照的NIXL基线经主机内存中转、未测GPU-direct。",
+  "target": "1P1D与机架级PD分离serving的KV交接通路与前缀复用缓存，承载介质为机架级CXL共享内存池，覆盖kv_network_scheduling方向中\"绕开网络\"的换介质路线。",
+  "expected_effect": "KV交接时延从RDMA网络栈主导降为CXL内存读写主导：1P1D ShareGPT 100并发下平均TTFT自LMCache的1086ms降至422ms；agentic负载下吞吐达各缓存基线的1.4倍；单请求KV越大（数百MB级），绕开网络栈的相对收益越大，但收益上界受CPU侧10.1GB/s带宽约束。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-14",
+    "rationale": "Direct模式：本期唯一触发证据同时给出问题（RDMA交接时延主导且前缀复用另路重复搬运）、机制（无跨主机一致性CXL上两级软锁+软件可见性协议+偏移量寻址的单次发布）、目标对象与可测效果及边界。"
+  },
+  "evidence": [
+    {
+      "item_id": "1b08a290f08121f2013d47e3",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.13607v1"
+      ],
+      "reason": "《TraCT：CXL共享内存统一PD分离的KV交接与前缀复用》给出完整问题-机制-效果-边界链：PD分离后单请求KV达数百MB、RDMA传输成时延主导；机制在无跨主机一致性的CXL上以两级软锁、软件可见性协议与偏移量寻址实现一次发布同时完成KV交接与前缀缓存插入；效果为1P1D ShareGPT 100并发平均TTFT 422ms对LMCache 1086ms、agentic负载吞吐1.4倍；边界为CXL无跨主机一致性、CPU侧10.1GB/s且未测GPU-direct。",
+      "independence_group": "arxiv:2612.13607"
+    }
+  ],
+  "evidence_item_ids": [
+    "1b08a290f08121f2013d47e3"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.13607v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.13607"
+  ],
+  "unknowns": [
+    "CPU侧10.1GB/s带宽上限下，数百MB级KV经CXL的交接时延在与GPU-direct RDMA（不经主机内存中转）对照时是否仍占优未知",
+    "两级软件锁与软件可见性协议在多P多D、更高并发发布下的串行化程度与可扩展性未知",
+    "机架级CXL池的容量、成本与多租户共享下的隔离性未在证据中给出",
+    "证据仅单一arXiv独立组，无独立复现；1P1D之外的拓扑（多P多D、集群前缀共享）未验证",
+    "网络调度方向与换介质路线的适用边界如何随KV规模、带宽与命中率划分未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在1P1D双节点测试床上以机架级CXL共享内存设备（或其仿真环境）为KV介质复现两级软锁+软件可见性协议+单次发布的交接通路，对照RDMA KV交接加独立前缀缓存写入（含LMCache式与NIXL主机中转式），测并发端到端TTFT/TPOT与吞吐。",
+    "inputs": [
+      "ShareGPT与agentic负载trace",
+      "单请求KV规模扫描（含数百MB级长上下文）",
+      "并发档位扫描（100并发量级起）",
+      "机架级CXL共享内存设备或CXL仿真环境",
+      "GPU-direct RDMA配置与NIXL主机内存中转配置"
+    ],
+    "baselines": [
+      "LMCache式独立前缀缓存加RDMA交接（证据内基线，1086ms口径）",
+      "NIXL经主机内存中转的KV交接（证据内基线）",
+      "GPU-direct RDMA KV直传加独立前缀缓存插入"
+    ],
+    "metrics": [
+      "平均与P95 TTFT",
+      "TPOT与吞吐（含agentic负载）",
+      "交接时长随单请求KV规模的曲线",
+      "CXL CPU侧带宽利用率与软锁等待时间"
+    ],
+    "support_criteria": [
+      "在与GPU-direct RDMA的对照及多种KV规模×并发组合下，CXL单次发布通路的TTFT与吞吐保持可测优势",
+      "两级软锁在高并发发布下未成为吞吐瓶颈（软锁等待不随并发超线性增长）"
+    ],
+    "reject_criteria": [
+      "GPU-direct RDMA对照下优势消失或反转（受CPU侧10.1GB/s带宽限制）",
+      "高并发下软锁串行化使吞吐低于RDMA基线"
+    ],
+    "limitations": [
+      "CXL硬件可得性受限时只能以仿真近似，跨主机一致性缺失的时序行为难以完全复现",
+      "证据与建议验证均为1P1D拓扑，多P多D与集群前缀共享扩展未覆盖",
+      "证据为单一arXiv独立组，结果待独立复现"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可测效应齐备，身份区别于既有候选与Idea：既有PD交接候选（ReKV切层量化、主机权威补取、按轴分片调度等）都在网络栈内做压缩或调度，本候选换介质绕开网络栈并把前缀复用并入单次发布，与同期兄弟候选的CXL流式小对象通路在问题粒度与机制上也不同；但仅单一arXiv独立组、未测GPU-direct、CPU侧10.1GB/s上界使适用边界未定，Direct单证据候选按惯例记deferred。",
+  "related_candidate_ids": [
+    "candidate_42994fde404af6801926",
+    "candidate_d8fca915e78c6fee3e56",
+    "candidate_aa8fbca78a3cc57d5d83",
+    "candidate_3710a2ad7615495b237b"
+  ],
+  "related_idea_ids": [
+    "idea_08f0269ef7fd181c9968",
+    "idea_f7841984fcce6a274881"
+  ],
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "candidate_beb4f01f21c9e1932a11:deferred:2026-12-14",
+      "issue_date": "2026-12-14",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "单证据直推且只有单一独立来源组（arxiv:2612.13607）：问题-机制-效果-边界完整且身份区别于既有候选与Idea，但未测GPU-direct对照且CPU侧10.1GB/s上界使优势边界未定，挂起待补证。",
+      "evidence_item_ids": [
+        "1b08a290f08121f2013d47e3"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,11 +1,10 @@
 {
-  "schema_version": 1,
   "roadmap_id": "roadmap_kv_management",
   "topic_id": "kv_management",
   "topic_name": "KVCache管理与复用",
   "evidence_scope": "published_archive_only",
-  "updated_by_issue": "2026-12-07",
-  "summary": "自研 KV 栈下一轮改造仍应优先『流量自适应/语义感知驱逐＋含执行路径与操作历史的多维来源绑定缓存键』（回放口径下意图感知驱逐把命中率从 LRU 的 12.2% 提到 34.6%、TTFT 从 6.98 秒降到 3.76 秒，954a38c6f86e6cf1050cee83；省略权重版本的缓存键 45 页中 42 页冲突、恢复绑定后归零，f8c637164ffa4d998894ce4d），被包裹重复内容参照 KVUse/SemPIC 口径评估 KV 级复用而非只依赖前缀缓存；K=V 合并存储（d4b721befbfddff4ee664cd6）仍定位为不丢信息的容量杠杆而非驱逐或复用机制，先排查自有模型 K/V 冗余与生产解码池饱和度再立项；混合模型前缀复用本期出现第四条工作线：FrontierReplay 不截断前向、prefill 后由状态专用 kernel 重放循环层输入写出精确检查点、命中只需拷贝状态，goodput 达 vLLM 的 1.11-4.26 倍、中位 TTFT 降 16%-89%（acd901a8be1e019b52e1e2f5），『重放重建状态』路线在混合模型上已多线收敛，但精确检查点单份 49.1-146.8 MiB，与免检查点的近似尾部重放是存储-精度取舍（跨条目推断），选型按保留策略与精度要求决定或并行评估；驱逐评分侧 NoHairCache 用单个离线标定的幂律指数统一累计注意力与近期性、在线只多一次乘法（dc95f933fa275773a1139d9d），可作超预算时驱逐排序的校准式参考，但验证仅到 1.5B 参数与 2048 token、保留率低于约 6% 时失效，须先在自有模型规模复测；一致性侧 prefix caching 默认内核逐题翻转 1.62% 未超调度 floor 1.72%、FP8 KV 却达 3.36%（b264fe979e46b2ce368a997f），叠加 vLLM v0.32.0 已按架构默认 FP8 KV（03ef64972818234359298513），需要逐题可复现的场景应审计 batch invariant 内核或退回 16 位 KV（跨条目推断）；机密计算下的分层 KV 后台搬移干扰（ab5c998f701001390783c84e）仅在使用 GPU 机密计算时前提成立，不进入改造排序；会改变判断的观察点维持『语义驱逐命中率→时延传导的在线生产验证』『跨来源/跨适配器复用质量代价边界』『命中率×KV 压缩的联合能耗收益』，并新增『重放重建路线在自有混合模型上的存储-精度-时延实测』『FP8 KV 默认化后的逐题可复现审计』两处。",
+  "updated_by_issue": "2026-12-14",
+  "summary": "自研 KV 栈下一轮改造仍应优先『流量自适应/语义感知驱逐＋含执行路径与操作历史的多维来源绑定缓存键』，本期生产流量刻画把这一排序从策略判断升级为有成本曲线支撑的设计约束：3.7 个月生产 agent 流量中缓存读取占 token 量 97%、15 分钟 TTL 即达基础设施成本最低（1 分钟基线的 0.42 倍、API 成本约 30 分钟趋平至 0.65 倍），保留 1 天死块达活跃块约 120 倍——驱逐/留存应利用会话语义回收被变更作废与已结束会话的块，超过 15-30 分钟单纯延长保留收益有限（695ce8070e81123cecf88dbb）；『驱逐必须显式豁免共享系统前缀』维持硬约束（1/8 预算下七种已发表驱逐策略把共享系统提示前缀删到签名召回≤12%，纯前缀豁免即恢复 98-100% 且零额外显存，5d1102e00e1db028ef31abfa），意图感知驱逐的命中率→TTFT 传导（34.6% 对 LRU 12.2%、6.98 秒降到 3.76 秒，954a38c6f86e6cf1050cee83）与省略权重版本缓存键 45 页中 42 页冲突（f8c637164ffa4d998894ce4d）继续支撑排序首位；多代理角色前缀移位负载仍是精确前缀复用的评估盲区，RebaseKV 用乐观草稿加后台并发建精确缓存把单次交接 TTFT 压到全量重算约三分之一（46ms 对 135ms，93d23c66d5d4f01445c549c0）；混合模型『重放重建状态』路线维持 PrefixChain 把循环状态检查点压成 I/P 闭环链（每检查点存储压缩 31.3-55.7 倍、token 复用率 81.8%，30d695bc35253d4a182bbc74）收窄 FrontierReplay 精确检查点 49.1-146.8 MiB 存储代价（acd901a8be1e019b52e1e2f5）的判断；分层放置侧本期把选型判据从 PCIe 带宽转向『可隐藏延迟/读取时间』：异步注意力错位消费使 KV 驻留 CPU 后 10M 上下文注意力延迟降至 12.5µs/token 以内（e926234583920f03754c0307），TileKV 按 CPU 带宽预算重构使前缀命中 goodput 达 vLLM 的 48.3 倍、且 100ms TPOT 下每步只能读 80GB 缓存的 7%-14%（92cbdb7d1a1d2e48eed86d66），与 TripleKV 工具时延预测驱动预取到 DRAM（92726bcf94b204d14f5079f7）同读为主机层参与前缀复用提供数量级收益空间、但收益由读取时间而非命中率决定；驱逐评分侧 QUILL 显示单通道评分跨模型不稳、query 耦合 readout 评分领先且提示与头间预算分配联合设计（869775df17bda180e0e47904），评分系统化方向继续加码；K=V 合并存储（d4b721befbfddff4ee664cd6）仍定位为不丢信息的容量杠杆，先排查自有模型 K/V 冗余与生产解码池饱和度再立项；需要逐题可复现的场景仍应审计 FP8 KV 默认内核或退回 16 位（b264fe979e46b2ce368a997f、03ef64972818234359298513）。会改变判断的观察点：『语义驱逐命中率→时延传导的在线生产验证』『跨来源/跨适配器复用质量代价边界』『会话语义回收相对纯 TTL 在自有负载上的成本/命中率增益』『可隐藏延迟判据与读取时间定价在自有分层栈的复现』『重放重建路线在自有混合模型上的存储-精度-时延实测』『FP8 KV 默认化后的逐题可复现审计』『query 耦合驱逐评分的免问题退化形式与预算分配联合设计』。",
   "view_mode": "evidence_timeline",
   "branches": [
     {
@@ -240,38 +239,83 @@
             "https://arxiv.org/abs/2611.29663v1"
           ],
           "reason": "2026-12-07 已发布日报收录：prefix caching、chunked prefill 等特性开启后准确率往往不变，但会改变哪些题目被答对，该预印本用逐题判定翻转率对照重排噪声测量——9 个候选配置各只改一个因素、与参考配置逐题配对，对照重启 floor 1.38% 与重排请求的调度 floor 1.72%；默认内核下 prefix caching 逐题判定翻转率 1.62% 未超调度 floor，FP8 KV cache 为 3.36% 显著更高（仅一个 4B 模型、一个引擎版本、一张消费级 GPU、每候选只跑一次；本文只刻画一致性边界、无命中率收益）；跨条目推断(inferred)：与 vLLM v0.32.0 已按架构把 FP8 低精度 KV 设为默认（03ef64972818234359298513）并读，需逐题可复现的场景在 FP8 KV 下须另行审计 batch invariant 内核或退回 16 位 KV；按前缀复用分支记录，不据此强行划分阶段。"
+        },
+        {
+          "item_id": "30d695bc35253d4a182bbc74",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2611.40264v1"
+          ],
+          "reason": "2026-12-09 已发布日报收录：混合 LLM 循环状态检查点过大、高并发下前缀缓存只能驻留少数检查点并大量重算，PrefixChain 利用线性注意力 decay-then-update 帧间冗余把检查点压成 I/P 闭环链——P-state 只编码对重建前驱的量化低秩残差、闭环防误差累积、按头敏感度分配异构秩，每检查点存储压缩 31.3-55.7 倍、平均 TTFT 较基线至多降 5.03 倍、token 复用率 81.8%（状态重建在关键路径上、全恢复中位 2.38ms，Kimi-Linear 压缩率仅 31.3 倍，数字为作者自报）；跨条目推断(inferred)：压缩状态链显著收窄 FrontierReplay 精确检查点 49.1-146.8 MiB 的存储代价，『重放重建状态』路线在混合模型上又添一个存储-精度设计点；按前缀复用分支记录，不据此强行划分阶段。"
+        },
+        {
+          "item_id": "93d23c66d5d4f01445c549c0",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2611.35764v1"
+          ],
+          "reason": "2026-12-09 已发布日报收录：多代理角色前缀使精确前缀缓存失效、交接退化为全量 prefill，RebaseKV 交接时用上一代理缓存乐观草稿 K 个 token（草稿流高优先级）、第二条 CUDA 流并发构建新 prompt 精确缓存、窗口后重放恢复精确状态，Qwen2.5-7B 五代理 GSM8K 每次交接 TTFT 中位 46ms、较全量重算 135ms 快 2.95 倍，Qwen3-8B 提速 2.54 倍、角色探针恢复 98%（仅测 Qwen 两模型与单卡 batch 1，批处理生产负载未验证、同 GPU 双缓存驻留显存开销未披露）；跨条目推断(inferred)：角色前缀移位负载是精确前缀复用的评估盲区，命中率评估须区分前缀全同与角色移位负载；按前缀复用分支记录，不据此强行划分阶段。"
+        },
+        {
+          "item_id": "5d1102e00e1db028ef31abfa",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.00909v1"
+          ],
+          "reason": "2026-12-09 已发布日报收录：重放 Nebius SWE-agent 录制轨迹、以七种已发表驱逐策略的 published 与 exempt 变体压缩窗口，Agent 会话共享的系统提示前缀被通用驱逐策略当普通文本删掉——1/8 预算下注意力或位置类策略前缀仅留≤14%、签名召回≤12%，前缀豁免后召回恢复 98-100%（Knorm×Qwen2.5-7B 除外）、合法命令率升 10-22 点且零额外显存，前缀共享使 Qwen2.5-7B 单卡承载会话从 407 升到 734（测量为录制轨迹固定重放、不实际运行 agent，轨迹命令由另一Llama 系模型生成）；跨条目推断(inferred)：与会话引用感知驱逐（37d70c4e94dbbab119def6ba）、意图感知驱逐（954a38c6f86e6cf1050cee83）同读为『驱逐策略需显式利用前缀共享语义』的又一条证据，且给出最便宜的实现形式——纯豁免不加语义打分；按前缀复用分支记录，不据此强行划分阶段。"
+        },
+        {
+          "item_id": "695ce8070e81123cecf88dbb",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.11778v1"
+          ],
+          "reason": "2026-12-14 已发布日报收录：3.7 个月生产 agent 流量刻画显示缓存读取占 token 量 97%、前缀复用是该负载的主要成本杠杆，按保留时长回放 12,002 条生产会话、显式对比重算（$1/M token）与存储（$30/M token·天）成本的 TTL 模拟给出 15 分钟保留即达基础设施成本最低（1 分钟基线的 0.42 倍、API 成本约 30 分钟趋平至 0.65 倍），保留 1 天时死块达活跃块约 120 倍（TTL 为模拟输出非实测部署、97% 仅限上报缓存的请求、未评估 GPU/CPU/SSD 分层）；跨条目推断(inferred)：与会话引用感知驱逐（37d70c4e94dbbab119def6ba）、意图感知驱逐（954a38c6f86e6cf1050cee83）、共享前缀豁免（5d1102e00e1db028ef31abfa）同读为『驱逐/留存需利用会话语义』的首条生产量化证据，并首次给出留存时长的成本最优区间；按前缀复用分支记录，不据此强行划分阶段。"
+        },
+        {
+          "item_id": "92cbdb7d1a1d2e48eed86d66",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.12029v1"
+          ],
+          "reason": "2026-12-14 已发布日报收录：TileKV 针对 GPU 式 KV 缓存搬到 CPU 后读缓存时间与容量同样关键、前缀命中因重复读取拖慢解码的问题，按 CPU 带宽预算重构缓存——命中注意力把新 token 与查询头堆成行使 8K 前缀读取从 52 次降为 2 次、INT8 KV 的 scale 置于存储外供 AMX 免转换直乘、步调度按预估读时间准入，Xeon AMX 上 goodput 最高达 vLLM 的 48.3 倍且保持 16 位 KV 精度，100ms TPOT 下 CPU 每步只能读 80GB 缓存的 7%-14%（限于带矩阵引擎的 CPU、短前缀聊天收益缩至 1.11 倍）；跨条目推断(inferred)：前缀复用价值应按读取时间而非命中率定价，与异步注意力『以可隐藏延迟为选型判据』（e926234583920f03754c0307）同向；按前缀复用分支记录，不据此强行划分阶段。"
         }
       ],
       "open_questions": [],
       "evidence_item_ids": [
-        "a2e1b648c2398a3c35f977c2",
-        "5eed420efde155b0ee118a32",
         "00c9adab04f9557705a56c8f",
-        "74cd8d5e1cee4dac7f846449",
         "01cc758fee82d15570fa42a8",
-        "ac7501d2bfa5619147313eb4",
         "17174029f490e5ff99191f67",
-        "9176b5875d8a232cfb7dd989",
-        "d58266858faeb6cef77fd7c3",
-        "f8c637164ffa4d998894ce4d",
-        "860372bcbab2b548b050d334",
-        "e5ad016e59da3e39390f4363",
-        "a356fb1d228c266c8744ca41",
-        "5f259cb3ff24288516bac4f7",
-        "5026f6918e135833d004f591",
-        "262a10b7f9c473a53e199f85",
-        "b4413d2ec63271e4e832211d",
-        "cadc885d313b830c50aec301",
-        "b97a19bec4858dc590279b80",
         "223dedc5cf9f3e09f0dcd895",
+        "262a10b7f9c473a53e199f85",
+        "30d695bc35253d4a182bbc74",
         "4238f9e8771a68ae2dd0e959",
-        "d51e96cd99400f8cb09ffe77",
-        "954a38c6f86e6cf1050cee83",
-        "a9fc4d466fcba05d8952502c",
-        "788f1bb39a068886ede516b1",
+        "5026f6918e135833d004f591",
+        "5d1102e00e1db028ef31abfa",
+        "5eed420efde155b0ee118a32",
+        "5f259cb3ff24288516bac4f7",
+        "695ce8070e81123cecf88dbb",
         "6f9f030feea772db2218d230",
+        "74cd8d5e1cee4dac7f846449",
+        "788f1bb39a068886ede516b1",
+        "860372bcbab2b548b050d334",
+        "9176b5875d8a232cfb7dd989",
+        "92cbdb7d1a1d2e48eed86d66",
+        "93d23c66d5d4f01445c549c0",
+        "954a38c6f86e6cf1050cee83",
+        "a2e1b648c2398a3c35f977c2",
+        "a356fb1d228c266c8744ca41",
+        "a9fc4d466fcba05d8952502c",
+        "ac7501d2bfa5619147313eb4",
         "acd901a8be1e019b52e1e2f5",
-        "b264fe979e46b2ce368a997f"
+        "b264fe979e46b2ce368a997f",
+        "b4413d2ec63271e4e832211d",
+        "b97a19bec4858dc590279b80",
+        "cadc885d313b830c50aec301",
+        "d51e96cd99400f8cb09ffe77",
+        "d58266858faeb6cef77fd7c3",
+        "e5ad016e59da3e39390f4363",
+        "f8c637164ffa4d998894ce4d"
       ],
       "source_urls": [
         "https://github.com/sgl-project/sglang/releases/tag/v0.5.16",
@@ -301,7 +345,12 @@
         "https://arxiv.org/abs/2609.17109v1",
         "https://arxiv.org/abs/2611.21920v1",
         "https://arxiv.org/abs/2611.26020v1",
-        "https://arxiv.org/abs/2611.29663v1"
+        "https://arxiv.org/abs/2611.29663v1",
+        "https://arxiv.org/abs/2611.40264v1",
+        "https://arxiv.org/abs/2611.35764v1",
+        "https://arxiv.org/abs/2612.00909v1",
+        "https://arxiv.org/abs/2612.11778v1",
+        "https://arxiv.org/abs/2612.12029v1"
       ]
     },
     {
@@ -368,17 +417,26 @@
             "https://arxiv.org/abs/2611.23035v1"
           ],
           "reason": "2026-11-25 已发布日报收录：vLLM 原型把 Gemma 4 全局层 K=V 缓存合并为单份存储，每 KV 头每 token 只存一行 640 值、K 视图取 0 至 511 段、V 视图取 128 至 639 段，原版分页内核以两个交叠视图读同一显存、无需新内核；与原布局算术仿真逐位一致，432 个答案仅 2 个不同且在噪声内，16 位下每请求解码 KV 内存缩小 1.34 至 1.40 倍，双 A100 上 16K 提示每步解码 token 数为原引擎 1.38 倍、8K 为 1.24 倍（依赖 Gemma 4 特有等宽 K=V 结构、仅 16 位缓存适用、等批量 eager 步慢 4% 至 9%）；按分页与块管理分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "92726bcf94b204d14f5079f7",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2611.25112v2"
+          ],
+          "reason": "2026-12-09 已发布日报收录：Agent 负载 KV 工作集可达数百 GiB 超出显存、SSD 读进入推理关键路径，TripleKV 在 vLLM 上把 HBM、DRAM、SSD 当多级缓存管理——工具时延预测器驱动预取到 DRAM 而非 GPU、multi-queue 三队列保护预取块不 pin，关键路径 SSD 读请求占比由 45-76% 降至 10% 以下、P95 TTFT 较含 SSD 层 vLLM 基线最多降 49%、吞吐不低于基线（限单张 H100、最多 20 并发代理，预取未及时完成时请求仍需等待，L3 SSD 配置未披露）；跨条目推断(inferred)：与召回 I/O 调度（8580ae5c27679496d453025f）、主机层独立调度（7fcabc4e54e77f51ba45316e）同读为分层缓存『把慢介质访问移出关键路径』的设计族，预取层级选 DRAM 而非 GPU 以避免挤占 HBM 是可借鉴的放置边界；按分页与块管理分支记录，不据此强行划分阶段。"
         }
       ],
       "open_questions": [],
       "evidence_item_ids": [
         "0323b177a35ce3e649adf16c",
+        "03ef64972818234359298513",
         "7c7c9ee1f42e2759ca57776d",
+        "92726bcf94b204d14f5079f7",
         "ac5e43456730856b45a55c92",
         "c9dabd5a5896d7fa5c997bec",
-        "dfdc97891d87a34b6d9b4a17",
-        "03ef64972818234359298513",
-        "d4b721befbfddff4ee664cd6"
+        "d4b721befbfddff4ee664cd6",
+        "dfdc97891d87a34b6d9b4a17"
       ],
       "source_urls": [
         "https://github.com/vllm-project/vllm/releases/tag/v0.28.0",
@@ -387,7 +445,8 @@
         "https://arxiv.org/abs/2610.16144v1",
         "https://arxiv.org/abs/2609.38981v1",
         "https://github.com/vllm-project/vllm/releases/tag/v0.32.0",
-        "https://arxiv.org/abs/2611.23035v1"
+        "https://arxiv.org/abs/2611.23035v1",
+        "https://arxiv.org/abs/2611.25112v2"
       ]
     },
     {
@@ -686,46 +745,64 @@
             "https://arxiv.org/abs/2611.29006v1"
           ],
           "reason": "2026-12-07 已发布日报收录：H2O 按累计注意力、StreamingLLM 按近期性给长文本解码的 KV 驱逐评分，NoHairCache 用令牌得分=累计注意力×年龄的负 α 次幂的单一幂律指数统一两者——α 为 0 即 H2O、趋于无穷即 StreamingLLM，α 按层离线拟合、在线只比 H2O 多一次乘法且无需训练；Qwen2.5-1.5B 仅用 WikiText-103 校准、预算 512 时三个数据集 PPL 均比 StreamingLLM 显著低 0.057 至 0.104（验证仅到 1.5B 参数和 2048 token、保留率低于约 6% 时不及 StreamingLLM、在线开销未实测）；跨条目推断(inferred)：标定式免训练打分参数能改进默认驱逐评分，与中深层选层打分（f4d5ce4b47c33e5cec51ec66）、形式化假设搜索驱逐算法（e3a1755d2f00a1eb27855e14）同属把默认评分空间参数化/系统化的方向；按分层存储与驱逐分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "e926234583920f03754c0307",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.13771v1"
+          ],
+          "reason": "2026-12-14 已发布日报收录：异步注意力把输出消费错位一个 token、保持因果地把注意力移出解码关键路径，使 KV 缓存驻留 CPU 后解码仍大幅提速——释放的空隙容纳 CPU 侧 HNSW 稀疏检索或让相邻 token 共享一次 KV 读取，注意力 GPU 显存恒为 1.1MB、10M 上下文注意力延迟自 1552 降至 12.5µs/token 以内、11.9B 消融平均精度降 0.3 个百分点（仅加速解码且为隐藏延迟而非消除、评测限于约 12B 模型、未含 SSD 层）；跨条目推断(inferred)：与召回 I/O 调度（8580ae5c27679496d453025f）、主机层独立调度（7fcabc4e54e77f51ba45316e）、DRAM 预取（92726bcf94b204d14f5079f7）同读为『把慢介质访问移出关键路径、以可隐藏延迟而非带宽为选型判据』设计族的又一条证据；按分层存储与驱逐分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "869775df17bda180e0e47904",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.08713v1"
+          ],
+          "reason": "2026-12-14 已发布日报收录：QUILL 发现按 key 或 value 单通道挑保留对的驱逐跨模型不稳、信息通道随模型在两通道间迁移，改为度量 KV 对给关注 query 的 readout 非典型性——高斯假设下经 query 协方差耦合 key 与 value 的 ridge leverage score、随机特征近似把成本降到线性，LongBench 三骨干 AdaKV 均值 42.14/44.28、领先最强基线 2.58/1.13 分，RULER 同分配 25% 预算保留全缓存精度 96.4%（25% 统一预算下 NIAH MultiKey 3 崩塌需配 AdaKV、吞吐比最快基线低 0.04-0.08×）；跨条目推断(inferred)：与中深层选层打分（f4d5ce4b47c33e5cec51ec66）、形式化假设搜索（e3a1755d2f00a1eb27855e14）、幂律标定（dc95f933fa275773a1139d9d）同属驱逐评分系统化方向，且提示评分与头间预算分配应联合设计；按分层存储与驱逐分支记录，不据此改变阶段判断。"
         }
       ],
       "open_questions": [],
       "evidence_item_ids": [
-        "37d70c4e94dbbab119def6ba",
-        "21914b7ee925e43025949605",
-        "7fd1a0b43699e0580284b61d",
-        "78f34dd1a0ae33fecc597ac7",
-        "0b7cf8bd9892df8c78dc957e",
-        "8580ae5c27679496d453025f",
-        "c2ec0fd1614a859f00ed47d5",
-        "2ffb86c4a15e9de7f021327f",
-        "2cbf1ec5d7d919b39205d5d4",
-        "8ebfdd80885029eae2fed50a",
-        "26814b16177df0f9e6c96cff",
-        "97e191af9de9ce6e8abdf313",
         "06aa17a3520ce25143ba457a",
+        "0b7cf8bd9892df8c78dc957e",
+        "21914b7ee925e43025949605",
+        "26814b16177df0f9e6c96cff",
+        "2cbf1ec5d7d919b39205d5d4",
+        "2ffb86c4a15e9de7f021327f",
+        "37d70c4e94dbbab119def6ba",
         "44882fac832bfa84819f3cb4",
         "51b028770810a93bcda12391",
-        "86c0149adfbdd159a26d13ec",
-        "757775758481577d00f2fdfb",
-        "afa9bbe36d6238053583a937",
-        "6781d10382738565515010ba",
-        "e4713bb91707e4da8632575b",
-        "bea84b61ada9249d4d36dabc",
-        "7fcabc4e54e77f51ba45316e",
-        "a29d7177782a113870992014",
-        "8c0def0e57f08fdcb6c19d5f",
-        "f4d5ce4b47c33e5cec51ec66",
-        "82f14ff195dbea5aecc459d7",
-        "8f9c78115b218621b855fc32",
         "56b69243c1dcf4c051e4d398",
-        "b31255edd83a780764e98b71",
-        "d302b5fce18bcf6d3dbefb3f",
         "5b96df811876e33cfb07d93a",
+        "6781d10382738565515010ba",
+        "757775758481577d00f2fdfb",
+        "78f34dd1a0ae33fecc597ac7",
+        "7fcabc4e54e77f51ba45316e",
+        "7fd1a0b43699e0580284b61d",
+        "82f14ff195dbea5aecc459d7",
+        "8580ae5c27679496d453025f",
+        "869775df17bda180e0e47904",
+        "86c0149adfbdd159a26d13ec",
+        "8c0def0e57f08fdcb6c19d5f",
+        "8ebfdd80885029eae2fed50a",
+        "8f9c78115b218621b855fc32",
         "95acb09fe1bc6fd4ec5f702a",
-        "e3a1755d2f00a1eb27855e14",
-        "fe0df82b7d265fa9ec6355a4",
+        "97e191af9de9ce6e8abdf313",
+        "a29d7177782a113870992014",
         "ab5c998f701001390783c84e",
-        "dc95f933fa275773a1139d9d"
+        "afa9bbe36d6238053583a937",
+        "b31255edd83a780764e98b71",
+        "bea84b61ada9249d4d36dabc",
+        "c2ec0fd1614a859f00ed47d5",
+        "d302b5fce18bcf6d3dbefb3f",
+        "dc95f933fa275773a1139d9d",
+        "e3a1755d2f00a1eb27855e14",
+        "e4713bb91707e4da8632575b",
+        "e926234583920f03754c0307",
+        "f4d5ce4b47c33e5cec51ec66",
+        "fe0df82b7d265fa9ec6355a4"
       ],
       "source_urls": [
         "https://github.com/sgl-project/sglang/releases/tag/v0.5.17",
@@ -763,10 +840,13 @@
         "https://arxiv.org/abs/2611.14844v1",
         "https://arxiv.org/abs/2611.22191v1",
         "https://arxiv.org/abs/2611.28702v1",
-        "https://arxiv.org/abs/2611.29006v1"
+        "https://arxiv.org/abs/2611.29006v1",
+        "https://arxiv.org/abs/2612.13771v1",
+        "https://arxiv.org/abs/2612.08713v1"
       ]
     }
   ],
+  "schema_version": 1,
   "version": 1,
   "change_type": "no_material_change",
   "history": [
@@ -1027,6 +1107,32 @@
         "acd901a8be1e019b52e1e2f5",
         "b264fe979e46b2ce368a997f",
         "dc95f933fa275773a1139d9d"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_2c01144b45595330553d",
+      "issue_date": "2026-12-09",
+      "change_type": "no_material_change",
+      "version": 1,
+      "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
+      "evidence_item_ids": [
+        "30d695bc35253d4a182bbc74",
+        "5d1102e00e1db028ef31abfa",
+        "92726bcf94b204d14f5079f7",
+        "93d23c66d5d4f01445c549c0"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_0787d4b772cfbbe4effe",
+      "issue_date": "2026-12-14",
+      "change_type": "no_material_change",
+      "version": 1,
+      "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
+      "evidence_item_ids": [
+        "695ce8070e81123cecf88dbb",
+        "869775df17bda180e0e47904",
+        "92cbdb7d1a1d2e48eed86d66",
+        "e926234583920f03754c0307"
       ]
     }
   ]

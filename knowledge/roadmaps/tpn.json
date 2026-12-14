@@ -3,8 +3,8 @@
   "topic_id": "tpn",
   "topic_name": "状态感知网络、TPN",
   "evidence_scope": "published_archive_only",
-  "updated_by_issue": "2026-12-07",
-  "summary": "TPN方向本期证据（Norn、Contexture、Fuse-All）仍不含网络侧机制，判断维持『网络侧KV调度必须在带宽不敏感的非网络基线之上证明增量收益』，且非网络基线的形态从服务层、模型侧与内核层进一步扩到主机侧放置切换与单机运行时驱逐：Norn按上下文长度切换权重与KV cache放置及CPU/GPU计算分配、把切换时的数据迁移时间计入目标，输出固定32 tokens时端到端延迟较Pipelined Sharding最高快16.8倍、较oracle配置最高快4.2倍（batch size 1、不涉及网络）；Contexture在运行时按共享KV池压力与前缀驻留状态驱逐被工具操作取代的上下文token，8个配置上SLO内吞吐较四种基线最优者高20-73%（均为单GPU、无多节点或网络侧验证）；Fuse-All把MoE投影、激活与输出写入融合为一次launch并按阶段均衡负载，偏斜prefill时间由均衡参考2.3倍降至1.09倍、decode吞吐较Megablox升12-34.5%（内核与互连级、未报告TTFT、TPOT或KV传输指标）；三者把『KV状态信号（上下文长度、池压力、前缀驻留、阶段成本）驱动放置与执行决策』的主机侧收益进一步坐实，也正是网络侧KV调度必须跨过的对照门槛——当前最可执行的下一步不变：把vllm-rlt的在途预算与步间提交复现为网络侧调度器原语，强制以TAILROLL/Callo这类带宽不敏感纯调度基线与Norn/Contexture这类主机侧状态感知调度为对照，以KVPath式压缩后的残余字节、消息跳过比例、HyCoInfer式带宽自适应压缩深度与主机侧上下文长度、KV池压力信号为调度输入，在多节点多租户P95/P99 TTFT、TPOT与网络利用率口径下证明在线到达、共享请求不预先已知时残余流量的收益；只有出现按前缀在线归并或跨节点放置/预取并同时报告聚合KV传输量与网络利用率的已发布系统，才应上调对网络侧机制的判断。",
+  "updated_by_issue": "2026-12-14",
+  "summary": "TPN方向本期证据（TraCT、UnifiedKV、Prism、Civil-Relay）仍不提供多节点网络侧KV调度的增量收益证明，判断维持『网络侧KV调度必须在带宽不敏感的非网络基线与换介质路线之上证明增量收益』：TraCT把KV交接与前缀复用统一搬进机架级CXL共享内存、绕开网络栈，1P1D ShareGPT 100并发平均TTFT 422ms对LMCache 1086ms、agentic负载吞吐为各缓存基线的1.4倍，使换介质路线从CENT$的容量-成本层走到交接路径本身，网络调度的价值须回答相比换介质有何不可替代能力；UnifiedKV把冷KV池化到配对prefill HBM、容量感知调度用实时余量决定KV位置，稀疏MoE长上下文峰值SLO goodput较vLLM-DP8达1.49-1.77倍、P90 TTFT从96秒降至51秒，并证明朴素高复用转移适得其反，但池化与检索限于节点内NVLink域；Prism以入口Vicuna-160M单次前向同时给出prefiller与decoder两路路由与输出长度预测、路由状态常量大小且开销约占E2E的0.3%，高负载E2E P99较SGLang等三基线最高降95.7%、goodput最高达vLLM的21.2倍，是请求级状态感知目前最强的正面样本，但KV传输仍交底层引擎、复用信号仅为语义代理；Civil-Relay证明跨模态KV直接投影因注意力衰减大幅掉点、视觉条件化规划缓存平均修复7.21与4.82点，提示评估KV传输收益时缓存内容质量须列为控制变量；主机侧、池化与换介质路线继续抬高对照门槛的同时，最可执行的下一步不变：把vllm-rlt的在途预算与步间提交复现为网络侧调度器原语，强制以TAILROLL/Callo这类带宽不敏感纯调度基线与Norn/Contexture/CENT$/TraCT这类主机侧状态感知、池化与共享介质基线为对照，以KVPath式压缩后的残余字节、消息跳过比例、HyCoInfer式带宽自适应压缩深度与CAR-KV式接收端保留状态为调度输入，在多节点多租户P95/P99 TTFT、TPOT与网络利用率口径下证明在线到达、共享请求不预先已知时残余流量的收益；只有出现按前缀在线归并或跨节点放置/预取并同时报告聚合KV传输量与网络利用率的已发布系统，才应上调对网络侧机制的判断。",
   "view_mode": "evidence_timeline",
   "branches": [
     {
@@ -631,12 +631,69 @@
             "https://arxiv.org/abs/2611.32295v1"
           ],
           "reason": "2026-12-07 已发布日报收录：Norn针对KV cache随上下文线性增长、卸载式LLM推理的最优计算分配与放置随之改变的问题，用离线profiling求解权重与KV cache放置及CPU/GPU计算分配得到执行计划与切换点、并把切换时的数据迁移时间计入目标，输出固定32 tokens时端到端延迟较Pipelined Sharding最高快16.8倍、比oracle配置最高快4.2倍且无需预知输出长度；按KV感知调度分支记录为主机侧按KV规模切换放置与执行计划、迁移时间进入调度目标的对照信号（评测为batch size 1、输入1K-128K、不涉及网络，两个最大值的模型、机型与输入长度未说明），不据此改变阶段判断。"
+        },
+        {
+          "item_id": "769ef19f0f6426073512e3f4",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.07902v1"
+          ],
+          "reason": "2026-12-09 已发布日报收录：CENT$针对agent式服务的KV复用把成本转移到上下文的保留与检索、DRAM快但贵且SSD检索需两次往返的问题，协同设计CXL混合内存硬件与服务软件——设备DRAM作显式staging使SSD容量整体可RDMA寻址、全局目录按Hash定位KV、放置感知NUMA与网卡拓扑、合并后直写显存，以约29%的池成本提供TB级共享KV层，三负载保持DRAM-only吞吐的82.7%、95.2%、75.5%、较GPU prefix caching高20.1%、8.0%、1.76倍；按KV感知调度分支记录为容量-成本层硬软协同的对照信号：KV复用收益进一步转向保留与检索的内存经济学（吞吐仍逊于DRAM-only、Opus负载平均TTFT升20.77%、成本依赖每控制器$5K报价假设、无跨节点网络侧指标），不据此改变阶段判断。"
+        },
+        {
+          "item_id": "1a63d19b46d74347eec9e3d2",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.01105v1"
+          ],
+          "reason": "2026-12-09 已发布日报收录：CAR-KV针对带宽受限边缘网络上分离式VLM服务的视觉KV跨节点传输挤占带宽与解码持久内存的问题，免训练地把KV选择条件化在已保留状态上并跨轮复用——CAR以已保留KV为条件迭代评估候选条目对注意力重建的边际增益、TCR对共享视觉前缀的多轮查询只传缺失条目并精确重建视图，5%预算下DocVQA ANLS较TGV-KV升3.26点、20%预算多轮累计KV交接省40.74%、20 Mbit/s下后续查询成对节省中位数973ms；按KV感知调度分支记录为接收端状态条件化增量交付进入传输决策的信号：传哪些KV与解码端已有状态首次联合进入KV交付口径（增益随KV预算放宽收窄、测试床为单主机双4090限速模拟、无多节点与真实网络链路验证），不据此改变阶段判断。"
+        },
+        {
+          "item_id": "e01c930b2888c483e9e9ae38",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.05370v1"
+          ],
+          "reason": "2026-12-09 已发布日报收录：华为CloudMatrix384针对前缀KV复用把关键路径移到host-to-device搬运、等全部层到齐才推理推高TTFT的问题，改用layer-first布局与AIV核直传小消息——KV按层重排后每层可独立拉取、首层到达即开始计算并重叠传输、本地小H2D用AIV核直传并融合K/V片绕过SDMA启动开销，Mooncake本地H2D传输栈P50降45.2%、6,912token前缀对bulk SDMA的TTFT降11.42%（159.77→141.53ms）；按KV感知调度分支记录为scale-up数据面按KV到达进度重叠传输与计算的信号（限于单8-NPU实例与缓存命中场景、AIV占用NPU资源需争用折中、UB/AIV为Ascend特有，跨节点带宽调度与端到端P95未覆盖），不据此改变阶段判断。"
+        },
+        {
+          "item_id": "1b08a290f08121f2013d47e3",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.13607v1"
+          ],
+          "reason": "2026-12-14 已发布日报收录：TraCT针对PD分离后单请求KV达数百MB、经RDMA传输成为时延主导的问题，把KV交接与前缀复用统一搬进机架级CXL共享内存、绕开网络栈——在无跨主机一致性的CXL设备上以两级软件锁互斥、软件可见性协议保证元数据跨节点可见、偏移量替代裸指针，一次发布同时完成KV交接与前缀缓存插入，1P1D ShareGPT 100并发平均TTFT 422ms对LMCache 1086ms、agentic负载吞吐为各缓存基线的1.4倍；按KV感知调度分支记录为换介质路线进入交接路径的对照信号：它代表绕开网络的对立路线且给出对网络KV传输路径的端到端TTFT对照（CXL设备无跨主机一致性、CPU侧带宽仅10.1GB/s、NIXL经主机内存中转未测GPU-direct），不据此改变阶段判断。"
+        },
+        {
+          "item_id": "2704e695e858ec9b2c2651bd",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.15197v1"
+          ],
+          "reason": "2026-12-14 已发布日报收录：UnifiedKV针对稀疏注意力PD分离把全部KV压在decode侧HBM、容量成为瓶颈的问题，把冷KV池化到配对prefill HBM——decode留热KV页、冷页池入配对prefill HBM、容量感知调度用实时余量决定KV位置、硬件多播消除TP共享miss重复读，稀疏MoE长上下文负载峰值SLO goodput较vLLM-DP8达1.49-1.77倍、容量调度较默认路由把P90 TTFT从96秒降至51秒；按KV感知调度分支记录为跨相位KV位置感知的对照信号：证明朴素高复用转移适得其反、KV位置调度须以实时余量为准（池化与检索限于节点内NVLink域、跨节点KV传输路径未量化、结论限MLA+DSA稀疏MoE模型），不据此改变阶段判断。"
+        },
+        {
+          "item_id": "57d7f07f09dc4ec182815b77",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.14893v1"
+          ],
+          "reason": "2026-12-14 已发布日报收录：Prism针对PD分离中每请求需先选prefiller再选decoder、两段决策带来前缀索引膨胀与长度未知过载的问题，以入口Vicuna-160M单次前向派生语义路由、输出长度预测与decode放置三路信号，prefiller路由状态为常量大小、与请求数无关，高负载下E2E P99较SGLang等三基线最高降95.7%、goodput最高达vLLM的21.2倍（APPS）、路由开销约占E2E的0.3%；按KV感知调度分支记录为请求级状态感知路由的正面信号：入口同时感知复用亲和与未来内存占用（增益集中在高负载、APPS端点TPOT P99比SGLang高16.4%、KV复用仅靠语义代理未量化、KV传输仍交底层引擎），不据此改变阶段判断。"
+        },
+        {
+          "item_id": "50cd04a71c96756fa27523e1",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2611.40679v1"
+          ],
+          "reason": "2026-12-14 已发布日报收录：Civil-Relay针对VLM向LLM直接投影KV cache会因跨模态注意力衰减使多模态精度大幅下降的问题，让发送端VLM先在视觉上下文中规划并记录视觉证据到额外KV cache、该缓存视觉条件化且语言索引、经逐层projector映射进接收端前缀，Qwen3-VL至Qwen3的4B与8B设置五基准平均60.56与60.02、较Naive Projection高7.21与4.82点；按KV感知调度分支记录为跨模态KV通信内容质量的对照信号：其vLLM KV导出注入与prefix cache注入是KV传输管线接口样例、评估KV传输收益时缓存内容质量宜列为控制变量（论文未报告planning token数量、KV传输量或时延吞吐开销、评估仅覆盖准确率与注意力占比），不据此改变阶段判断。"
         }
       ],
       "open_questions": [
         "网络侧KV传输与带宽调度的增量收益尚无相对GPU侧自适应稀疏解码基线（MOIRA单卡128k解码仅读约30%页、TPOT降2.2至2.5倍）、放置架构基线（TKNP八节点可用KV容量约为DP的5倍、较DCP 1.53倍、跨节点只剩scatter/gather）与单卡KV内存调度基线（cμ-backfill平均时延9.47秒对vLLM默认35.49秒）的对照数据。",
         "KV压缩执行开销尚未进入KV调度代价模型（FastKVComp证明压缩执行过慢会抵消200-Gb/s链路上的通信节省）。；HyCoInfer在云边协同中按带宽、质量下限与时延预算在线选择RVQ压缩深度（500Mbps下平均时延降32.0-61.1%、100Mbps协同吞吐3.45倍）给出带宽进入压缩深度决策的实例，但限于整形带宽试验台、单模型单FPGA且无精度保持与P95数据。",
-        "服务层与模型侧非网络基线持续抬高对照门槛：Evolving Infra仅靠在线重指派PD阶段加排队期RDMA异步取回（无任何网络侧机制）就把Claude Code负载P95 TTFT由142秒降至10.2秒，BitDecoding-FP4原生FP4解码在256K上下文TPOT快1.81倍、64并发单卡吞吐为BF16的2.4-3.0倍，VERKV证书门控选择性取回把主机KV传输降47倍；各基线聚合KV传输量与网络利用率未报告，网络侧KV调度相对它们的增量收益尚无数据。本期TAILROLL（不做跨引擎KV传输的纯调度：chunk边界无状态迁移加一次re-prefill、组内充分性终止，rollout每步省23.6-33.9%、p95 TTFT最多降88.4%、吞吐最高增33.3%）与Callo（失效KV投机解码折叠47%重预填充未命中惩罚、收益不随100-400Gb/s接口变化）进一步把对照门槛抬到带宽不敏感的纯调度与投机解码侧。"
+        "服务层与模型侧非网络基线持续抬高对照门槛：Evolving Infra仅靠在线重指派PD阶段加排队期RDMA异步取回（无任何网络侧机制）就把Claude Code负载P95 TTFT由142秒降至10.2秒，BitDecoding-FP4原生FP4解码在256K上下文TPOT快1.81倍、64并发单卡吞吐为BF16的2.4-3.0倍，VERKV证书门控选择性取回把主机KV传输降47倍；各基线聚合KV传输量与网络利用率未报告，网络侧KV调度相对它们的增量收益尚无数据。本期TAILROLL（不做跨引擎KV传输的纯调度：chunk边界无状态迁移加一次re-prefill、组内充分性终止，rollout每步省23.6-33.9%、p95 TTFT最多降88.4%、吞吐最高增33.3%）与Callo（失效KV投机解码折叠47%重预填充未命中惩罚、收益不随100-400Gb/s接口变化）进一步把对照门槛抬到带宽不敏感的纯调度与投机解码侧。",
+        "换介质路线（TraCT以机架级CXL共享内存统一KV交接与前缀复用，1P1D 100并发平均TTFT 422ms对LMCache 1086ms）在多P多D、共享介质不可达或CPU侧10.1GB/s带宽饱和时的扩展性未知，网络侧KV调度相对换介质的增量收益亦无对照数据。"
       ],
       "evidence_item_ids": [
         "081c683d89c0a8496e81e918",
@@ -715,7 +772,14 @@
         "72b76ec84b73ae5fad422fcb",
         "fc9a2fdbed7013ff0b3040c8",
         "393c2bcedd34252c325d5bfc",
-        "3a959e4a568a56f7d5c866e5"
+        "3a959e4a568a56f7d5c866e5",
+        "769ef19f0f6426073512e3f4",
+        "1a63d19b46d74347eec9e3d2",
+        "e01c930b2888c483e9e9ae38",
+        "1b08a290f08121f2013d47e3",
+        "2704e695e858ec9b2c2651bd",
+        "57d7f07f09dc4ec182815b77",
+        "50cd04a71c96756fa27523e1"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2607.28150v1",
@@ -791,7 +855,14 @@
         "https://arxiv.org/abs/2611.23570v1",
         "https://arxiv.org/abs/2611.16072v1",
         "https://arxiv.org/abs/2611.26980v1",
-        "https://arxiv.org/abs/2611.32295v1"
+        "https://arxiv.org/abs/2611.32295v1",
+        "https://arxiv.org/abs/2612.07902v1",
+        "https://arxiv.org/abs/2612.01105v1",
+        "https://arxiv.org/abs/2612.05370v1",
+        "https://arxiv.org/abs/2612.13607v1",
+        "https://arxiv.org/abs/2612.15197v1",
+        "https://arxiv.org/abs/2612.14893v1",
+        "https://arxiv.org/abs/2611.40679v1"
       ]
     },
     {
@@ -1195,6 +1266,14 @@
             "https://arxiv.org/abs/2611.17857v1"
           ],
           "reason": "2026-12-07 已发布日报收录：Fuse-All针对MoE推理中间量经HBM往返与专家负载不均、prefill与decode成本结构不同的问题，把投影、激活与输出写入融合为一次launch并按阶段均衡负载——中间量与可复用权重驻留VMEM并与输出通信重叠、prefill用行桶调度与热专家交织、decode以对称EP8TP2把权重对半分至两核，偏斜prefill时间由均衡参考2.3倍降至1.09倍、decode内核时延较自研EP16最多降21.3%、吞吐较Megablox升12-34.5%；按PD解耦通信分支记录为内核与互连级阶段感知负载均衡的对照信号：计算侧融合与阶段放置不能替代网络侧KV调度（未报告TTFT、TPOT或KV传输指标，吞吐增益含栈内改动且偏斜负载未定义），不据此改变阶段判断。"
+        },
+        {
+          "item_id": "636d9356b593ebc9741e0d46",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.07221v1"
+          ],
+          "reason": "2026-12-09 已发布日报收录：DepthPivot针对标准PD分离突发负载下prefill池排队成TTFT瓶颈、decode算力闲置的问题，把交接点改为按两池负载在线选择的中间层——prefill只算前缀层、边界hidden state与前缀KV交decode GPU跑剩余层并解码、在线控制器逐请求选边界并守TPOT余量，跨19个设置全局SLO达标率（TTFT与TPOT双目标）较最强基线中位数提升23、最高44个百分点；按PD解耦通信分支记录为交接边界成为在线决策变量的信号（arXiv预印本、限于单机4卡测试床与4B–24B模型、KV传输量变化未量化、部分设置增益不足2个百分点，跨机网络与KV传输开销未验证），不据此改变阶段判断。"
         }
       ],
       "open_questions": [
@@ -1226,7 +1305,8 @@
         "7134df25b7f0eb47feac12bc",
         "0a483abc380e6011336e91b9",
         "b570802a9191a1d54298c8a2",
-        "c3aa36d61c02016bc8050dc4"
+        "c3aa36d61c02016bc8050dc4",
+        "636d9356b593ebc9741e0d46"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2607.18002v2",
@@ -1254,7 +1334,8 @@
         "https://arxiv.org/abs/2611.02543v1",
         "https://arxiv.org/abs/2611.18459v1",
         "https://arxiv.org/abs/2611.20893v1",
-        "https://arxiv.org/abs/2611.17857v1"
+        "https://arxiv.org/abs/2611.17857v1",
+        "https://arxiv.org/abs/2612.07221v1"
       ]
     },
     {
@@ -1343,8 +1424,8 @@
     }
   ],
   "schema_version": 1,
-  "version": 6,
-  "change_type": "no_material_change",
+  "version": 7,
+  "change_type": "material_change",
   "history": [
     {
       "version": 1,
@@ -1381,6 +1462,12 @@
       "issue_date": "2026-11-18",
       "change_type": "material_change",
       "path": "knowledge/history/roadmaps/tpn/v6.json"
+    },
+    {
+      "version": 7,
+      "issue_date": "2026-12-14",
+      "change_type": "material_change",
+      "path": "knowledge/history/roadmaps/tpn/v7.json"
     }
   ],
   "change_log": [
@@ -1759,6 +1846,32 @@
         "393c2bcedd34252c325d5bfc",
         "3a959e4a568a56f7d5c866e5",
         "c3aa36d61c02016bc8050dc4"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_028370151bdbc23f4584",
+      "issue_date": "2026-12-09",
+      "change_type": "no_material_change",
+      "version": 6,
+      "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
+      "evidence_item_ids": [
+        "1a63d19b46d74347eec9e3d2",
+        "636d9356b593ebc9741e0d46",
+        "769ef19f0f6426073512e3f4",
+        "e01c930b2888c483e9e9ae38"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_b5c22e1d3e6749de6364",
+      "issue_date": "2026-12-14",
+      "change_type": "material_change",
+      "version": 7,
+      "summary": "本期证据改变了分支、阶段、状态或开放问题。",
+      "evidence_item_ids": [
+        "1b08a290f08121f2013d47e3",
+        "2704e695e858ec9b2c2651bd",
+        "50cd04a71c96756fa27523e1",
+        "57d7f07f09dc4ec182815b77"
       ]
     }
   ]

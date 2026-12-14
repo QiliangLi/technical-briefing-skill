@@ -48,6 +48,14 @@
         "https://arxiv.org/abs/2611.29006v1"
       ],
       "reason": "标定式免训练打分的独立佐证：NoHairCache 把 H2O 的累计注意力与 StreamingLLM 的近期性统一为令牌得分=累计注意力×年龄^-α 的单个幂律指数，α 按层离线拟合一次、在线只比 H2O 多一次乘法且免训练，Qwen2.5-1.5B 仅用 WikiText-103 校准、预算 512 时三数据集 PPL 较 StreamingLLM 显著低 0.057-0.104；跨条目推断(inferred)：『离线标定少量参数即可改进默认驱逐评分』与本假设的带答案校准选层同向，且累计注意力是前向可计算、不依赖当前查询的统计量，属免问题信号族；但该证据只统一注意力×近期性两个维度、未触及打分层选择，且验证边界仅 1.5B/2048 token、保留率低于约 6% 时不及 StreamingLLM（本假设目标预算区间 5%-15% 的低端已进入其失效区），不能替代中深层选层证据。"
+    },
+    {
+      "item_id": "869775df17bda180e0e47904",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.08713v1"
+      ],
+      "reason": "query 耦合驱逐评分的另一设计点：QUILL 发现按 key 或 value 单通道挑保留对的驱逐跨模型不稳、信息通道随模型在两通道间迁移，改用高斯假设下经 query 协方差耦合 key 与 value 的 ridge leverage score（随机特征近似线性成本）后，LongBench 三骨干 AdaKV 均值 42.14/44.28、领先最强基线 2.58/1.13 分，RULER 同分配 25% 预算保留全缓存精度 96.4%；边界：25% 统一预算下 NIAH MultiKey 3 崩塌需配 AdaKV、吞吐比最快基线低 0.04-0.08×；跨条目推断(inferred)：与中深层选层、幂律标定同读，『默认驱逐评分有改进空间且信号需按模型标定、跨模型不稳』再添一条独立证据，支持本假设的标定前提；QUILL 评分依赖当前 query（query 耦合 readout），恰对位本假设的免问题信号缺口——前缀缓存场景需另行考察其免问题退化形式。"
     }
   ],
   "evidence_against": [],
@@ -57,7 +65,9 @@
     "32B 以上模型较默认无增益的原因是模型容量还是标定质量",
     "驱逐打分与 RadixTree 前缀缓存命中路径的兼容（打分发生在无查询时刻）",
     "打分开销相对 prefill 的占比及与逐层预算方法的叠加效果",
-    "幂律年龄指数类标定在 7B-14B 模型与 5%-15% 预算区间的复测（原证据仅到 1.5B/2048 token，且保留率低于约 6% 时失效，与本假设预算低端重叠）"
+    "幂律年龄指数类标定在 7B-14B 模型与 5%-15% 预算区间的复测（原证据仅到 1.5B/2048 token，且保留率低于约 6% 时失效，与本假设预算低端重叠）",
+    "query 耦合 readout 评分（QUILL）的免问题退化形式是否存在且保持增益",
+    "驱逐评分与头间/逐层预算分配的联合设计（QUILL 建议）与中深层选层的叠加或冲突"
   ],
   "validation_plan": {
     "mode": "benchmark",
@@ -72,7 +82,8 @@
       "逐头 SnapKV（论文对照口径）",
       "默认层（被剪层自身注意力）打分",
       "统一逐层预算分配（MOSAIC 口径）与逐层搜索上界",
-      "NoHairCache 口径的累计注意力×年龄^-α 统一评分（α 按层离线标定，仅比 H2O 多一次乘法）"
+      "NoHairCache 口径的累计注意力×年龄^-α 统一评分（α 按层离线标定，仅比 H2O 多一次乘法）",
+      "query 耦合 readout 非典型性评分（QUILL 口径：经 query 协方差耦合 key 与 value 的 ridge leverage score，随机特征近似线性成本，需配 AdaKV）作有问题信号档对照"
     ],
     "metrics": [
       "LongBench/RULER 任务分数",
@@ -99,7 +110,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-10-12",
-  "last_updated_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-14",
   "decision_log": [
     {
       "event_id": "idea_decision_d4ad31a9c74b52f06b1ce",
@@ -123,6 +134,17 @@
       "reason": "新增标定式免训练打分佐证：NoHairCache 用单个离线标定幂律指数统一累计注意力与近期性两维驱逐信号、在线仅多一次乘法，小模型紧预算下 PPL 优于 StreamingLLM，支持『离线标定少量参数即可改进默认驱逐评分』与免问题前向统计量两条前提；但其未触及打分层选择、验证边界 1.5B/2048 token 且保留率低于约 6% 时失效（与本假设 5%-15% 预算低端重叠），已加入对照基线与复测未知项，状态维持 seed。",
       "evidence_item_ids": [
         "dc95f933fa275773a1139d9d"
+      ]
+    },
+    {
+      "event_id": "idea_decision_736b8de6fa4ec385a452",
+      "issue_date": "2026-12-14",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "新增 query 耦合驱逐评分佐证：QUILL 显示按 key/value 单通道评分跨模型不稳、信息通道随模型迁移，改用 query 协方差耦合的 readout 非典型性评分后 LongBench 三骨干 AdaKV 领先最强基线 2.58/1.13 分，支持『默认驱逐评分有改进空间且信号需按模型标定』前提；其评分依赖当前 query、恰对位本假设的免问题信号缺口，且 25% 预算下需配 AdaKV、吞吐低 0.04-0.08×，已加入对照基线与未知项，状态维持 seed。",
+      "evidence_item_ids": [
+        "869775df17bda180e0e47904"
       ]
     }
   ]

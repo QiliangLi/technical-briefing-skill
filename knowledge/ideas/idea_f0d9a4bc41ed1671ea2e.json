@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_f0d9a4bc41ed1671ea2e",
+  "identity": {
+    "problem_key": "agent_session_prefix_retention_ttl_ungrounded",
+    "mechanism_key": "production_session_replay_ttl_cost_balancing",
+    "target_key": "agent_prefix_cache_infra_cost"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "生产会话回放定标前缀缓存TTL成本最优区间与会话语义死块回收假设",
+  "problem": "Agent 会话级负载的前缀缓存留存时长（TTL）普遍凭经验设定：保留过短把可复用前缀当死块逐出、推高重算，过长又堆积不再回访的死块占住存储；此前缺少在生产负载上把重算成本与存储成本显式对比来定标留存时长的工作。",
+  "hypothesis": "在 agent 会话级负载上，15-30 分钟量级的会话级前缀保留即达基础设施成本最低区间（生产刻画：15 分钟 TTL 成本为 1 分钟基线的 0.42 倍、API 成本约 30 分钟趋平至 0.65 倍，保留 1 天死块达活跃块约 120 倍）；且在同等存储预算下，按会话语义回收被变更作废与已结束会话的块，比单纯延长 TTL 更能改善成本与命中率。若自有负载的成本最优点显著偏离该区间，或会话语义回收相对纯 TTL 无显著改善，则该结论只适用于上报缓存的对话式 agent 流量，不应外推。",
+  "mechanism": "按保留时长回放会话轨迹，把重算成本（$/M token）与存储成本（$/M token·天）显式对比得出成本-TTL 曲线；以会话结束与内容变更为信号识别死块并提前回收；在同一存储预算下对照纯 TTL 与会话语义回收两种留存策略的命中率与总成本，并以按块组最小割精确留存解作离线上界基准。",
+  "expected_effect": "15 分钟 TTL 时基础设施成本降至 1 分钟基线的 0.42 倍、API 成本约 30 分钟趋平至 0.65 倍；保留 1 天时死块达活跃块约 120 倍，说明单纯延长保留主要堆积死块；会话语义回收在 15-30 分钟窗口之外提供额外成本下降或命中率提升；生产刻画中缓存读取占 token 量 97%，确认留存/驱逐是该负载的主要成本杠杆。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "695ce8070e81123cecf88dbb",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.11778v1"
+      ],
+      "reason": "直接证据：3.7 个月生产 agent 流量中缓存读取占 token 量 97%，按保留时长回放 12,002 条生产会话、显式对比重算（$1/M token）与存储（$30/M token·天）成本，15 分钟 TTL 基础设施成本为 1 分钟基线的 0.42 倍、API 成本约 30 分钟趋平至 0.65 倍，保留 1 天死块达活跃块约 120 倍，并指出驱逐设计应利用会话语义回收被变更作废与已结束会话的块；边界：TTL 为模拟输出非实测部署、97% 仅限上报缓存的请求、未评估 GPU/CPU/SSD 分层。"
+    },
+    {
+      "item_id": "d51e96cd99400f8cb09ffe77",
+      "issue_date": "2026-11-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.02766v1"
+      ],
+      "reason": "留存时长的离线精确上界：PCR 把每前缀块组留存超时化为最大权闭包、一次最小割精确求解，39,632 条 Mooncake 请求回放中120 个组合的 118 个达无约束最优、平均驻留块从 715.97 降至 69.85（全部为离线回放、无 TTFT 或吞吐指标）；跨条目推断(inferred)：与全局 TTL 同维度，按块组差异化留存的精确解可作在线 TTL 策略的 oracle 基准。"
+    },
+    {
+      "item_id": "44882fac832bfa84819f3cb4",
+      "issue_date": "2026-10-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.15366v1"
+      ],
+      "reason": "短 TTL 降占用的模拟先例：分层 KVCache 组合式离散事件模拟器对 SGLang 端到端延迟平均误差 1.34%-6.36%，模拟中 LRU 加 60 秒空闲 TTL 后 KV 占用降 86.9% 以上而 TTFT 升幅不超过 7.4%（TTL 结果仅为模拟、验证仅 GPU 与主机两层、L3 未评估）；跨条目推断(inferred)：TTL 是分层缓存可控参数，短保留以小 TTFT 代价换大幅占用下降，与成本最优区间假设同向。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "自有负载的重算/存储单价比（对照 $1/M token 对 $30/M token·天）不同时，成本最优 TTL 如何移动",
+    "会话结束与内容变更信号在生产管线中的可得性、时延与误判率",
+    "TTL 与 GPU/CPU/SSD 分层放置的交互（生产刻画未评估分层）",
+    "按块组差异化留存（最小割精确解）相对全局 TTL 的实际增益是否值得引入复杂度"
+  ],
+  "validation_plan": {
+    "mode": "data_analysis",
+    "minimal_model": "以自有 agent 生产会话轨迹（或公开 agent 会话轨迹）按保留时长回放，成本模型只含重算单价（$/M token）与存储单价（$/M token·天）两个参数，无需训练任何模型",
+    "inputs": [
+      "自有 agent 会话轨迹（含时间戳与会话边界）",
+      "重算与存储单价参数（基线 $1/M token 对 $30/M token·天，另测自有单价）",
+      "TTL 阶梯扫描（1 分钟至 1 天对数间隔）"
+    ],
+    "baselines": [
+      "无缓存全量重算",
+      "全局固定 1 分钟 TTL（生产刻画基线）",
+      "现有生产留存/驱逐策略",
+      "按块组最小割精确留存解（离线上界）"
+    ],
+    "metrics": [
+      "基础设施总成本（重算+存储）",
+      "死块/活跃块比",
+      "前缀缓存命中率",
+      "重算 token 量"
+    ],
+    "support_criteria": [
+      "成本-TTL 曲线在 15-30 分钟区间出现最低点或平台",
+      "死块/活跃块比随保留时长超线性增长",
+      "会话语义回收在超过 30 分钟的预算窗口较等存储预算纯 TTL 降低总成本或提升命中率"
+    ],
+    "reject_criteria": [
+      "自有负载成本最优点偏离 15-30 分钟区间一个数量级以上",
+      "会话语义回收相对等存储预算纯 TTL 无显著成本或命中率改善"
+    ],
+    "limitations": [
+      "回放为模拟而非实测部署",
+      "缓存读取占比仅统计上报缓存的请求",
+      "未建模分层放置与并发容量争用",
+      "轨迹回放不含真实工具执行反馈"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-10-21",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_6146084363c8ffbf3dfb",
+      "issue_date": "2026-12-14",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：生产 agent 流量刻画首次给出留存时长的成本曲线（缓存读取占 token 97%、15 分钟 TTL 成本最低、保留 1 天死块达活跃块约 120 倍），最小割留存精确解与分层模拟器短 TTL 先例提供方法上界与可行性旁证，值得在自有负载验证成本最优区间与会话语义死块回收的增益。",
+      "evidence_item_ids": [
+        "695ce8070e81123cecf88dbb",
+        "d51e96cd99400f8cb09ffe77",
+        "44882fac832bfa84819f3cb4"
+      ]
+    }
+  ]
+}

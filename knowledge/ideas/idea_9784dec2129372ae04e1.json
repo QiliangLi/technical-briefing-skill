@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_9784dec2129372ae04e1",
+  "identity": {
+    "problem_key": "host_cpu_per_request_io_bottleneck",
+    "mechanism_key": "smartnic_nvme_control_offload",
+    "target_key": "moe_expert_retrieval_latency"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "把每请求SSD控制下沉到SmartNIC能否在细粒度读与生产约束下保住主机退出路径的收益",
+  "problem": "细粒度远程对象访问（如MoE每专家权重检索）由主机CPU逐请求处理NVMe命令，CPU开销与路径时延限制可扩展性；已有的用户态路径（uGDS）与GPU发起路径均未覆盖对象存储组网里把每请求控制整块下沉到网络侧的做法。",
+  "hypothesis": "把对象管理、调度与NVMe命令执行移入SmartNIC、数据路径无主机CPU介入后，较主机软件路径的时延与吞吐收益能否在4-8KiB细粒度读、持续写、多SmartNIC组网以及隔离与错误恢复约束下保持？",
+  "mechanism": "SmartNIC控制逻辑把对象操作映射为NVMe命令，经IOMMU映射的共享I/O地址空间用DMA直接提交并跟踪完成，SmartNIC兼作非本地对象重定向代理，主机CPU退出每请求I/O处理。",
+  "expected_effect": "若成立，MoE每专家SSD检索可稳定在2ms量级以内、墙钟较DPDK主机软件路径最多降26%、512KiB读达105Gbps量级，且对象抽象加重定向代理可组网部署；若细粒度与生产约束不成立，则该路线仅适用于大块读场景。",
+  "topic_ids": [
+    "accelerator_io_datapath"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "e39f334f7a5a54166a5d69d0",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14951v1"
+      ],
+      "reason": "CONVA预印本给出首个把每请求SSD控制整块移入FPGA SmartNIC的量化原型结果：对象管理、调度与NVMe命令执行移入SmartNIC、数据路径无主机CPU介入，MoE推理墙钟较DPDK最多降26%、每专家SSD检索约6.5ms降至2.00ms内、512KiB读达105Gbps且时延降63.5%；同一原文边界显示读≤8KiB无优势、持续写受pSLC限约45Gbps、FPGA原型未评估隔离与错误恢复，故按观察项跟踪而非成熟方案。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "读≤8KiB场景较主机软件路径无优势，细粒度小对象与KV读是否可用未证",
+    "持续写受pSLC限制约45Gbps，长时稳态与真实写负载未测",
+    "FPGA原型未评估隔离与错误恢复语义",
+    "单SmartNIC原型结论未在多SmartNIC重定向组网与生产对象存储下复测"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单节点FPGA SmartNIC加本地NVMe SSD与GPU：对照CONVA式NIC驻留控制路径、DPDK主机软件对象路径与uGDS用户态路径，复现MoE每专家检索与KV读取负载",
+    "inputs": [
+      "MoE每专家检索负载，对象大小分8KiB与512KiB两档",
+      "512B至8KiB细粒度随机读序列",
+      "持续写序列（核对pSLC约45Gbps上限）",
+      "SmartNIC重定向代理的两节点对象组网拓扑",
+      "隔离与错误恢复注入场景（设备复位、DMA错误、路径失效）"
+    ],
+    "baselines": [
+      "DPDK主机软件对象存储路径",
+      "内核GPUDirect Storage（cuFile/nvidia-fs）",
+      "uGDS用户态NVMe命令路径"
+    ],
+    "metrics": [
+      "每请求检索时延P50与P99",
+      "4KiB与512KiB读带宽和吞吐",
+      "持续写带宽",
+      "主机CPU每请求开销与核占用",
+      "错误恢复完成时间与隔离违规计数"
+    ],
+    "support_criteria": [
+      "8KiB以上对象检索时延较DPDK基线明显下降且接近原文6.5ms至2ms量级",
+      "主机CPU每请求开销接近零",
+      "4KiB及以下细粒度读相对主机路径无回退",
+      "错误恢复注入后数据一致且恢复时间有界"
+    ],
+    "reject_criteria": [
+      "4KiB及以下读无优势且512KiB优势无法复现",
+      "隔离或错误恢复注入导致数据错误或不可恢复",
+      "收益依赖pSLC写缓冲且持续写低于主机软件路径"
+    ],
+    "limitations": [
+      "CONVA为FPGA原型，原文未评估隔离与错误恢复",
+      "小规模拓扑，未覆盖多SmartNIC组网与生产对象存储",
+      "写路径受pSLC介质限制，长时稳态未测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_99fd6d857ea5fd78d750",
+      "issue_date": "2026-12-14",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "依据本期CONVA预印本的量化原型结果新建观察项：SmartNIC驻留NVMe控制是与uGDS用户态库、GPU发起路径不同的第三条'控制离开主机'机制，其细粒度读与生产约束下的可证伪问题值得跟踪。",
+      "evidence_item_ids": [
+        "e39f334f7a5a54166a5d69d0"
+      ]
+    }
+  ]
+}

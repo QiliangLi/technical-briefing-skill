@@ -72,6 +72,22 @@
         "https://arxiv.org/abs/2611.14848v1"
       ],
       "reason": "Tideway在真实消费级硬件上给出该机理继SSD-LLaMA之后的第二个系统实测：现有引擎把显存、内存与SSD当作独立缓存而反复换页，Tideway把显存加内存构成统一池、SSD仅作出核后备、驻留表跨层去重专家、按预填充与解码阶段维护不同布局并以分段CUDA图在换页时保留图回放，RTX 5090加16–128GiB内存上端到端较最强基线平均1.97倍、最高3.18倍，TTFT平均2.40倍、TPOT约1.61倍（单卡RTX 5090与三个MoE模型、无功耗数据、逐项最快基线的身份未披露）；相对SSD-LLaMA把重心从慢速层流式换入前移到统一池与跨层去重以先减少换页需求，且预填充与解码两相位均有收益（inferred：与SSD-LLaMA是否同口径对比未知）。"
+    },
+    {
+      "item_id": "4254418b653869c109b2b6fb",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.10247v1"
+      ],
+      "reason": "《Intel GPU上的GPU发起CPU专家卸载与一致性修复》在Intel B60上为非驻留专家CPU就地执行分支补充真实平台实测：MoE混合推理每层CPU专家交接原靠host编排，改为GPU内核直接发请求给CPU代理、完成字放设备内存再映射主机并加acquire屏障、修复丢更新后整步decode录成单个XPU graph，decode每token 16.2–17.0ms较未改bridge的24.1–25.6ms快1.42–1.58倍、总能耗从16.7J降到12.4J（inferred：对象是CPU专家计算卸载而非SSD/近存流式换入，收益来自软件bridge适配而非芯片架构；仅单平台单模型、B60不声明共享内存原子支持、超64 token的prefill仍走host编排）。"
+    },
+    {
+      "item_id": "2e6d92e95e1c566c7ae5f81b",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.13878v1"
+      ],
+      "reason": "《马里兰大学发布Myla运行时，让旧GPU高效执行MoE本地推理》在真实旧卡与受限硬件上补充『逐专家代价择优执行位置+固定驻留』分支的系统实测：按实测传输与执行成本指导专家粒度驻留，prefill按复用率选CPU就地执行或将权重流式送GPU，decode固定驻留避免反复拷贝，七个lean系统上较调优llama.cpp几何平均加速1.35倍、该基线多耗1.34倍能量、lean卡每美元吞吐最高达RTX 3090的3.2倍（inferred：对象为老旧平台batch-one本地推理而非数据中心serving，1.35倍与3.2倍为摘要级声明、逐系统主评测设置未公开，专家拷贝仅约7次以上复用时划算）。"
     }
   ],
   "evidence_against": [],
@@ -82,7 +98,9 @@
     "仿真证据（ThAME、DynaNDE）与真实硬件证据（SAEM、EStream、SSD-LLaMA）之间的量级差距尚未对齐",
     "路由局部性与阶段可预测性（SAEM按阶段缓存、DynaNDE驻留复用）相对盲分层流式的增量收益未量化",
     "需求序预取依赖数据无关kernel的稳定页需求序，MoE动态专家路由下的可预测性与真实HBF介质的实测收益未验证（SlipStream为周期级仿真、仅只读权重）",
-    "统一池加跨层去重加阶段化布局（Tideway）相对SSD专家流水线（SSD-LLaMA）的增量收益未拆解：Tideway逐项最快基线身份未披露、无功耗数据、仅单卡RTX 5090与三个MoE模型，记录未给绝对解码token/s，两相位收益（TTFT平均2.40倍、TPOT约1.61倍）能否外推到万亿级模型未知"
+    "统一池加跨层去重加阶段化布局（Tideway）相对SSD专家流水线（SSD-LLaMA）的增量收益未拆解：Tideway逐项最快基线身份未披露、无功耗数据、仅单卡RTX 5090与三个MoE模型，记录未给绝对解码token/s，两相位收益（TTFT平均2.40倍、TPOT约1.61倍）能否外推到万亿级模型未知",
+    "GPU发起的CPU专家交接与单XPU graph路径仅单平台单模型验证（Intel B60），其一致性修复与任务级能耗收益（16.7J→12.4J）能否外推到其他CPU–GPU混合推理栈与更大模型未知",
+    "Myla的几何平均加速1.35倍与每美元吞吐3.2倍为摘要级声明、逐系统主评测设置未公开，其对统一池分层（Tideway）或SSD专家流水线（SSD-LLaMA）基线的相对位置未知，且仅覆盖老旧平台batch-one本地推理"
   ],
   "validation_plan": {
     "mode": "prototype",
@@ -120,7 +138,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-08-11",
-  "last_updated_issue": "2026-11-25",
+  "last_updated_issue": "2026-12-14",
   "decision_log": [
     {
       "event_id": "idea_decision_b61e77e3d02da265f95a",
@@ -157,6 +175,28 @@
       "reason": "新增Tideway作为MoE专家权重容量墙在消费级真实硬件上的第二个系统实测：显存加内存统一池、SSD仅作出核后备、跨层专家去重与按预填充/解码阶段维护不同布局，端到端较最强基线平均1.97倍（最高3.18倍）、TTFT平均2.40倍、TPOT约1.61倍；其与SSD-LLaMA专家流水线收敛于分层驻留加换页与I/O开销控制同一机理属跨记录推断(inferred)；Idea状态保持observing，能耗、逐项最快基线身份与绝对解码速率仍缺。",
       "evidence_item_ids": [
         "60c8ba8630635de9b8152f26"
+      ]
+    },
+    {
+      "event_id": "idea_decision_d11f1f41b208d476945e",
+      "issue_date": "2026-12-09",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增Intel B60的GPU发起CPU专家卸载作为非驻留专家『CPU就地执行』分支的低开销兑现证据：把每层host编排改为GPU内核直接发起并修复一致性陷阱后，decode每token快1.42–1.58倍、总能耗16.7J降到12.4J；与SAEM的『传输与就地执行择优』同族但把交接开销本身降到可忽略，收益来自软件bridge而非芯片架构（属跨记录推断inferred）；状态保持observing，该路径仅单平台单模型验证，超64 token prefill仍走host编排，能耗口径为任务级而非每token。",
+      "evidence_item_ids": [
+        "4254418b653869c109b2b6fb"
+      ]
+    },
+    {
+      "event_id": "idea_decision_24498640fcc7737a736e",
+      "issue_date": "2026-12-14",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增Myla作为非驻留专家『按实测代价择优执行位置』与decode固定驻留在旧卡本地MoE推理上的系统实测：七个lean系统较调优llama.cpp几何平均加速1.35倍、每美元吞吐最高达RTX 3090的3.2倍；与SAEM的传输/就地执行择优、B60的CPU就地执行分支同族，把机理扩展到旧卡与受限硬件的batch-one场景（属跨记录推断inferred）；状态保持observing，其倍数为摘要级声明、逐系统评测设置未公开。",
+      "evidence_item_ids": [
+        "2e6d92e95e1c566c7ae5f81b"
       ]
     }
   ]

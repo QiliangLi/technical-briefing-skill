@@ -3,8 +3,8 @@
   "topic_id": "ai_infra_horizontal",
   "topic_name": "AI Infra横向动态",
   "evidence_scope": "published_archive_only",
-  "updated_by_issue": "2026-11-25",
-  "summary": "AI Infra横向当前最可执行的判断仍是推理优化收益必须在目标硬件、目标负载结构与端到端链路上重测后再采用：跨硬件实测已两次出现收益翻转（INT8在无点积指令CPU上反慢1.65–1.76倍且千张固定输入top-1一致数降到958–965，Apple Silicon上六种投机解码方法单请求主基准全部负收益、KV剪枝却最高1.75倍而RTX 4090至多1.02倍），kernel级加速也不代表服务收益（PhyAI配对加速1.40–4.65倍下Cosmos3吞吐随batch仅增14.3%）；本期华为在昇腾上以树注意力掩码加静态KV区把OpenOneRec-1.7B、束宽512的生成式推荐负载算子总时延降到vLLM约37%（76.3毫秒对209.0毫秒）并与定制版76.4毫秒持平，但注意力核本身慢于定制核、靠掩码KV管理补齐，端到端最多快25倍的说法缺可见表格支撑且无吞吐数据，应读作「长输入全束共享、输出仅数token」负载结构上的冗余KV访问消除而非可照搬的内核提速；因此束宽大、输出短的解码负载可把树注意力掩码加静态KV区列为待测候选，采用前须在自有硬件上核对原文数据并测端到端时延、多请求吞吐与输出质量；serving_runtime_compiler主线的杠杆已从kernel与稀疏化延伸到负载结构、预填充检索摊销（SCR检索调用8959→1165、InfiniteBench平均TTFT约降35%）、推理微调混部（DeltaServe在Nutanix生产trace上微调吞吐较LLMStation高2.9倍且SLO百分之百达标）与全局容量调度（TRE在2节点8卡A100上P95时延降11.9%–79.0%），加速器内存分支的HBF分层仿真（权重驻HBM时1× trace完成时间降46.0–60.0%）与SK hynix转述的以内存为中心架构主张互为呼应，但两者分别是trace仿真与二手综述，且混合配置平均TPOT高于HBM-only；当前限制因素仍是验证规模与证据层级（单卡实测、双服务器真值、trace仿真、二手引用），若出现多卡实机复现或生产trace上的TPOT/P95与成本数据、且近内存定量主张经Tesseract与CENT等原始论文核实，应把对应观察项升级为可复用结论，在此之前延迟敏感场景不应采用HBF混合分层配置。",
+  "updated_by_issue": "2026-12-14",
+  "summary": "AI Infra横向当前最可执行的判断仍是基础设施与推理优化的收益必须在目标硬件、目标负载结构与端到端链路上重测后再采用：跨硬件实测已两次出现收益翻转（INT8在无点积指令CPU上反慢1.65–1.76倍且千张固定输入top-1一致数降到958–965，Apple Silicon上六种投机解码方法单请求主基准全部负收益、KV剪枝却最高1.75倍而RTX 4090至多1.02倍），kernel级加速也不代表服务收益（PhyAI配对加速1.40–4.65倍下Cosmos3吞吐随batch仅增14.3%）；本期serving主线出现KV策略统一承载新杠杆（Allotrope以格式抽象、slab共享显存与kernel路由把九种混合精度KV策略与自建后端解耦到生产引擎，vLLM/SGLang最高3.81×吞吐、90%时延SLO下到达率提至1.84倍/1.58倍，但收益随策略而异——Cocktail落后基线、部分低比特策略BFCL-v3最多降16.3个百分点），统一层省下的适配工程量同样要以逐模型精度复测与离线阈值标定换取得以安全接入；serving主线的杠杆清单现已覆盖负载结构（华为树注意力掩码加静态KV区，昇腾上约为vLLM时延37%）、预填充检索摊销（SCR检索调用8959→1165、InfiniteBench平均TTFT约降35%）、推理微调混部（DeltaServe微调吞吐较LLMStation高2.9倍且SLO百分之百达标）、全局容量调度（TRE在2节点8卡A100上P95降11.9%–79.0%）、代理开发框架（WeaveLayer）与KV策略统一承载（Allotrope）；训练分支的首个网络故障恢复证据（PRISM恢复数字来自参考模型推算、硬件验证仅单机4卡H100）与异构用法机制（ASHE限于单套32卡、13B以内与IID数据）均未离开待验证层级，加速器分支的HBF分层仿真与SK hynix转述的以内存为中心架构主张仍是trace仿真与二手综述且混合配置平均TPOT高于HBM-only；当前限制因素仍是验证规模与证据层级（参考模型推算、单套32卡集群、跨集群基准、单卡实测、二手引用），若出现多节点/多卡实机复现、同集群同配置基准或生产trace上的TPOT/P95与成本数据，应把对应观察项升级为可复用结论，在此之前各新机制都应按待测候选对待，延迟敏感场景仍不应采用HBF混合分层配置。",
   "view_mode": "evidence_timeline",
   "branches": [
     {
@@ -31,16 +31,26 @@
             "https://arxiv.org/abs/2609.23278v1"
           ],
           "reason": "MoSim以ASTRA-sim在CPU上免GPU刻画每迭代的计算与通信量，仿真按需求比例切分NIC并取跨服务器最大争用因子延长通信时间；Philly轨迹平均JCT仿真误差从Tiresias的36.4%降至11.1%，双服务器V100实测对照下平均JCT与P99误差为11.1%和8.4%、makespan误差7.7%，输入构建成本降低44.6倍（真值仅来自双服务器集群，假设同步all-reduce且独立处理各NIC）。"
+        },
+        {
+          "item_id": "00b7eebee24d0dd83ae49944",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.06953v1"
+          ],
+          "reason": "万卡级训练集群约每3小时遭遇一次硬件故障，重启即丢弃检查点之后的GPU工作；PRISM用PT-FRP四阶段协议按并行分层差异化恢复：按UDP源端口段标记NCCL通信组的并行层级，故障后ECMP按层选路、分层限速，QP迁移按沉没算力优先排序；参考16384卡参数下端到端恢复1065毫秒、满足2秒SLA，可用性模型由94.8%–98.9%升至约99.99%、年停机约51分钟；但恢复与可用性数字均来自参考模型推算，硬件验证仅限单机4卡H100测试台。这是训练集群网络故障恢复方向的首个已发布证据，端口段分层标记与按沉没算力迁移排序可在自建RDMA集群借鉴，但关键指标需多节点复测后再定，不据此强行划分阶段。"
         }
       ],
       "open_questions": [],
       "evidence_item_ids": [
+        "00b7eebee24d0dd83ae49944",
         "235b8db3e8cb591f5a153a4d",
         "ecb6eb96861ba2e918b489dc"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.03558v1",
-        "https://arxiv.org/abs/2609.23278v1"
+        "https://arxiv.org/abs/2609.23278v1",
+        "https://arxiv.org/abs/2612.06953v1"
       ]
     },
     {
@@ -131,20 +141,38 @@
             "https://arxiv.org/abs/2611.23339v1"
           ],
           "reason": "华为针对生成式推荐推理输入长且全束共享、束宽极大而输出仅数token的特点，指出通用引擎按独立序列批处理导致冗余KV访问，并在昇腾上改用树注意力（把各步选中token追加到单一提示实例，每个token只关注自身、祖先路径与共享提示）与KV区静态分配，解码循环展开为单张NPU执行图；OpenOneRec-1.7B、束宽512下算子总时延76.3毫秒，vLLM为209.0毫秒、定制版76.4毫秒，即约为vLLM的37%，其中注意力核慢于定制核、靠掩码KV管理补齐（端到端最多快25倍的说法缺可见表格支撑，结果限于昇腾与单一推荐负载，无吞吐数据）；本条为单一负载的算子级结果，应读作负载结构上的冗余KV访问消除而非内核提速，与既有「收益须在目标硬件与端到端链路重测」的判断一致，作为束宽大、输出短解码负载的待测候选收录，不据此强行划分阶段。"
+        },
+        {
+          "item_id": "9a1a8b7862b45b5fcd737b9d",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.03253v1"
+          ],
+          "reason": "NVIDIA WeaveLayer由一名工程师指挥编码代理开发并重构多模态推理框架，以「AI为编译器、代码为IR」把模型组织为Op层组合（中位88%算子跨模型共享），推理经验沉淀为盲测回放检验的技能，用自动测试与性能门槛替代逐行人审；InferenceX基准上等交互性前沿每GPU吞吐中位数较官方vLLM高144%、较SGLang高70%，但同配置11组对比仅9组领先3.6–21.5%，且基线为2026-11-09官方结果、两方在不同GB300集群，高前缀复用下吞吐主要衡量缓存接纳。中位数与同配置实测的落差再次印证「基准优势须在同集群同配置与自有负载复测」的既有判断，代理开发框架作为serving主线的新杠杆收录进时间线，不据此强行划分阶段。"
+        },
+        {
+          "item_id": "ad784df1a3a6de9ef27233be",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.14202v1"
+          ],
+          "reason": "混合精度KV量化可省显存，但动态异构cache迫使各策略自建后端、丢失引擎优化，显存节省难转化为serving收益；Allotrope把策略与共享后端解耦：格式抽象统一表达精度策略，slab存储动态共享GPU显存并兼容prefix caching，注意力对非原生格式路由到融合kernel，使九种策略跑在生产引擎上——vLLM与SGLang上最高获3.81×吞吐，90%时延SLO下到达率提高至1.84倍（vLLM）与1.58倍（SGLang）；但收益随策略而异（Cocktail即落后基线），部分低比特策略在BFCL-v3上最多降16.3个百分点。这是serving主线KV cache管理方向的首个统一策略承载层证据：策略与后端解耦作为新杠杆收录进时间线，接入前须按自有模型复测精度并离线标定阈值，与既有「收益须在目标硬件与端到端链路重测」的判断一致，不据此强行划分阶段。"
         }
       ],
       "open_questions": [],
       "evidence_item_ids": [
-        "b46ee6b4ba83be566132a513",
-        "db043815937797af933527be",
         "08aae2c971a88a8af688c926",
-        "810e7598d049ddf8b401fc54",
-        "cec3c4b05a9a9ec0b568ed2a",
         "263a374ba902253630bd8971",
-        "d0a71d37f14bb457e1c88b46",
+        "357cf5ceda39eff6bac4a19e",
         "3b4ec69da9e2508829f66968",
         "705bd31af4b4ee2d93f86497",
-        "357cf5ceda39eff6bac4a19e"
+        "810e7598d049ddf8b401fc54",
+        "9a1a8b7862b45b5fcd737b9d",
+        "ad784df1a3a6de9ef27233be",
+        "b46ee6b4ba83be566132a513",
+        "cec3c4b05a9a9ec0b568ed2a",
+        "d0a71d37f14bb457e1c88b46",
+        "db043815937797af933527be"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2607.21985v1",
@@ -153,10 +181,12 @@
         "https://arxiv.org/abs/2608.03036v1",
         "https://arxiv.org/abs/2608.03682v1",
         "https://arxiv.org/abs/2609.16085v1",
-        "https://arxiv.org/abs/2610.31479v1",
         "https://arxiv.org/abs/2609.29160v1",
         "https://arxiv.org/abs/2609.31568v1",
-        "https://arxiv.org/abs/2611.23339v1"
+        "https://arxiv.org/abs/2610.31479v1",
+        "https://arxiv.org/abs/2611.23339v1",
+        "https://arxiv.org/abs/2612.03253v1",
+        "https://arxiv.org/abs/2612.14202v1"
       ]
     },
     {
@@ -183,15 +213,25 @@
             "https://news.skhynix.com/en/ai-ecosystem-series-ep3"
           ],
           "reason": "SK hynix刊文转述Onur Mutlu主张：AI负载转向推理与Agent后，处理器中心系统的时间与能耗主要消耗在数据搬运上，应以最小化数据移动为架构原则，协同设计数据摆放与计算位置；文章列举的杠杆包括加速器旁置HBM、CXL内存扩展与池化、NVLink互联、资源解耦池化、近内存加速器网络与DRAM芯片内位级计算。其引用研究称DRAM一次取数能耗为一次简单运算的150至2000倍、大型模型逾九成系统能耗用于访存与数据移动，但均为二手引用且脚注不可见，CENT等近内存主张仅有定性结论——作为加速器内存分支的机制清单与横向背景收录时间线，引用具体数字前需回Tesseract与CENT等原始论文核实。"
+        },
+        {
+          "item_id": "6fd389eb5434969d0d462ff1",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.00764v1"
+          ],
+          "reason": "异构GPU集群主流框架按逐步全局屏障同步，快组被慢组拖住；ASHE把弹性平均降到管线阶段组件粒度：各rank经RDMA只读写共享存储中自己阶段区段的组件切片，贡献按共享组数1/Nc缩放，由后台线程累积并回拉全局切片，不同宽度管线组免跨组屏障共训一个模型；32卡四代混合集群上达最强框架基线的1.5–1.9倍吞吐，覆盖32/32卡而Megatron-LM仅24卡，卡数翻倍时吞吐升6.3–9.9倍；但验证限于单套32卡集群与13B以内模型，依赖IID数据，论文未给陈旧度或收敛分析。属AI Fabric用法层面的机制变化，与内存分支「最小化数据搬运」的架构主张方向一致，作为异构集群用法机制收录进时间线，更大规模集群复现前不上升为分布式训练结论，不据此强行划分阶段。"
         }
       ],
       "open_questions": [],
       "evidence_item_ids": [
         "25d720c5db52f690707e9d31",
+        "6fd389eb5434969d0d462ff1",
         "981cfd1ec04d36f0d715b021"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2609.39131v2",
+        "https://arxiv.org/abs/2612.00764v1",
         "https://news.skhynix.com/en/ai-ecosystem-series-ep3"
       ]
     }
@@ -289,6 +329,28 @@
       "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
       "evidence_item_ids": [
         "357cf5ceda39eff6bac4a19e"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_6e074bd2a825597b798a",
+      "issue_date": "2026-12-09",
+      "change_type": "no_material_change",
+      "version": 2,
+      "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
+      "evidence_item_ids": [
+        "00b7eebee24d0dd83ae49944",
+        "6fd389eb5434969d0d462ff1",
+        "9a1a8b7862b45b5fcd737b9d"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_5dadd1cc57e550b8b4aa",
+      "issue_date": "2026-12-14",
+      "change_type": "no_material_change",
+      "version": 2,
+      "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
+      "evidence_item_ids": [
+        "ad784df1a3a6de9ef27233be"
       ]
     }
   ]

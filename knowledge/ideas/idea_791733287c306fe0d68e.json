@@ -48,6 +48,14 @@
         "https://arxiv.org/abs/2611.26020v1"
       ],
       "reason": "同一问题的第四条独立工作线：FrontierReplay 同样不截断前向解决混合模型状态不可回退问题——prefill 期间记录目标边界前一小段循环层输入、前向结束后由只处理状态的 replay kernel 重算写出精确检查点、命中时只需拷贝状态，单块 A800、32 GiB 缓存预算下八个模型与负载组合的 goodput 较 vLLM 为 1.11-4.26 倍、中位 TTFT 降 16%-89%，佐证『重放重建状态解锁边界粒度复用并兑现大幅 TTFT 收益』的问题命题；跨条目推断(inferred)：它以每检查点 49.1-146.8 MiB 的精确检查点存储换精确性与任意目标边界，与本假设的免检查点命中时近似尾部重放构成存储-精度取舍而非互相否定，其精确口径应作为本假设 benchmark 的补充基线；边界：仅适用含循环层的混合模型。"
+    },
+    {
+      "item_id": "30d695bc35253d4a182bbc74",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.40264v1"
+      ],
+      "reason": "PrefixChain 给出第三种状态管理设计点：利用线性注意力 decay-then-update 帧间冗余把循环状态检查点压成 I/P 闭环链，P-state 只编码对重建前驱的量化低秩残差、闭环防误差累积、按头敏感度分配异构秩，每检查点存储压缩 31.3-55.7 倍、平均 TTFT 较基线至多降 5.03 倍、token 复用率 81.8%（状态重建在关键路径上、全恢复中位 2.38ms，数字为作者自报）；跨条目推断(inferred)：压缩状态链显著收窄 FrontierReplay 精确检查点 49.1-146.8 MiB 的存储代价，本假设的存储-精度取舍应扩展为『免检查点近似重放 / 精确检查点 / 压缩状态链』三点对比。"
     }
   ],
   "evidence_against": [],
@@ -58,7 +66,8 @@
     "真实 agentic 多轮流量与长尾前缀分布",
     "无衰减门控或门控形式不同的线性注意力骨干是否同样适用",
     "命中边界状态就绪跟踪与重放重建路径在连续批处理下的联合开销（RadixFlow 证据为预填主导负载，无解码侧指标）",
-    "事后精确重放（FrontierReplay 口径，写精确检查点、命中拷贝状态）与命中时近似尾部重放（免检查点）在同一负载下的存储-精度-时延实测对比，以及两类重放预算各自的可迁移性"
+    "事后精确重放（FrontierReplay 口径，写精确检查点、命中拷贝状态）与命中时近似尾部重放（免检查点）在同一负载下的存储-精度-时延实测对比，以及两类重放预算各自的可迁移性",
+    "压缩状态链（I/P 闭环链）重建路径在并发与生产负载下的时延与保真度（PrefixChain 全恢复中位 2.38ms 为单请求作者自报）"
   ],
   "validation_plan": {
     "mode": "benchmark",
@@ -71,7 +80,8 @@
     "baselines": [
       "全量预填充",
       "SGLang 检查点对齐复用（SuffixReplay 的对照口径）",
-      "FrontierReplay 事后精确重放口径（目标边界前记录循环层输入、事后重放写精确检查点，命中只拷贝状态）"
+      "FrontierReplay 事后精确重放口径（目标边界前记录循环层输入、事后重放写精确检查点，命中只拷贝状态）",
+      "PrefixChain 压缩状态链口径（检查点压成 I/P 状态链、命中时按链重建）"
     ],
     "metrics": [
       "质量保留（LongBench/RULER 口径）",
@@ -97,7 +107,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-09-30",
-  "last_updated_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-09",
   "decision_log": [
     {
       "event_id": "idea_decision_28fd9622c2c3f582bc29",
@@ -131,6 +141,17 @@
       "reason": "新增第四条独立工作线证据：FrontierReplay 不截断前向、prefill 后由状态专用 replay kernel 重放循环层输入写出精确检查点、命中只拷贝状态，goodput 较 vLLM 1.11-4.26 倍、中位 TTFT 降 16%-89%，进一步佐证重放重建状态可解锁混合模型边界粒度前缀复用；其精确检查点口径（每检查点 49.1-146.8 MiB）与免检查点近似尾部重放构成存储-精度取舍，已加入 benchmark 对照基线，预算可迁移性问题仍开放，状态维持 seed。",
       "evidence_item_ids": [
         "acd901a8be1e019b52e1e2f5"
+      ]
+    },
+    {
+      "event_id": "idea_decision_5ea3835251c0447185c2",
+      "issue_date": "2026-12-09",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "新增第五条工作线证据：PrefixChain 把循环状态检查点压成 I/P 闭环链、每检查点存储压缩 31.3-55.7 倍、token 复用率 81.8%、平均 TTFT 至多降 5.03 倍，说明精确检查点路线 49.1-146.8 MiB 的存储代价可被压缩数量级收窄，『重放重建状态』路线的取舍重心从存储转向状态重建时延与保真度；benchmark 基线扩为免检查点近似重放、精确检查点、压缩状态链三点对比，预算可迁移性问题仍开放，状态维持 seed。",
+      "evidence_item_ids": [
+        "30d695bc35253d4a182bbc74"
       ]
     }
   ]

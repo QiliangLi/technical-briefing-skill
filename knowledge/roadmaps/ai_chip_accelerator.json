@@ -3,8 +3,8 @@
   "topic_id": "ai_chip_accelerator",
   "topic_name": "AI芯片与加速器",
   "evidence_scope": "published_archive_only",
-  "updated_by_issue": "2026-12-07",
-  "summary": "AI芯片证据继续收敛于『可用算力由软件栈、执行资源映射与数据通路执行结构决定、而非峰值规格表』的判断，本期在并行执行结构与能耗核算两处给出同向新证据：其一，并行策略正从手工配方走向统一框架与运行时自适应——NVIDIA GTP把参数、张量、管线、专家、上下文五种并行统一为同一框架，参数all-gather作为GEMM输入的可选预处理、按GEMM而非Transformer块调度、早发起掩盖通信晚发起限制显存，12288张GB300上2T参数MoE达13.0 model EFLOP/s、弱扩展效率98.2%、吞吐最高为Megatron-FSDP的1.55倍（e326bffcb80154ca84cc45b3，https://arxiv.org/abs/2611.32057v1；仅限GB300软硬件栈、计算精度未明示、无功耗数据），Weave把专家并行MoE megakernel的通信/计算warp划分从编译期固定改为运行时按路由负载切换、由CTA 0读路由计数并用解析代价模型在设备端选策略，8×SM103真实路由上MoE层延迟较DeepGEMM-MegaMoE加速1.30× geomean、最高1.97×（ad582fe09466454ae2267e14，https://arxiv.org/abs/2611.27765v1；仅kernel级MoE层延迟与推理负载、代码未开源），与此前的Green Context分区、KOSMOS角色动态切换（c7d7374408bb50f29a003d5d，https://arxiv.org/abs/2611.07477v1）同向（inferred）；其二，能耗首次形成独立证据线，运行时间不是能耗的可靠代理——TokenJoule显示A100上运行时间相差不到10%的运行能耗可相差6.6倍，其解析模型由性能模型推导每设备FLOPs与内存、网络字节再按能耗常量定价，零负载拟合下步能耗MAPE为3.0–6.8%（26d85fdba62b0201b263f506，https://arxiv.org/abs/2611.31509v1；能耗验证仅A100、未建造硬件数字只作预硅推演），Joule进一步显示功耗墙下被延迟隐藏的访存流量仍耗能并压低频率，其功耗感知成本模型在功耗上限下求可持续频率与运行时间并据此选内核，B200上8192³ MXFP8 GEMM较cuBLAS best快5.19%、能耗从403.4 mJ降到381.0 mJ（be8973d01a9188c9a56f846e，https://arxiv.org/abs/2611.32440v1；仅功耗上限且搬移密集内核有效、需逐设备校准），两条同向（inferred）意味着『跑得差不多快』的配置可相差最高6.6倍的能耗；延续上期判断：编译产物层——nvcc从不输出闭源库在用的SASS调度字段，逆向EXEMPT与START标记并编译后改写cubin后vLLM MarlinMoE在H20最高提速5.4%（44b498ded86e1240b8c3d5f8，https://arxiv.org/abs/2611.24437v1），优化前应先确认默认工具链是否暴露硬件调度；非CUDA平台——Mirage经Triton栈移植昇腾910B3后融合配置快27.6%–87.0%但FNN两个较大配置反而慢51.5%与151.8%（bc38a5a9fe31e353a5114eb8，https://arxiv.org/abs/2611.22844v1），选型应按形状分档实测内核并预设回退；消费级存储——Tideway统一内存池加阶段化布局使RTX 5090端到端较最强基线平均1.97倍（60c8ba8630635de9b8152f26，https://arxiv.org/abs/2611.14848v1），容量问题应改写为分层驻留与换页开销问题；芯粒互连——LASH-PAT仍只是仿真信号（8cc98a5d88836e3c4728f8e1，https://arxiv.org/abs/2611.22937v1），不进入选型依据；当前判断：对自有部署应先做四件低成本动作——核查默认编译与运行时是否已暴露硬件调度控制、非CUDA平台按形状分档实测内核并预设回退、显存不足时用统一内存池加阶段化布局替代独立缓存换页、能耗评估改用解析活动量模型核对而非按时间外推（以A100步能耗MAPE 3.0–6.8%为参照核对其他芯片的能效声称）；观察升级条件是SASS调度改写在其他架构代际复现且内核级提速获得可核实证据、昇腾超优化收益给出端到端数据与回退配置判别条件、分层MoE推理给出能耗与明确基线口径、零拟合能耗模型在H100/GB300等更多代际复现且功耗墙内核优化出现端到端训练或推理服务数据、以及LASH-PAT出现真实互连硬件数据。",
+  "updated_by_issue": "2026-12-14",
+  "summary": "AI芯片证据继续收敛于『可用算力由软件栈与执行资源映射决定、而非峰值规格表』的判断，本期四条新增证据把该判断延伸到训练通信调度、旧卡本地推理与内存容量两端且收益仍全部落在软件与内存侧：其一，训练通信调度——DModel把数据、专家、上下文并行的通信统一调度，FSDP2配SM-free预取all-gather与低SM多缓冲reduce-scatter，N3-266B稳态计算流利用率94.24%、暴露通信仅0.79%、每GPU吞吐达Megatron-LM的2.58–2.64倍（da6ce54f962b2840019f43ba，https://arxiv.org/abs/2612.15224v1；加速器型号与互联拓扑未披露、数千GPU以上需引入流水线并行）；其二，旧卡MoE本地推理——Myla按实测传输与执行成本指导专家粒度驻留、decode固定驻留避免反复拷贝，七个lean系统较调优llama.cpp几何平均加速1.35倍、每美元吞吐最高达RTX 3090的3.2倍（2e6d92e95e1c566c7ae5f81b，https://arxiv.org/abs/2612.13878v1；两项倍数为摘要级声明、限老旧平台batch-one本地推理）；其三，内存容量墙的软件化路径继续在AI之外兑现——近节点闪存以倾斜时间分块流式求解PDE，单节点容量超配21.8倍仍保持96%核内速度（f2c1a0f4fb95c7df54d5199c，https://arxiv.org/abs/2612.10012v1；负载为HPC PDE而非AI训练推理、全机容量为成本模型投影）；其四，存内运算的数表示选择——PolyPUM按循环用整数线性规划联合选择数表示，PUD仿真性能达先前最优1.62倍（b6b874d5dc77f350a2747b5c，https://arxiv.org/abs/2612.12989v1；全部来自仿真、无AI负载，不应外推）；据此（inferred）：选型与调优应继续先核查调度、放置与分层等软件控制点而非等待新硬件，容量约束开始由内存侧机制而非更大快存回答；既有操作建议不变（非CUDA平台按形状分档实测内核并预设回退：bc38a5a9fe31e353a5114eb8；显存不足用统一内存池加阶段化布局：60c8ba8630635de9b8152f26）；会改变判断的证据是统一重叠调度与旧卡专家放置收益在更大模型、多卡与生产负载上的保持率实测，或存内计算路径出现真实AI负载的芯片实测。",
   "view_mode": "evidence_timeline",
   "branches": [
     {
@@ -791,6 +791,54 @@
             "https://arxiv.org/abs/2611.31509v1"
           ],
           "reason": "2026-12-07 已发布日报收录：性能模型按瓶颈预测运行时间但A100上运行时间相差不到10%的运行能耗可相差6.6倍，TokenJoule由性能模型给出分块与缓存参数、无需性能剖析即推导每设备FLOPs与各层内存、网络字节数并按能耗常量定价；零负载拟合下组件活动量相对NCU硬件计数器MAPE为A100 3.3%、H100 6.6%，A100训练与推理的步能耗MAPE为3.0–6.8%（能耗验证仅在A100完成、内存封装与3D-DRAM案例只是未建造硬件的模型推演、工具尚未发布）；按架构分支记录为运行能耗与运行时间解耦的解析能耗建模证据，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "78e77fde0ef76a216d3ece98",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.05714v1"
+          ],
+          "reason": "《形状感知CPU–NPU算子部署提升边缘SoC上LLM推理吞吐》给出端侧CPU–NPU联合算子部署的板级实测：按张量几何分组、在CPU与各NPU配置上离线实测并为每几何保留最快配置，再在NPU内存预算下按时间收益用背包法选MM集合、等几何MM的激活缓冲区只计一次，落地为Rockchip NPU的llama.cpp后端；RK3588s上18个模型–量化对实测较形状无关FCFS卸载prefill/decode吞吐平均提升32.9%/20.2%、decode功耗降至8.4W（部署为离线规划、warm-up未优化、受RKNN栈约束；NPU量化使困惑度均值升1.33%）。"
+        },
+        {
+          "item_id": "cbea042bdf3a84bb4d026845",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.05716v1"
+          ],
+          "reason": "《SiblingAttention内核以张量向量分工加速混合批注意力》把混合批prefill与decode的执行单元争用移入内核内解决：warpgroup在持久CTA内按阶段专化、用原子计数认领work-tile、prefill耗尽自身tile后切换decode角色、存储按阶段非对称分配，使prefill走张量单元、decode走向量单元；Hopper内核对POD-Attention最高提速2.07倍，集成vLLM后吞吐提升7.2%–15.4%、P95 TTFT下降13.1%–27.7%（收益来自内核与调度软件而非芯片架构；decode尾部只用向量单元且其GEMM在Hopper上按FP16累计；收益限于论文测点的混合批负载）。"
+        },
+        {
+          "item_id": "4254418b653869c109b2b6fb",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.10247v1"
+          ],
+          "reason": "《Intel GPU上的GPU发起CPU专家卸载与一致性修复》把MoE混合推理的每层CPU专家交接从host编排改为GPU内核直接发起：GPU内核直接发请求给CPU代理、完成字放设备内存再映射主机并加acquire屏障、修复丢更新后整步decode录成单个XPU graph，B60单卡decode每token 16.2–17.0ms较未改bridge的24.1–25.6ms快1.42–1.58倍、总能耗从16.7J降到12.4J（仅单平台单模型、B60不声明共享内存原子支持、超64 token的prefill仍走host编排）。"
+        },
+        {
+          "item_id": "da6ce54f962b2840019f43ba",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.15224v1"
+          ],
+          "reason": "《DModel统一调度通信计算重叠，吞吐为Megatron-LM的2.58–2.64倍》把数据、专家、上下文并行的通信阻塞计算流并占用SM作为统一调度对象：FSDP2配SM-free预取all-gather与低SM多缓冲reduce-scatter、结合流水线化专家并行与依赖感知异步上下文并行，Nex N3-266B稳态计算流利用率94.24%、暴露通信仅0.79%、每GPU吞吐达Megatron-LM的2.58–2.64倍、较native FSDP升11.3%（N3-266B）与28.1%（N2.6）（加速器型号与互联拓扑未见、对比限于自身模型族与两基线、数千GPU以上需引入流水线并行）。"
+        },
+        {
+          "item_id": "2e6d92e95e1c566c7ae5f81b",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.13878v1"
+          ],
+          "reason": "《马里兰大学发布Myla运行时，让旧GPU高效执行MoE本地推理》把CPU提升为一等计算引擎以服务被主流推理栈排除的旧卡：按实测传输与执行成本指导专家粒度驻留，prefill按复用率选CPU就地执行或将权重流式送GPU，decode固定驻留避免反复拷贝；七个lean系统上较调优llama.cpp几何平均加速1.35倍、该基线多耗1.34倍能量、lean卡每美元吞吐最高达RTX 3090的3.2倍（1.35倍与3.2倍为摘要级声明、逐系统主评测设置未公开、限老旧平台batch-one本地推理）。"
+        },
+        {
+          "item_id": "b6b874d5dc77f350a2747b5c",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.12989v1"
+          ],
+          "reason": "《PolyPUM按循环动态选择数表示，PUD仿真性能达先前最优1.62倍》把PUD存内运算的单一固定数表示改为按循环联合选择：编译器把各循环的表示指派形式化为整数线性规划并计入转换开销、运行期引擎解析迭代次数等未知取值、内存控制器为每种表示配轻量转换单元；45个工作负载周期精确仿真中性能为先前最优Proteus的1.62倍、能耗降低1.34倍，对i9-14900K每面积与每瓦性能为1.15与1.25倍（结论全部来自仿真无芯片实测、被评估表示仅覆盖整数与定点运算、无AI训练推理负载，不应外推）。"
         }
       ],
       "open_questions": [],
@@ -891,7 +939,13 @@
         "bc38a5a9fe31e353a5114eb8",
         "e326bffcb80154ca84cc45b3",
         "ad582fe09466454ae2267e14",
-        "26d85fdba62b0201b263f506"
+        "26d85fdba62b0201b263f506",
+        "78e77fde0ef76a216d3ece98",
+        "cbea042bdf3a84bb4d026845",
+        "4254418b653869c109b2b6fb",
+        "da6ce54f962b2840019f43ba",
+        "2e6d92e95e1c566c7ae5f81b",
+        "b6b874d5dc77f350a2747b5c"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.05033v1",
@@ -989,7 +1043,13 @@
         "https://arxiv.org/abs/2611.22844v1",
         "https://arxiv.org/abs/2611.32057v1",
         "https://arxiv.org/abs/2611.27765v1",
-        "https://arxiv.org/abs/2611.31509v1"
+        "https://arxiv.org/abs/2611.31509v1",
+        "https://arxiv.org/abs/2612.05714v1",
+        "https://arxiv.org/abs/2612.05716v1",
+        "https://arxiv.org/abs/2612.10247v1",
+        "https://arxiv.org/abs/2612.15224v1",
+        "https://arxiv.org/abs/2612.13878v1",
+        "https://arxiv.org/abs/2612.12989v1"
       ]
     },
     {
@@ -1192,6 +1252,22 @@
             "https://arxiv.org/abs/2611.32440v1"
           ],
           "reason": "2026-12-07 已发布日报收录：Tensor Core内核优化把延迟隐藏的访存当作免费，但GPU功耗墙下这些流量仍耗能并压低频率，Joule用事件计数、SM/L2/跨die/DRAM单位能耗与非线性电压缩放在功耗上限下求解可持续频率与运行时间并据此指导Tensor Core内核设计；B200上8192³ MXFP8 GEMM较cuBLAS best快5.19%、SM周期略多、能耗从403.4 mJ降到381.0 mJ（仅对功耗上限且数据搬移占能耗较大的内核有效、需逐设备校准、无端到端训练或推理服务数据）；按内存接口分支记录为功耗墙下数据搬移能耗感知内核选择的实测证据，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "ef29b53fc8c621e60d57447e",
+          "issue_date": "2026-12-09",
+          "source_urls": [
+            "https://arxiv.org/abs/2611.37426v1"
+          ],
+          "reason": "《LinScaleLLM：面向SIMD多核LLM推理的内存层次组织》给出CPU平台的瓶颈迁移刻画：模型超出显存时带SIMD的多核CPU可行，但瓶颈从计算迁向预取及时性再到内存带宽；每4核簇共享L3和一个内存控制器、D12/K1预取解耦lookahead与degree而不放大DRAM流量、控制器随核数扩展，L2 demand-miss从约60%降到3.2–3.4%而DRAM流量仅增不到0.3%、64核解码较单核标量基线提速114倍、MVM快于RTX3060（CPU结果全部来自Sniper仿真而非实测、与GPU实测值口径混用、端到端仅验证1B模型）。"
+        },
+        {
+          "item_id": "f2c1a0f4fb95c7df54d5199c",
+          "issue_date": "2026-12-14",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.10012v1"
+          ],
+          "reason": "2026-12-14 已发布日报收录：GPU上的大规模PDE模拟受HBM容量限制，近节点闪存流式求解把求解状态整体放到机柜共享的近节点闪存上——倾斜分块让每块数据每次闪存读入后推进多个时间步、分块因子由算力与闪存带宽的平衡式给出、压缩存储每瓦片只舍入一次；4路MI300A单节点fp32存储容量达核内21.8倍、速度保持96%，压缩存储在100倍容量时保持94%、1到256节点保持82%到89%（负载为HPC的PDE求解而非AI训练推理、全机容量与每步时间为成本模型投影而非实测）；按内存接口分支记录为近节点闪存化解快存容量墙的流式计算证据，不据此改变阶段判断。"
         }
       ],
       "open_questions": [],
@@ -1219,7 +1295,9 @@
         "5f0b3a320c99019dca435bac",
         "edab69cf5dfad558b3a9bd4e",
         "60c8ba8630635de9b8152f26",
-        "be8973d01a9188c9a56f846e"
+        "be8973d01a9188c9a56f846e",
+        "ef29b53fc8c621e60d57447e",
+        "f2c1a0f4fb95c7df54d5199c"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2607.08786v1",
@@ -1245,7 +1323,9 @@
         "https://arxiv.org/abs/2611.09722v1",
         "https://arxiv.org/abs/2611.14776v1",
         "https://arxiv.org/abs/2611.14848v1",
-        "https://arxiv.org/abs/2611.32440v1"
+        "https://arxiv.org/abs/2611.32440v1",
+        "https://arxiv.org/abs/2611.37426v1",
+        "https://arxiv.org/abs/2612.10012v1"
       ]
     },
     {
@@ -1740,6 +1820,32 @@
         "ad582fe09466454ae2267e14",
         "be8973d01a9188c9a56f846e",
         "e326bffcb80154ca84cc45b3"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_ddf8bcd85de6183839b2",
+      "issue_date": "2026-12-09",
+      "change_type": "no_material_change",
+      "version": 2,
+      "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
+      "evidence_item_ids": [
+        "4254418b653869c109b2b6fb",
+        "78e77fde0ef76a216d3ece98",
+        "cbea042bdf3a84bb4d026845",
+        "ef29b53fc8c621e60d57447e"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_e2628f5bd4785e034072",
+      "issue_date": "2026-12-14",
+      "change_type": "no_material_change",
+      "version": 2,
+      "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
+      "evidence_item_ids": [
+        "2e6d92e95e1c566c7ae5f81b",
+        "b6b874d5dc77f350a2747b5c",
+        "da6ce54f962b2840019f43ba",
+        "f2c1a0f4fb95c7df54d5199c"
       ]
     }
   ]

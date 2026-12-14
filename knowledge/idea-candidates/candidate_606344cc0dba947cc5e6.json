@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_606344cc0dba947cc5e6",
+  "identity": {
+    "problem_key": "recurrent_checkpoint_footprint_crowds_vram_and_concurrency",
+    "mechanism_key": "training_free_anchor_lowrank_checkpoint_compression_prefix_cache_backend",
+    "target_key": "hybrid_recurrence_checkpoint_prefix_cache"
+  },
+  "idea_type": "solution_concept",
+  "title": "共享锚点加低秩残差免训练压缩循环态checkpoint并接入引擎原生prefix cache：混合线性架构前缀复用不再挤占显存与并发",
+  "problem": "Qwen3.5-35B-A3B与Kimi-Linear-48B等混合线性注意力模型为前缀复用需保留大量循环状态checkpoint，挤占显存并压低可服务并发；对循环态直接做INT8/INT4量化有质量代价，稠密SVD类压缩在工程上不可行。",
+  "hypothesis": "用共享锚点与低秩残差对循环状态checkpoint做recurrence-driven免训练编码，并作为压缩后端接入vLLM原生prefix-cache，可在4倍级压缩下基本保持质量，同时把高并发下的TTFT大幅压低。",
+  "mechanism": "以共享锚点加低秩残差做recurrence-driven免训练编码压缩循环态checkpoint，避开稠密SVD的计算开销；压缩后的checkpoint直接接入vLLM原生prefix-cache路径，前缀命中读取压缩态而无需额外重建步骤。",
+  "target": "混合线性注意力模型推理引擎（vLLM类）原生prefix cache中的循环状态checkpoint",
+  "expected_effect": "Qwen3.5-35B-A3B与Kimi-Linear-48B的checkpoint分别压缩至4.26×与4.12×，优于INT8与INT4且质量基本保持；vLLM并发48下TTFT从21.2s降至3.05s。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-09",
+    "rationale": "单条已发布记录同时给出问题（混合线性模型为前缀复用保留大量循环状态checkpoint挤占显存与并发）、可解释机制（共享锚点与低秩残差的免训练recurrence-driven编码接入vLLM原生prefix-cache）、目标对象（引擎原生prefix cache中的循环状态checkpoint）与可检验效应（4.26×/4.12×压缩、优于INT8与INT4、并发48下TTFT 21.2s降至3.05s）。"
+  },
+  "evidence": [
+    {
+      "item_id": "d323ab51210afd71780aa34a",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.36893v1"
+      ],
+      "reason": "该条WEAVE记录同时给出问题（Qwen3.5-35B-A3B与Kimi-Linear-48B等混合线性注意力模型为前缀复用需保留大量循环状态checkpoint，挤占显存与并发）、可解释机制（共享锚点与低秩残差的recurrence-driven免训练编码，避开稠密SVD，作为压缩后端接入vLLM原生prefix-cache）、目标对象（混合线性模型推理引擎原生prefix cache中的循环状态checkpoint）与可检验效应（checkpoint压缩至4.26×与4.12×、优于INT8与INT4且质量基本保持，vLLM并发48下TTFT从21.2s降至3.05s）；其边界为单节点两卡张量并行、无跨域或WAN数据、误差随续跑传播、为预印本。",
+      "independence_group": "arxiv:2611.36893"
+    }
+  ],
+  "evidence_item_ids": [
+    "d323ab51210afd71780aa34a"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.36893v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.36893"
+  ],
+  "unknowns": [
+    "实验仅单节点两卡张量并行，无跨域或WAN传输与命中率数据，字节节省能否延伸到广域网属外推",
+    "误差随续跑传播，长会话多轮续跑下的累积质量边界未量化",
+    "仅Qwen3.5-35B-A3B与Kimi-Linear-48B两模型验证，向其他混合线性架构的迁移性未证",
+    "与逐出、放置等缓存策略叠加时的交互未知",
+    "为预印本，缺独立复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在vLLM上以共享锚点加低秩残差的免训练编码压缩混合线性模型的循环状态checkpoint并接入原生prefix-cache，回放Agent前缀复用负载，扫描并发与checkpoint保留量，与未压缩及INT8/INT4量化基线对比压缩比、TTFT与质量。",
+    "inputs": [
+      "混合线性注意力模型（Qwen3.5-35B-A3B或同级）与Agent前缀复用请求轨迹",
+      "并发扫描（含48并发点）",
+      "checkpoint保留间隔与容量档位"
+    ],
+    "baselines": [
+      "未压缩checkpoint的引擎原生prefix cache",
+      "INT8与INT4量化checkpoint",
+      "无前缀复用的全量重预填充"
+    ],
+    "metrics": [
+      "checkpoint压缩比",
+      "高并发TTFT（p50/p95）",
+      "任务质量（准确率或困惑度相对未压缩的变化）",
+      "显存占用与可并发请求数"
+    ],
+    "support_criteria": [
+      "压缩比不低于4×且质量不劣于INT8/INT4量化基线",
+      "高并发下TTFT显著低于未压缩基线且长会话续跑质量无累积退化"
+    ],
+    "reject_criteria": [
+      "质量劣于INT8/INT4量化基线，或续跑误差传播使长会话质量随轮次显著退化",
+      "高并发TTFT无改善或解压开销抵消复用收益"
+    ],
+    "limitations": [
+      "原始证据仅单节点两卡张量并行与两模型验证，无跨域/WAN数据",
+      "压缩后端与引擎原生prefix-cache的耦合，向其他引擎迁移的适配成本未知"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应齐全，身份区别于既有候选与Idea：循环态跨轮共享压缩（candidate_6640dfa217e4a75ed5f0、candidate_fe89d9e56f50de65c1e3）依赖预训练或适配器训练、检查点分层放置（candidate_9c6e0de5f566b331dd8d）不压缩检查点本身、免改引擎无损压缩（candidate_a19073a6366a4e6763f4）针对逐token KV且在引擎外分层，均与本条免训练循环态checkpoint压缩加引擎原生prefix-cache后端含义不同；但证据为单一预印本（单一独立来源组），仅单节点两卡张量并行与两模型验证，无跨域/WAN与命中率数据，误差随续跑传播的累积边界未量化，缺独立支持与适用边界确认，记deferred。",
+  "related_candidate_ids": [
+    "candidate_6640dfa217e4a75ed5f0",
+    "candidate_9c6e0de5f566b331dd8d",
+    "candidate_a19073a6366a4e6763f4"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_46d1bc6d09d46490211c",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "四要素齐全且身份区别于既有候选与Idea，但证据为单一预印本与单一独立来源组，仅单节点两卡与两模型验证，无跨域/WAN数据且误差随续跑传播的边界未量化，缺独立支持，记deferred等待后续证据或人工晋升。",
+      "evidence_item_ids": [
+        "d323ab51210afd71780aa34a"
+      ],
+      "actor": "agent"
+    }
+  ]
+}
