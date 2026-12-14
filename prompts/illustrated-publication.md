@@ -47,7 +47,7 @@ The purpose of an illustration is to make the topic's key information intuitivel
 
 ## Placement
 
-There is exactly one placement: `before_topic` with a valid `topic_id`. Python inserts the image immediately before that topic's header in the email, so a reader can always attribute the image to the topic it explains.
+For new manifests there is exactly one placement: `after_topic_header` with a valid `topic_id`. Python inserts the image directly below that topic's header and above the topic's first card row, so a reader meets it as that topic's figure. Python owns the layout. `before_topic` is accepted only so that manifests written before 2026-12-14 stay valid: do not emit it.
 
 ## Personal IP
 

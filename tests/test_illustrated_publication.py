@@ -9,14 +9,22 @@ import yaml
 from bs4 import BeautifulSoup
 from jsonschema import Draft202012Validator
 
+from briefing_skill import demo as demo_module
+from briefing_skill import emailer as emailer_module
+from briefing_skill import pipeline as pipeline_module
+from briefing_skill.db import Database
 from briefing_skill.illustrated_publication import (
     IAN_STYLE_SKILL,
+    TASK_TYPE,
     _host_execution_policy,
     _ian_persona_contract,
     _illustration_input,
+    _same_illustration_input,
+    install_illustrated_publication,
     render_illustrated_html,
 )
-from briefing_skill.utils import write_json
+from briefing_skill.tasks import TASK_BINDING_KEY, TaskService
+from briefing_skill.utils import now_iso, read_json, stable_hash, write_json
 
 
 def _base_email() -> str:
@@ -50,7 +58,7 @@ def _generated(
     return {
         "concept_name": f"解释图{index}",
         "status": "generated",
-        "placement": "before_topic",
+        "placement": "after_topic_header",
         "topic_id": topic_id,
         "bound_item_ids": bound_item_ids or [f"item-{index}"],
         "generated_asset_path": str(path),
@@ -96,18 +104,14 @@ def _write_ian_persona_fixture(root: Path) -> dict[str, str]:
     return references
 
 
-def test_topic_illustrations_render_directly_before_their_topic_headers(tmp_path: Path) -> None:
-    first = tmp_path / "first.png"
-    second = tmp_path / "second.png"
-    first.write_text("fixture", encoding="utf-8")
-    second.write_text("fixture", encoding="utf-8")
-    manifest = {
+def _two_topic_manifest(first: Path, second: Path, placement: str) -> dict:
+    return {
         "status": "complete",
         "illustrations": [
             {
                 "concept_name": "Agent检索路径",
                 "status": "generated",
-                "placement": "before_topic",
+                "placement": placement,
                 "topic_id": "agent_acceleration",
                 "bound_item_ids": ["item-agent-1"],
                 "generated_asset_path": str(second),
@@ -120,7 +124,7 @@ def test_topic_illustrations_render_directly_before_their_topic_headers(tmp_path
             {
                 "concept_name": "跨节点取数决策",
                 "status": "generated",
-                "placement": "before_topic",
+                "placement": placement,
                 "topic_id": "tpn",
                 "bound_item_ids": ["item-tpn-1", "item-tpn-2"],
                 "generated_asset_path": str(first),
@@ -133,7 +137,7 @@ def test_topic_illustrations_render_directly_before_their_topic_headers(tmp_path
             {
                 "concept_name": "失败图不进入邮件",
                 "status": "failed",
-                "placement": "before_topic",
+                "placement": placement,
                 "topic_id": "tpn",
                 "bound_item_ids": ["item-tpn-1"],
                 "generated_asset_path": None,
@@ -147,20 +151,178 @@ def test_topic_illustrations_render_directly_before_their_topic_headers(tmp_path
         "notes": [],
     }
 
-    rendered = render_illustrated_html(tmp_path, _base_email(), manifest)
+
+@pytest.mark.parametrize("placement", ["after_topic_header", "before_topic"])
+def test_topic_illustrations_render_directly_below_their_topic_headers(tmp_path: Path, placement: str) -> None:
+    first = tmp_path / "first.png"
+    second = tmp_path / "second.png"
+    first.write_text("fixture", encoding="utf-8")
+    second.write_text("fixture", encoding="utf-8")
+    base = _base_email()
+    # ``before_topic`` is the retired vocabulary: a stored manifest must still
+    # render in the current layout because Python owns the placement.
+    rendered = render_illustrated_html(tmp_path, base, _two_topic_manifest(first, second, placement))
     soup = BeautifulSoup(rendered, "html.parser")
     illustrations = soup.select('tr[data-reader-role="explanatory-illustration"]')
 
     assert len(illustrations) == 2
     assert all(node["data-persona-used"] == "1" for node in illustrations)
     for node in illustrations:
-        topic_row = node.find_next_sibling("tr")
+        topic_row = node.find_previous_sibling("tr")
         assert topic_row is not None
         anchor = topic_row.find("a", id=lambda value: bool(value and value.startswith("topic-")))
         assert anchor is not None
-        assert node["data-illustration-slot"] == f"before_topic:{anchor['id'].removeprefix('topic-')}"
-    assert rendered.index("Agent检索路径") < rendered.index('id="topic-agent_acceleration"')
-    assert rendered.index("跨节点取数决策") < rendered.index('id="topic-tpn"')
+        topic_id = anchor["id"].removeprefix("topic-")
+        assert node["data-illustration-slot"] == f"after_topic_header:{topic_id}"
+        next_row = node.find_next_sibling("tr")
+        assert next_row is not None and next_row.get("data-reader-role") != "explanatory-illustration"
+    agent_header = rendered.index('id="topic-agent_acceleration"')
+    assert agent_header < rendered.index("Agent检索路径") < rendered.index('id="deep-3"')
+    tpn_header = rendered.index('id="topic-tpn"')
+    assert tpn_header < rendered.index("跨节点取数决策") < rendered.index('id="deep-1"')
+
+
+def test_illustration_frame_marks_the_topic_figure_without_touching_cards(tmp_path: Path) -> None:
+    image = tmp_path / "tpn.png"
+    image.write_text("fixture", encoding="utf-8")
+    base = _base_email()
+    rendered = render_illustrated_html(
+        tmp_path,
+        base,
+        _two_topic_manifest(image, image, "after_topic_header"),
+    )
+    soup = BeautifulSoup(rendered, "html.parser")
+    rows = soup.select('tr[data-reader-role="explanatory-illustration"]')
+
+    for node in rows:
+        frame = node.find("table")
+        assert "border-left:3px solid #002fa7" in frame["style"]
+        # Maintainer decision: no caption-to-item anchors and no card markers.
+        assert node.find_all("a") == []
+    # Rendering only adds illustration rows; every other row keeps the baseline markup.
+    kept = [str(row) for row in soup.find("table").find_all("tr", recursive=False) if row not in rows]
+    baseline_rows = [
+        str(row) for row in BeautifulSoup(base, "html.parser").find("table").find_all("tr", recursive=False)
+    ]
+    assert kept == baseline_rows
+
+
+def test_same_illustration_input_ignores_layout_note_and_binding_but_not_content() -> None:
+    current = {
+        "_task": {"id": "task-1", "input_digest": "stored-digest"},
+        "items": [{"brief_item_id": "item-1", "topic_id": "tpn"}],
+        "constraints": {"layout_policy": "old wording", "output_directory": "published-assets/run-1"},
+    }
+
+    reworded = {
+        "items": [{"brief_item_id": "item-1", "topic_id": "tpn"}],
+        "constraints": {"layout_policy": "new wording", "output_directory": "published-assets/run-1"},
+    }
+    assert _same_illustration_input(current, reworded)
+
+    assert _same_illustration_input({"constraints": {}}, {"constraints": {"layout_policy": "first note"}})
+
+    changed_item = {
+        "items": [{"brief_item_id": "item-2", "topic_id": "tpn"}],
+        "constraints": {"layout_policy": "new wording", "output_directory": "published-assets/run-1"},
+    }
+    assert not _same_illustration_input(current, changed_item)
+
+    changed_constraint = {
+        "items": [{"brief_item_id": "item-1", "topic_id": "tpn"}],
+        "constraints": {"layout_policy": "new wording", "output_directory": "published-assets/run-2"},
+    }
+    assert not _same_illustration_input(current, changed_constraint)
+
+
+def test_prepare_illustrations_keeps_an_applied_task_when_only_the_layout_note_changed(
+    monkeypatch, tmp_path: Path
+) -> None:
+    class FakePipeline:
+        def _apply_task(self, task):
+            raise AssertionError("not used in this test")
+
+        def _maybe_finalize_issue(self):
+            raise AssertionError("not used in this test")
+
+        def _maybe_prepare_illustrations(self):
+            raise AssertionError("not used in this test")
+
+    class FakeEmailService:
+        def build(self, *args, **kwargs):
+            raise AssertionError("not used in this test")
+
+    monkeypatch.setattr(pipeline_module, "Pipeline", FakePipeline)
+    monkeypatch.setattr(emailer_module, "EmailService", FakeEmailService)
+    monkeypatch.setattr(demo_module, "_demo_output", lambda task_type, data: None)
+    install_illustrated_publication()
+
+    _write_ian_persona_fixture(tmp_path)
+    run_id = "run-1"
+    db = Database(tmp_path / "workspace" / "briefing.sqlite")
+    db.init()
+    db.create_run(run_id)
+    run_dir = tmp_path / "workspace" / "runs" / run_id
+    issue_path = run_dir / "issue" / "issue.json"
+
+    def write_issue(title: str) -> None:
+        write_json(
+            issue_path,
+            {"synthesis": {}, "items": [{"brief_item_id": "item-1", "topic_id": "tpn", "title": title}]},
+        )
+
+    write_issue("Final title")
+    db.execute(
+        "INSERT INTO issues(id,run_id,status,date_from,date_to,issue_json_path,created_at,updated_at) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        (
+            "issue-1",
+            run_id,
+            "DRAFT",
+            "2026-12-01",
+            "2026-12-14",
+            str(issue_path.relative_to(tmp_path)),
+            now_iso(),
+            now_iso(),
+        ),
+    )
+    pipeline = FakePipeline()
+    pipeline.root = tmp_path
+    pipeline.run_dir = run_dir
+    pipeline.run_id = run_id
+    pipeline.config = SimpleNamespace(settings={"visuals": {}})
+    pipeline.db = db
+    pipeline.tasks = TaskService(db, tmp_path, run_dir)
+
+    FakePipeline._maybe_prepare_illustrations(pipeline)
+    task = db.fetchone("SELECT * FROM tasks WHERE run_id=? AND task_type=?", (run_id, TASK_TYPE))
+    # The task was applied while its input still carried the retired layout note.
+    task_input_path = tmp_path / task["input_path"]
+    task_input = read_json(task_input_path, {})
+    task_input["constraints"]["layout_policy"] = "the only placement is before_topic; retired wording"
+    # A task created under that wording also carries a binding digest computed from it.
+    payload = {key: value for key, value in task_input.items() if key != TASK_BINDING_KEY}
+    task_input[TASK_BINDING_KEY]["input_digest"] = stable_hash(
+        json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+        length=32,
+    )
+    write_json(task_input_path, task_input)
+    input_before = task_input_path.read_text(encoding="utf-8")
+    db.execute("UPDATE tasks SET status='APPLIED' WHERE id=?", (task["id"],))
+    db.update_run(run_id, stage="READY_TO_SEND")
+
+    FakePipeline._maybe_prepare_illustrations(pipeline)
+
+    assert db.fetchone("SELECT status FROM tasks WHERE id=?", (task["id"],))["status"] == "APPLIED"
+    assert db.fetchone("SELECT stage FROM runs WHERE id=?", (run_id,))["stage"] == "READY_TO_SEND"
+    assert task_input_path.read_text(encoding="utf-8") == input_before
+
+    # A real change to what the Agent illustrates still reopens the task.
+    write_issue("Revised title")
+    FakePipeline._maybe_prepare_illustrations(pipeline)
+
+    assert db.fetchone("SELECT status FROM tasks WHERE id=?", (task["id"],))["status"] == "PENDING"
+    assert db.fetchone("SELECT stage FROM runs WHERE id=?", (run_id,))["stage"] == "AWAITING_ILLUSTRATIONS"
 
 
 def test_renderer_places_each_topic_image_once_and_skips_unknown_topics(tmp_path: Path) -> None:
@@ -184,7 +346,7 @@ def test_renderer_places_each_topic_image_once_and_skips_unknown_topics(tmp_path
     illustrations = soup.select('tr[data-reader-role="explanatory-illustration"]')
 
     assert len(illustrations) == 1
-    assert illustrations[0]["data-illustration-slot"] == "before_topic:tpn"
+    assert illustrations[0]["data-illustration-slot"] == "after_topic_header:tpn"
     assert str(tpn_first.resolve()) == illustrations[0].find("img")["src"]
 
 
@@ -199,7 +361,7 @@ def test_schema_enforces_topic_scoped_policy_and_persona_for_generated_images() 
             {
                 "concept_name": "concept-1",
                 "status": "generated",
-                "placement": "before_topic",
+                "placement": "after_topic_header",
                 "topic_id": "tpn",
                 "bound_item_ids": ["item-1"],
                 "generated_asset_path": "published-assets/demo/1.png",
@@ -214,9 +376,14 @@ def test_schema_enforces_topic_scoped_policy_and_persona_for_generated_images() 
     }
     assert list(validator.iter_errors(generated)) == []
 
-    legacy_slot = json.loads(json.dumps(generated, ensure_ascii=False))
-    legacy_slot["illustrations"][0]["placement"] = "after_judgements"
-    assert list(validator.iter_errors(legacy_slot))
+    # Stored manifests written before the slot moved must stay valid.
+    retired_slot = json.loads(json.dumps(generated, ensure_ascii=False))
+    retired_slot["illustrations"][0]["placement"] = "before_topic"
+    assert list(validator.iter_errors(retired_slot)) == []
+
+    unknown_slot = json.loads(json.dumps(generated, ensure_ascii=False))
+    unknown_slot["illustrations"][0]["placement"] = "after_judgements"
+    assert list(validator.iter_errors(unknown_slot))
 
     missing_topic = json.loads(json.dumps(generated, ensure_ascii=False))
     missing_topic["illustrations"][0]["topic_id"] = ""
@@ -324,6 +491,7 @@ def test_illustration_input_reads_only_finalized_issue_document_and_ian_persona(
     assert constraints["persona_reference_manifest_path"] == "assets/persona/ian-qiliang/reference-manifest.yaml"
     assert constraints["persona_reference_paths"] == expected_references
     assert "layout_policy" in constraints
+    assert "after_topic_header" in constraints["layout_policy"]
     assert "persona_spec_path" not in constraints
     assert "persona_reference_path" not in constraints
 
@@ -404,7 +572,7 @@ def _gate_output(topic_id: str = "tpn", bound: list[str] | None = None) -> dict:
             {
                 "concept_name": "概念",
                 "status": "generated",
-                "placement": "before_topic",
+                "placement": "after_topic_header",
                 "topic_id": topic_id,
                 "bound_item_ids": bound if bound is not None else ["tpn-1"],
                 "generated_asset_path": "published-assets/demo/1.png",

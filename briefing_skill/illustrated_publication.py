@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .tasks import TASK_BINDING_KEY
 from .utils import now_iso, read_json, stable_hash, write_json
 
 
@@ -41,9 +42,10 @@ def _illustration_row(item: dict[str, Any], src: str, index: int) -> str:
     persona = "1" if bool(item.get("persona_used")) else "0"
     return (
         f'<tr data-reader-role="explanatory-illustration" data-illustration-concept="{concept}" '
-        f'data-persona-used="{persona}"><td class="pad-x" style="padding:8px 28px 18px">'
+        f'data-persona-used="{persona}"><td class="pad-x" style="padding:6px 28px 18px">'
         '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" '
-        'style="background:#fff;border:1px solid #d2d2cc"><tr><td align="center" '
+        'style="background:#fff;border:1px solid #d2d2cc;border-left:3px solid #002fa7">'
+        '<tr><td align="center" '
         'style="padding:0;text-align:center">'
         f'<img alt="{alt}" src="{html_lib.escape(src, quote=True)}" '
         'style="display:block;width:100%;max-width:664px;height:auto;border:0;margin:0 auto" width="664"/>'
@@ -81,13 +83,16 @@ def _insert_in_slot(fragment, mode: str, target, slot_name: str) -> bool:
 
 
 def render_illustrated_html(root: Path, base_html: str, manifest: dict[str, Any]) -> str:
-    """Place each topic's single generated image immediately before its topic header.
+    """Place each topic's single generated image directly below its topic header.
 
     The Agent decides which topics deserve one synthesizing image; Python owns the
-    layout. Task validation already caps the manifest at one image per topic with
-    placement=before_topic, so rendering reduces to honoring each topic slot. An
-    image whose topic anchor is missing is skipped, and final provenance validation
-    fails because the manifest and DOM no longer match.
+    layout. Task validation already caps the manifest at one image per topic, so
+    rendering reduces to honoring each topic slot. The image sits between its topic
+    header and the topic's first card row, so a reader meets it as that topic's
+    figure rather than as a trailing image of the previous topic. ``placement`` is
+    not consulted: a manifest written for the retired ``before_topic`` slot renders
+    the same way. An image whose topic anchor is missing is skipped, and final
+    provenance validation fails because the manifest and DOM no longer match.
     """
 
     prepared: list[tuple[int, dict[str, Any], str]] = []
@@ -123,9 +128,31 @@ def render_illustrated_html(root: Path, base_html: str, manifest: dict[str, Any]
         fragment = BeautifulSoup(_illustration_row(item, src, index), "html.parser").find("tr")
         if fragment is None:
             continue
-        if _insert_in_slot(fragment, "before", target, f"before_topic:{topic_id}"):
+        if _insert_in_slot(fragment, "after", target, f"after_topic_header:{topic_id}"):
             used_topic_slots.add(topic_id)
     return str(soup)
+
+
+def _same_illustration_input(current_input: dict[str, Any], input_data: dict[str, Any]) -> bool:
+    """Compare an existing illustration task input with a freshly built one.
+
+    The task-binding key and ``constraints.layout_policy`` are ignored. The layout
+    note only tells the Agent where Python puts a finished image, so rewording it
+    must not make an applied illustration task stale and force image regeneration
+    on an unsent run.
+    """
+
+    def digest(value: dict[str, Any]) -> str:
+        payload = {key: item for key, item in value.items() if key != TASK_BINDING_KEY}
+        constraints = dict(payload.get("constraints") or {})
+        constraints.pop("layout_policy", None)
+        payload["constraints"] = constraints
+        return stable_hash(
+            json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            length=32,
+        )
+
+    return digest(current_input) == digest(input_data)
 
 
 def build_illustrated_email(service, run_id: str, base_path: Path) -> Path:
@@ -273,7 +300,7 @@ def _illustration_input(pipeline, issue: dict[str, Any]) -> dict[str, Any]:
             "issue_document_is_immutable": True,
             "illustration_count_policy": "at most one image per topic and zero is allowed; a topic image synthesizes its key items (score plus issue-judgement membership) rather than illustrating arbitrary concepts; total images never exceed the number of topics",
             "persona_required_for_generated_images": True,
-            "layout_policy": "the only placement is before_topic; Python inserts each topic's image immediately before that topic's header so the reader can always attribute the image to its topic",
+            "layout_policy": "the only placement for new manifests is after_topic_header; Python inserts each topic's image directly below that topic's header and above its first card row, so the reader meets it as that topic's figure",
             "aspect_ratio": "1.9:1",
             **persona_contract,
             # Publication assets must live outside workspace/runs so the final
@@ -322,14 +349,9 @@ def install_illustrated_publication() -> None:
             "SELECT * FROM tasks WHERE run_id=? AND task_type=? AND entity_id=?",
             (self.run_id, TASK_TYPE, issue["id"]),
         )
-        expected_digest = stable_hash(
-            json.dumps(input_data, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
-            length=32,
-        )
         if task:
             current_input = read_json(self.root / task["input_path"], {})
-            current_digest = (current_input.get("_task") or {}).get("input_digest")
-            if current_digest == expected_digest:
+            if _same_illustration_input(current_input, input_data):
                 return
         if existing:
             replace_existing = True

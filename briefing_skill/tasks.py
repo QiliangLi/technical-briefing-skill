@@ -118,9 +118,10 @@ def illustrated_publication_validation_errors(
 ) -> list[str]:
     """Enforce the topic-scoped illustration policy deterministically.
 
-    The topic image contract is at most one image per topic, placed before that
-    topic's header, and explicitly bound to 1-4 items of the same topic. The
-    prompt states the same rules; this gate keeps enforcement Python-owned.
+    The topic image contract is at most one generated image per topic, explicitly
+    bound to 1-4 items of the same topic. Where Python puts the image inside the
+    topic block is a renderer decision, not an Agent choice. The prompt states the
+    same rules; this gate keeps enforcement Python-owned.
     """
 
     errors: list[str] = []

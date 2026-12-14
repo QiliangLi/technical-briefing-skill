@@ -152,7 +152,7 @@ def test_no_two_explanatory_rows_are_adjacent_in_realistic_layout(tmp_path: Path
             {
                 "concept_name": f"c{index}",
                 "status": "generated",
-                "placement": "before_topic",
+                "placement": "after_topic_header",
                 "topic_id": topic_id,
                 "bound_item_ids": [f"item-{topic_id}-{index}"],
                 "generated_asset_path": str(image),
@@ -173,10 +173,10 @@ def test_no_two_explanatory_rows_are_adjacent_in_realistic_layout(tmp_path: Path
     rows = soup.select('tr[data-reader-role="explanatory-illustration"]')
     assert len(rows) == 2
     for row in rows:
-        topic_row = row.find_next_sibling("tr")
+        # The image belongs to its topic block: the header is the row above, and
+        # the next row is that topic's first card row.
+        topic_row = row.find_previous_sibling("tr")
         assert topic_row is not None
         assert topic_row.find("a", id=lambda value: bool(value and value.startswith("topic-"))) is not None
-        previous = row.find_previous_sibling("tr")
         next_row = row.find_next_sibling("tr")
-        assert previous is None or previous.get("data-reader-role") != "explanatory-illustration"
-        assert next_row is None or next_row.get("data-reader-role") != "explanatory-illustration"
+        assert next_row is not None and next_row.get("data-reader-role") != "explanatory-illustration"
