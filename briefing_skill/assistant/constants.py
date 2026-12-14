@@ -37,6 +37,8 @@ REFINE_CANDIDATES = 20
 WINDOW_MAX_MESSAGES = 20
 MESSAGE_CHAR_LIMIT = 400
 CONTEXT_NEIGHBOURS = 5
+# How far back the messages before a discussion may lie and still be shown as its context.
+CONTEXT_MAX_AGE_SECONDS = 24 * 3600
 SESSION_SEARCHES = 4
 
 # Framing written by a host session, and the reports it sends the owner.

@@ -13,6 +13,7 @@ from briefing_skill.assistant import feedback, outbox, tasks
 from briefing_skill.assistant.engine import Engine
 from briefing_skill.assistant.constants import (
     BREAKER_LIMIT,
+    CLUSTER_MAX_GAP_SECONDS,
     DEBOUNCE_SECONDS,
     REPORTS_PER_DAY,
     SESSION_SEARCHES,
@@ -182,6 +183,58 @@ def test_join_16_a_discussion_under_another_bots_message_is_replied_to_where_a_p
     world.flush()
     said = world.transport.sent[-1]
     assert (said["reply_to"], said["key"]) == ("om_3", f"recommendation:{CHAT}:om_otherbot:{int(world.now)}")
+
+
+@pytest.mark.parametrize("text", ["[看]", "……", "👍", "[OK]"], ids=["an emoji", "punctuation", "a pictograph", "a bracketed token"])
+def test_join_17_a_message_with_no_words_opens_no_discussion(world, text):
+    """An emoji on its own is kept, but it neither opens a discussion nor names one: the next message is not joined to it."""
+
+    assert world.say(text)["reason"] == "no_words"
+    world.advance(DEBOUNCE_SECONDS + 1)
+    world.engine.sweep()
+    assert world.tasks(kind="contribute") == []
+    assert world.reasons("ignored") == {"no_words"}
+
+    task = world.look(KV)
+    assert task["thread_key"] == f"{CHAT}:om_2"  # the discussion's first message, not the emoji
+    assert [message["text"] for message in world.task_input(task)["messages"]] == [line for _, line in KV]
+    assert world.apply(task, world.contribution(task))["outcome"] == "said"
+    world.flush()
+    assert world.transport.sent[-1]["reply_to"] == "om_2"
+
+
+@pytest.mark.parametrize("text", ["666", "好", "哈哈[捂脸]", "ok"], ids=["digits", "one character", "words with an emoji", "letters"])
+def test_join_18_words_still_open_a_discussion_whatever_comes_with_them(world, text):
+    task = world.look([(ALICE, text)])
+    assert task["thread_key"] == f"{CHAT}:om_1"
+
+
+def test_join_19_an_emoji_that_addresses_the_assistant_is_still_answered(world):
+    assert world.say("[看]", mention=True)["decision"] == "refine"
+
+
+def test_join_20_nearby_context_is_dated_and_comes_from_the_last_day_only(world):
+    def said_earlier(message_id: str, text: str, age_seconds: float) -> None:
+        world.store.execute(
+            "INSERT INTO events(trigger_id, message_id, chat_id, thread_key, sender_id, is_bot, is_mention, is_direct, is_reply, "
+            "created_ms, text, text_hash, first_via, received_at) VALUES(?, ?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, 'event', ?)",
+            (f"feishu:{message_id}", message_id, CHAT, f"{CHAT}:{message_id}", ALICE, int((world.now - age_seconds) * 1000), text, text, iso(world.now)),
+        )
+
+    moment = world.now
+    said_earlier("om_old", "三周前的一个问题", 3 * 24 * 3600)
+    said_earlier("om_recent", "不久前聊的另一个话题", 600)
+    task = world.look(KV)
+    assert [(message["text"], message["at"]) for message in world.task_input(task)["nearby"]] == [
+        ("不久前聊的另一个话题", iso(int((moment - 600) * 1000) / 1000))
+    ]
+
+
+def test_join_21_a_wordless_reply_extends_no_look(world):
+    world.discuss(KV)
+    wordless = world.say("……", root="om_1")
+    assert (wordless["decision"], wordless["reason"]) == ("ignored", "no_words")
+    assert world.store.fetchone("SELECT thread_key FROM events WHERE message_id='om_4'")["thread_key"] == f"{CHAT}:om_1"
 
 
 def test_join_06_a_proposal_gets_a_structured_review(world):

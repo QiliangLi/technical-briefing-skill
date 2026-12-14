@@ -27,6 +27,7 @@ from .constants import (
     CARD_REACTIONS,
     CLUSTER_MAX_GAP_SECONDS,
     CLUSTER_WINDOW_SECONDS,
+    CONTEXT_MAX_AGE_SECONDS,
     CONTEXT_NEIGHBOURS,
     CONTRIBUTE_CANDIDATES,
     DEBOUNCE_SECONDS,
@@ -44,7 +45,7 @@ from .constants import (
     THREAD_MIN_INTERVAL_SECONDS,
     WINDOW_MAX_MESSAGES,
 )
-from .events import Trigger
+from .events import Trigger, carries_words
 from .policy import Policy, admit
 from .replies import MENTION_TAG, NO_MATCH_TEXT, URL, compose_add, compose_alert, compose_answer, compose_review
 from .retrieval import LexicalIndex, assess, search_discussion
@@ -143,21 +144,26 @@ class Engine:
             if not open_to_assistant:
                 outcome, thread_key = ("blocked", "chat_not_whitelisted"), trigger.thread_key
             else:
-                thread_key = self._discussion_key(connection, trigger)
+                wordless = not trigger.is_bot and not trigger.is_mention and not trigger.is_direct and not carries_words(trigger.text)
+                thread_key = trigger.thread_key if wordless else self._discussion_key(connection, trigger)
                 connection.execute("UPDATE events SET thread_key=? WHERE trigger_id=?", (thread_key, trigger.trigger_id))
-                self._touch_thread(connection, thread_key, trigger, now)
-                self._anchor_thread(connection, thread_key, trigger)
-                if now * 1000 - trigger.created_ms > STALE_SECONDS * 1000:
-                    # A message redelivered long after it was written must not start a reply now.
-                    outcome = ("blocked", "stale")
+                if wordless:
+                    # An emoji or bare punctuation is kept, but opens no discussion and extends none.
+                    outcome = ("ignored", "no_words")
                 else:
-                    admitted, reason = admit(trigger, policy, self.members())
-                    if admitted is None:
-                        outcome = ("blocked", reason)
-                    elif admitted == "explicit":
-                        outcome = self._answer(connection, trigger, thread_key, policy, now)
+                    self._touch_thread(connection, thread_key, trigger, now)
+                    self._anchor_thread(connection, thread_key, trigger)
+                    if now * 1000 - trigger.created_ms > STALE_SECONDS * 1000:
+                        # A message redelivered long after it was written must not start a reply now.
+                        outcome = ("blocked", "stale")
                     else:
-                        outcome = ("pending", "awaiting_look")
+                        admitted, reason = admit(trigger, policy, self.members())
+                        if admitted is None:
+                            outcome = ("blocked", reason)
+                        elif admitted == "explicit":
+                            outcome = self._answer(connection, trigger, thread_key, policy, now)
+                        else:
+                            outcome = ("pending", "awaiting_look")
             self._set_disposition(connection, trigger, thread_key, outcome[0], outcome[1], now)
         return {"decision": outcome[0], "reason": outcome[1]}
 
@@ -178,16 +184,19 @@ class Engine:
     def _discussion_key(self, connection: Any, trigger: Trigger) -> str:
         """Replies join their thread; standalone messages join a time cluster.
 
-        Only what a person wrote opens a cluster. A system notice, such as a
-        renamed group, arrives from history as a message nobody typed; a
-        discussion named by it could not be replied to.
+        Only what a person wrote in words opens a cluster. A system notice,
+        such as a renamed group, arrives from history as a message nobody
+        typed; an emoji or bare punctuation says nothing to discuss. A
+        discussion named by either could not make sense or be replied to.
         """
 
         if trigger.is_reply or trigger.is_direct:
             return trigger.thread_key
         # The message itself is already stored, so look past it for the cluster.
         last = connection.execute(
-            "SELECT thread_key, created_ms FROM events WHERE chat_id=? AND is_reply=0 AND is_bot=0 AND trigger_id <> ? ORDER BY created_ms DESC, trigger_id DESC LIMIT 1",
+            "SELECT e.thread_key, e.created_ms FROM events e LEFT JOIN dispositions d ON d.trigger_id=e.trigger_id "
+            "WHERE e.chat_id=? AND e.is_reply=0 AND e.is_bot=0 AND e.trigger_id <> ? AND COALESCE(d.reason, '') <> 'no_words' "
+            "ORDER BY e.created_ms DESC, e.trigger_id DESC LIMIT 1",
             (trigger.chat_id, trigger.trigger_id),
         ).fetchone()
         if last is None:
@@ -544,9 +553,12 @@ class Engine:
         )[::-1]
         nearby: list[dict[str, Any]] = []
         if rows:
+            # What the group said before the discussion and outside it, from the last day only and with its
+            # time: an undated question from a week ago must not read as the matter at hand.
             nearby = self.store.fetchall(
-                "SELECT * FROM events WHERE chat_id=? AND is_bot=0 AND created_ms < ? AND thread_key <> ? ORDER BY created_ms DESC LIMIT ?",
-                (rows[0]["chat_id"], rows[0]["created_ms"], thread_key, CONTEXT_NEIGHBOURS),
+                "SELECT * FROM events WHERE chat_id=? AND is_bot=0 AND created_ms < ? AND created_ms >= ? AND thread_key <> ? "
+                "ORDER BY created_ms DESC LIMIT ?",
+                (rows[0]["chat_id"], rows[0]["created_ms"], rows[0]["created_ms"] - CONTEXT_MAX_AGE_SECONDS * 1000, thread_key, CONTEXT_NEIGHBOURS),
             )[::-1]
         aliases: dict[str, str] = {}
 
@@ -560,7 +572,7 @@ class Engine:
             message = {"sender": label(row["sender_id"]), "text": text}
             return {**message, "at": iso(row["created_ms"] / 1000)} if with_time else message
 
-        return [shape(row, True) for row in rows], [shape(row, False) for row in nearby], aliases
+        return [shape(row, True) for row in rows], [shape(row, True) for row in nearby], aliases
 
     # ---- applying what a session wrote ---------------------------------------------
 

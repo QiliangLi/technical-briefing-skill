@@ -15,7 +15,21 @@ from typing import Any
 
 AT_TAG = re.compile(r"<at[^>]*>.*?</at>", re.S)
 CONTROL_CHARS = re.compile("[\u200b\u200c\u200d\ufeff\x00]")
+# An emoji or a sticker as the client writes it into text, "[看]" or "[OK]" among them.
+EMOJI_TOKEN = re.compile(r"\[[^\[\]\n]{1,12}\]")
+WORD_CHAR = re.compile(r"[0-9A-Za-z\u00C0-\u024F\u3400-\u4DBF\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]")
 RECEIVE_EVENT = "im.message.receive_v1"
+
+
+def carries_words(text: str) -> bool:
+    """Whether a message says anything in words.
+
+    An emoji on its own, a sticker or bare punctuation is kept in the ledger
+    but is nothing to discuss: it opens no discussion, extends none, and never
+    names one that a reply could hang from.
+    """
+
+    return bool(WORD_CHAR.search(EMOJI_TOKEN.sub(" ", text or "")))
 
 
 @dataclass(frozen=True)

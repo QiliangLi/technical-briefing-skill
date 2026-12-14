@@ -61,7 +61,7 @@ Both switches default to on. A state directory that already holds a policy keeps
 ## Looking at discussions
 
 - A thread's first unaddressed message is looked at ten seconds later, whatever comes after it. Messages that arrive before the look is answered join it; the session sees the latest twenty.
-- A reply belongs to its thread. A standalone message belongs to the discussion of the last standalone message a person wrote in the same group, when it comes soon enough. Only what a person wrote opens or extends a discussion: a system notice, a renamed group among them, and another bot's message do not.
+- A reply belongs to its thread. A standalone message belongs to the discussion of the last standalone message a person wrote in the same group, when it comes soon enough. Only what a person wrote in words opens or extends a discussion: a system notice, a renamed group among them, another bot's message, and a message with no words in it, an emoji, a sticker or bare punctuation on its own, do not. The last is kept in the ledger as `ignored` with the reason `no_words`; it opens no discussion, wakes no look and never names one. A mention is answered whatever else it holds.
 - A thread has one look in flight at most, and a new one at most every thirty seconds, so a lively discussion is followed without a task for every message.
 - A look left waiting for more than thirty minutes, as after a restart or an outage, is dropped: the thread's pending messages are ignored as stale rather than joined late.
 - Nothing else gates speaking. There is no minimum of messages or speakers and no daily cap; working hours can be configured and default to all day, every day.
@@ -78,7 +78,7 @@ Both switches default to on. A state directory that already holds a policy keeps
 
 A task is one directory under `<state>/tasks/<task_id>/` holding `input.json`, written by the process, and `output.json`, reserved for the host session. `assistant tasks wait` blocks until tasks are ready, holding them ten seconds to batch what arrived together and capping wake-ups per day, and returns read-only execution cards that end with the next step. `assistant tasks apply --task <id>` is the only writer.
 
-A `contribute` input holds the discussion with sender labels, what the assistant already cited in it, at most five candidates with their published lead and boundary, the retrieval strength, the briefing's configured topics and the gaps reported lately. The session chooses one of four:
+A `contribute` input holds the discussion with sender labels, what the assistant already cited in it, at most five candidates with their published lead and boundary, the retrieval strength, the briefing's configured topics and the gaps reported lately. It also holds up to five messages written in the same group in the day before the discussion and outside it, each with its time, as context: what was said there was not said in the discussion. The session chooses one of four:
 
 | Act | When | What the program sends |
 | --- | --- | --- |
