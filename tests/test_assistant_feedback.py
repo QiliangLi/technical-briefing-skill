@@ -8,6 +8,7 @@ from assistant_support import ALICE, BOB, BOT, CHAT, World
 from briefing_skill import cli
 from briefing_skill.assistant import feedback, install_assistant, lark
 from briefing_skill.assistant.events import card_action
+from briefing_skill.assistant.timeutil import iso
 from briefing_skill.utils import write_json
 
 ISSUE = "2026-10-20"
@@ -282,9 +283,10 @@ def test_fb_06_collect_makes_the_ledger_match_what_feishu_shows(world):
     source.lists[second] = None  # Feishu refuses to answer for one card: it is counted, not taken for silence
     assert feedback.collect(world.store, source, world.now) == {"cards": 2, "added": 0, "removed": 0, "unreadable": 1}
 
+    # `pushed_at` is written in the machine's local zone, so it is expected the same way: CI runs under UTC.
     assert feedback.summary(world.store) == {
         "ideas": {"a": {"worth_validating": 1, "not_promising": 1, "insufficient_evidence": 0, "prior_art_exists": 0, "people": 1}},
-        "pushes": [{"issue_date": ISSUE, "cards": 2, "pushed_at": "2026-10-06T10:00:00+08:00"}],
+        "pushes": [{"issue_date": ISSUE, "cards": 2, "pushed_at": iso(world.now)}],
         "unsent_cards": 0,
     }
 

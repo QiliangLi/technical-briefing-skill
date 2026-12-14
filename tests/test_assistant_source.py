@@ -1,5 +1,7 @@
 """Replay tests for message intake, admission and answers (SRC, ADM, ANS)."""
 
+import json
+
 import pytest
 
 from assistant_support import ALICE, BOB, BOT, CHAT, OTHER_CHAT, SITE, World
@@ -290,3 +292,48 @@ def test_a_mention_inside_a_thread_is_answered_in_that_thread(world):
     world.flush()
     assert world.transport.sent[-1]["reply_to"] == "om_2"
     assert world.outbox_rows()[0]["thread_key"] == f"{CHAT}:{root['message_id']}"
+
+
+# ---- rich text as the platform stores it ----
+
+
+def post_record(message_id: str, content: object, sender: str = ALICE, sender_type: str = "user") -> dict:
+    return {
+        "message_id": message_id, "chat_id": CHAT, "chat_type": "group", "msg_type": "post", "create_time": "1797050000000",
+        "body": {"content": json.dumps(content, ensure_ascii=False)}, "sender": {"id": sender, "sender_type": sender_type},
+        "root_id": "", "thread_id": "", "mentions": [],
+    }
+
+
+def test_a_post_written_in_the_client_is_keyed_by_locale(world):
+    """What a colleague composes as rich text."""
+    from briefing_skill.assistant import lark
+
+    record = post_record("om_rich", {"zh_cn": {"title": "标题", "content": [[{"tag": "text", "text": "分层卸载"},
+                                                                           {"tag": "a", "text": "查看详情", "href": "https://x"}],
+                                                                          [{"tag": "at", "user_id": "ou_1", "user_name": "张三"}]]}})
+    (trigger,) = lark.to_triggers([record], via="backfill", bot_ids=(BOT,), chat_id=CHAT)
+    assert trigger.text == "分层卸载 查看详情\n张三"
+
+
+def test_a_post_sent_through_the_api_has_no_locale_and_does_not_break_a_history_read(world):
+    """The assistant's own replies read back from history. One of them in a group made every backfill fail."""
+    from briefing_skill.assistant import lark
+
+    record = post_record(
+        "om_own",
+        {"title": "", "content": [[{"tag": "text", "text": "新一期日报里有 1 条相关的："}, {"tag": "text", "text": "• 一条"}]],
+         "content_v2": [[{"tag": "md", "text": "新一期日报里有 1 条相关的：\n• 一条"}]]},
+        sender="cli_" + "1" * 8, sender_type="app",
+    )
+    (trigger,) = lark.to_triggers([record], via="backfill", bot_ids=(BOT,), chat_id=CHAT)
+    assert trigger.text == "新一期日报里有 1 条相关的： • 一条" and trigger.is_bot
+    assert world.engine.ingest(trigger) == {"decision": "blocked", "reason": "bot"}  # read without failing, then set aside
+
+
+def test_a_bare_list_of_elements_is_read_too(world):
+    from briefing_skill.assistant import lark
+
+    (trigger,) = lark.to_triggers([post_record("om_v2", [{"tag": "md", "text": "只有一段"}, {"tag": "text", "text": "。"}])],
+                                  via="backfill", bot_ids=(BOT,), chat_id=CHAT)
+    assert trigger.text == "只有一段。"

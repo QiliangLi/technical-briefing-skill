@@ -3,12 +3,14 @@
 import json
 import re
 import sqlite3
+from dataclasses import replace
 from datetime import datetime
 
 import pytest
 
-from assistant_support import ALICE, BOB, CHAT, SITE, World
+from assistant_support import ALICE, BOB, BOT, CHAT, SITE, World
 from briefing_skill.assistant import feedback, outbox, tasks
+from briefing_skill.assistant.engine import Engine
 from briefing_skill.assistant.constants import (
     BREAKER_LIMIT,
     DEBOUNCE_SECONDS,
@@ -25,6 +27,7 @@ from briefing_skill.assistant.timeutil import iso
 KV = [(ALICE, "KV cache 卸载到内存的方案怎么做"), (BOB, "有没有人做过分层卸载"), (ALICE, "我记得有篇讲 CXL 内存池的")]
 SMALL_TALK = [(ALICE, "午饭吃什么"), (BOB, "楼下那家面馆"), (ALICE, "走吧")]
 OWNER = {"open_id": "ou_owner", "chat_id": "oc_dm"}
+OTHER = "oc_" + "9" * 32
 CONFIDENT = "KV cache 分层卸载怎么做"
 LINK = re.compile(r"\]\((https?://\S+?)\)")
 
@@ -398,10 +401,35 @@ def test_an_alert_is_one_message_with_what_the_session_picked(world):
 
 
 def test_nothing_relevant_in_a_new_issue_means_no_message(world):
+    look = world.look([(ALICE, "午饭吃什么")])
+    world.apply(look, world.contribution(look, act="none"))
     world.engine.queue_alert("2026-10-01", world.now)
     task = world.tasks(kind="alert")[0]
     quiet = {"schema_version": 1, "_task": {"task_id": task["task_id"], "kind": "alert"}, "picks": []}
     assert world.apply(task, quiet) == {"ok": True, "outcome": "silent", "picks": 0} and world.outbox_rows() == []
+
+
+def test_an_alert_for_a_group_that_has_discussed_nothing_is_settled_without_a_session(world):
+    """Every pick must quote a message of the group; with none, silence is the only valid output."""
+
+    assert world.engine.queue_alert("2026-10-01", world.now) is False
+    assert world.tasks(kind="alert") == [] and world.outbox_rows() == []
+    assert world.store.fetchone("SELECT outcome, act FROM decisions WHERE kind='alert'") == {"outcome": "silent", "act": "alert"}
+    assert world.engine.queue_alert("2026-10-01", world.now) is False  # settled once an issue
+
+
+def test_an_alert_is_matched_against_its_own_groups_discussions_only(world):
+    """The alert goes to the first group; what was said in another group is not shown to the session."""
+
+    world.engine = Engine(
+        world.store, world.index, replace(world.config, chat_whitelist=(CHAT, OTHER)), world.root, world.state,
+        bot_ids=(BOT,), clock=lambda: world.now,
+    )
+    world.discuss([(ALICE, "KV cache 卸载之后吞吐怎么样")])
+    world.say("另一群里在聊午饭吃什么", chat=OTHER)
+    assert world.engine.queue_alert("2026-10-01", world.now)
+    payload = world.task_input(world.tasks(kind="alert")[0])
+    assert [message["text"] for message in payload["discussions"]] == ["KV cache 卸载之后吞吐怎么样"]
 
 
 # ---- policy ----

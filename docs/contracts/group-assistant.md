@@ -73,7 +73,7 @@ Both switches default to on. A state directory that already holds a policy keeps
 | --- | --- | --- |
 | `refine` | a mention that retrieval could not answer confidently | 10 minutes |
 | `contribute` | a discussion is looked at | 15 minutes |
-| `alert` | a new issue is published, while the process runs or while it is down | 24 hours |
+| `alert` | a new issue is published and the first whitelisted group has discussed something, while the process runs or while it is down | 24 hours |
 | `card_copy` | a card is prepared and has no plain-language copy yet | 24 hours |
 
 A task is one directory under `<state>/tasks/<task_id>/` holding `input.json`, written by the process, and `output.json`, reserved for the host session. `assistant tasks wait` blocks until tasks are ready, holding them ten seconds to batch what arrived together and capping wake-ups per day, and returns read-only execution cards that end with the next step. `assistant tasks apply --task <id>` is the only writer.
@@ -113,7 +113,7 @@ Five kinds of message may leave the machine, and only through the outbox:
 - These checks run when a row is queued and again when it is about to leave. A row that fails is kept as `refused` with the reason.
 - The session writes only the framing, one or two sentences saying what in the discussion the reply answers. Titles, dates, numbers and links are the documents' own published text, taken from the index. A reply never introduces the assistant and never reports progress.
 - Length is counted in visible characters, links excluded: 700 for an answer, 600 for a contribution, 900 for an alert, 1500 for a report. Long leads are cut at a sentence end before anything is refused.
-- A contribution and a review go into the discussion's thread: as a reply to its root when a person wrote it, otherwise to the last message a person wrote there, because the platform refuses to reply to some message types. An alert is one new message naming the issue, at most three picks, each with the session's sentence on what it means for the group.
+- A contribution and a review go into the discussion's thread: as a reply to its root when a person wrote it, otherwise to the last message a person wrote there, because the platform refuses to reply to some message types. An alert is one new message naming the issue, at most three picks, each with the session's sentence on what it means for the group. It goes to the first whitelisted group and is matched only against that group's own discussions; when that group has discussed nothing, the alert is settled as silent without a task.
 
 ## Reports to the owner
 
@@ -136,7 +136,9 @@ One SQLite ledger in the state directory: `events` (messages), `dispositions` (o
 - One `lark-cli event consume` child per EventKey, stdin kept open; closing stdin is the graceful stop. A child that exits without an error envelope is restarted with backoff; an error envelope is kept and shown by `status`.
 - History is read newest page first and cut at the stored cursor locally, because the chat API returns nothing for a time window. A chat's history lists a thread's root but never its replies, so recently active threads are read in their own container as a second source.
 - Live events, history and thread pages all reduce to one trigger keyed by message ID, so a message arriving by several paths is processed once.
-- `assistant serve --detach` starts the resident process on its own, so a host session can be reopened without the watcher going down with it.
+- Rich text is read in both shapes the platform stores it: the locale-keyed one a person writes in the client, and the locale-less one a message sent through the API reads back as. The assistant's own replies are the second kind, so a history read meets them in every group it has spoken in.
+- `lark_cli` names the command and may be the absolute path of a wrapper, which is how a lark-cli installed under nvm is reached from a shell or a login item that does not load nvm. Nothing is assumed of it beyond answering like lark-cli.
+- `assistant serve --detach` starts the resident process on its own, so a host session can be reopened without the watcher going down with it. Nothing in the repository keeps it alive or starts it after a reboot; a login item may, as the runbook describes.
 
 ## End-to-end checks
 

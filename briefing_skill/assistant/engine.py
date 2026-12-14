@@ -460,7 +460,12 @@ class Engine:
         return payload
 
     def queue_alert(self, issue_date: str, now: float) -> bool:
-        """A new issue is out: ask the session which of it matters to this group. At most once an issue."""
+        """A new issue is out: ask the session which of it matters to this group. At most once an issue.
+
+        The alert goes to the first whitelisted group and is matched against that group's own
+        discussions. When it has discussed nothing, every pick would lack the message it has to
+        quote, so the alert is settled as silent without waking a session.
+        """
 
         key = f"alert:{issue_date}"
         policy = Policy.load(self.store)
@@ -471,19 +476,26 @@ class Engine:
             ).fetchone()
             if done:
                 return False
+            payload = self._alert_payload(issue_date, now)
+            if not payload["discussions"]:
+                self._record_decision(connection, "alert", None, key, policy, "silent", now, act="alert")
+                return False
             tasks.create(
-                connection, self.state_dir, kind="alert", thread_key=key, policy_version=policy.version, now=now,
-                payload=self._alert_payload(issue_date, now),
+                connection, self.state_dir, kind="alert", thread_key=key, policy_version=policy.version, now=now, payload=payload
             )
         return True
 
     def _alert_payload(self, issue_date: str, now: float) -> dict[str, Any]:
-        """A new issue beside what the group has been discussing, so the session can tie them together."""
+        """A new issue beside what the group has been discussing, so the session can tie them together.
+
+        Only the group the alert goes to: what was said in another group is not this group's to be told.
+        """
 
         issue = [doc for doc in self.index.docs if doc["kind"] in ("item", "judgement") and doc.get("issue_date") == issue_date]
         discussions: list[dict[str, Any]] = []
         threads = self.store.fetchall(
-            "SELECT thread_key FROM threads WHERE anchor_idea_id IS NULL ORDER BY last_activity_ms DESC LIMIT 12"
+            "SELECT thread_key FROM threads WHERE chat_id=? AND anchor_idea_id IS NULL ORDER BY last_activity_ms DESC LIMIT 12",
+            (self.config.chat_whitelist[0],),
         )
         for thread in threads:
             discussions += self._discussion_window(thread["thread_key"])[0][-3:]

@@ -470,9 +470,15 @@ def test_a_new_issue_is_offered_to_the_group_once_and_only_when_it_is_new(world)
 
         publish("2026-10-20")
         service._refresh_index(world.now)
-        assert [task["thread_key"] for task in world.tasks(kind="alert")] == ["alert:2026-10-20"]
+        assert world.tasks(kind="alert") == []  # the group has discussed nothing: nothing to tie the issue to
+        assert world.store.fetchone("SELECT outcome FROM decisions WHERE kind='alert' AND thread_key='alert:2026-10-20'")["outcome"] == "silent"
+
+        world.discuss([(ALICE, "KV cache 卸载之后吞吐怎么样")])
+        publish("2026-10-27")
+        service._refresh_index(world.now + 60)
+        assert [task["thread_key"] for task in world.tasks(kind="alert")] == ["alert:2026-10-27"]
         service._refresh_index(world.now + 3600)
         assert len(world.tasks(kind="alert")) == 1
-        assert world.store.get_meta("index")["head_issue"] == "2026-10-20"
+        assert world.store.get_meta("index")["head_issue"] == "2026-10-27"
     finally:
         service._shutdown()

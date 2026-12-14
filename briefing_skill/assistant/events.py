@@ -54,18 +54,43 @@ def _clean(text: str, placeholders: list[str] = ()) -> str:
     return AT_TAG.sub(" ", cleaned).strip()
 
 
+def _node_text(node: Any) -> str:
+    return str(node.get("text") or node.get("user_name") or "") if isinstance(node, dict) else ""
+
+
+def _post_text(payload: Any) -> str:
+    """The text of a rich-text message, in either shape the platform stores it.
+
+    A post written in the client is keyed by locale, as
+    ``{"zh_cn": {"title": …, "content": [[…]]}}``. One sent back through the API,
+    the assistant's own replies among them, has no locale:
+    ``{"title": …, "content": [[…]], "content_v2": [[…]]}``. A history read that
+    meets the second shape must not fail, or the group's backfill stops for good.
+    """
+
+    if isinstance(payload, list):
+        return "".join(_node_text(node) for node in payload)
+    if not isinstance(payload, dict):
+        return ""
+    locales = [value for value in payload.values() if isinstance(value, dict) and "content" in value] or [payload]
+    lines = []
+    for locale in locales:
+        for line in locale.get("content") or []:
+            if isinstance(line, list):
+                lines.append(" ".join(text for text in (_node_text(node) for node in line) if text))
+            else:
+                lines.append(_node_text(line))
+    return "\n".join(lines)
+
+
 def _content_text(payload: Any, msg_type: str) -> str:
     if isinstance(payload, str):
         try:
             payload = json.loads(payload)
         except ValueError:
             return payload
-    if msg_type == "post" and isinstance(payload, dict):
-        lines = []
-        for locale in payload.values():
-            for line in (locale or {}).get("content") or []:
-                lines.append(" ".join(str(node.get("text") or "") for node in line if isinstance(node, dict)))
-        return "\n".join(lines)
+    if msg_type == "post":
+        return _post_text(payload)
     if isinstance(payload, dict):
         return str(payload.get("text") or "")
     return ""

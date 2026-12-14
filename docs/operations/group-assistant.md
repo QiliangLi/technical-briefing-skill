@@ -33,6 +33,20 @@ python briefing.py assistant status                  # self_check.ok 应为 true
 状态目录是旧版本建的也没关系：任何 `assistant` 命令打开台账时，会补上旧台账
 缺的列，不删也不改写已有的数据。
 
+lark-cli 装在 nvm 管理的 node 下面时，非交互的 shell 和登录项的 PATH 里都没有
+它（nvm 只在 `.zshrc` 里加载）。写一个自己设 PATH 的包装脚本，用
+`lark_cli: <脚本的绝对路径>` 写进被忽略的本地配置
+`workspace/assistant/config.local.yaml`。脚本放在 `workspace/assistant/bin/` 下：
+
+```sh
+#!/bin/sh
+for dir in "$HOME"/.nvm/versions/node/*/bin; do
+    if [ -x "$dir/lark-cli" ]; then PATH="$dir:$PATH" exec "$dir/lark-cli" "$@"; fi
+done
+echo "lark-cli was not found under $HOME/.nvm/versions/node" >&2
+exit 127
+```
+
 把机器人拉进部门群之前，先在群里说明两件事：它会读取群里的全部消息；这些
 内容会去掉名字后交给模型判断，讨论到而日报没覆盖的方向会私聊报给你。
 
@@ -50,6 +64,22 @@ python briefing.py assistant status
 - 停止的顺序是先关每个消费子进程的 stdin，过 10 秒还没退再发 SIGTERM，最后
   `lark-cli event stop` 关事件总线。不要 `kill -9`：总线会留在后台，要手动关。
 - 进程启动时读一次白名单，改了白名单要重启才生效。
+
+### 登录自启
+
+进程没有任何守护，电脑重启后要有人启动。2026-11-30、12-01、12-06、12-09 四次
+重启后它都停到了有人发现为止，最长的一次停了四天半。本机为此装了一个登录项：
+`~/Library/LaunchAgents/local.technical-briefing.assistant.plist`。
+
+- 登录后自动启动；异常退出后至多每五分钟拉起一次。
+- `assistant stop` 仍然能停掉它，要到下次登录或手动 `serve --detach` 才会再启动。
+- 装它的命令：`launchctl bootstrap gui/$(id -u) <plist 路径>`；彻底停用：
+  `launchctl bootout gui/$(id -u)/local.technical-briefing.assistant`。
+- 第一次由它启动时，系统会问是否允许 Python 访问「文稿」文件夹，因为仓库在
+  `~/Documents` 下面。点一次允许即可；没点之前进程停在启动的第一步，`status`
+  里看不到它。
+- 它只管常驻进程。电脑睡眠时什么都跑不了；没点名的讨论仍要有一个开着的会话
+  来执行判断。
 
 ## 会话循环
 
@@ -106,6 +136,9 @@ python briefing.py assistant status
 新一期日报发布后，进程排一个提醒任务：这一期的条目和本期判断，对着群里最近
 十四天的讨论。会话挑至多三条和你们的工作直接相关的，每条一句「对你们意味着
 什么」，作为一条独立消息发进群里。没有相关的就不发。每期至多一次。
+
+提醒发到白名单里的第一个群，只对照这个群自己的讨论，别的群里说了什么不算。
+这个群还没有人讨论过，就不排任务，这一期没有提醒。
 
 ## 每周的 Idea 卡片
 
@@ -167,6 +200,10 @@ python briefing.py feedback status
 | 点名了但不回答 | 回答被关了，群不在白名单，或消息是半小时前的旧消息 | `assistant status` 看 `policy` 和 `chats` |
 | 接话里的事实说得不对 | 会话写的接话失实，程序只校验数字和引用 | 对那条回复点 👎；用 `review` 找到对应的决策，改提示词 |
 | 实传脚本以你的身份发送失败 | 用户授权过期（七天） | `lark-cli auth login` 重新授权；只影响实传，不影响机器人 |
+| 进程没在跑，`service.stopped_at` 约在开机的时间 | 电脑重启了，之后没人启动 | `serve --detach`；装「登录自启」一节里的登录项 |
+| 启动后 `consumers` 是空的，或日志里有 `lark-cli could not be run` | lark-cli 不在这个环境的 PATH 里 | 用「首次启用」一节里的包装脚本，把 `lark_cli` 指过去 |
+| `backfill` 里 `failed: true`，`error` 是 `'list' object has no attribute 'get'` | 旧版本读不懂助手自己发的富文本消息，群主频道里有了第一条这样的消息之后，每一轮补历史都会失败 | 升级到修复后的版本并重启，下一轮补历史即恢复；期间漏掉的事件读不回来 |
+| 由登录项启动的进程一直不发布状态 | 系统在等「文稿」文件夹的访问授权 | 在弹窗里点允许 |
 
 ## 验证
 
