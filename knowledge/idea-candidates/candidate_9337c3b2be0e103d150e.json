@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_9337c3b2be0e103d150e",
+  "identity": {
+    "problem_key": "byte_drift_silently_zeroes_prompt_cache_hits",
+    "mechanism_key": "break_code_audit_semantics_preserving_rewrite",
+    "target_key": "multi_turn_agent_prompt_cache_reuse"
+  },
+  "idea_type": "solution_concept",
+  "title": "字节漂移静默清零多轮Agent提示词缓存命中：断点审计加语义保持重写的前置修复与字节精确KV压缩",
+  "problem": "多轮Agent调用中，时间戳、键序等字节级漂移会把提示词缓存命中率静默打到0：请求不报错、难以察觉，却按未命中全额重算计费；漂移点分散在请求载荷各处，缺系统化的断点定位与修复手段。跨域KV传输侧，BF16 KV张量的通用压缩比停在1.29×量级，且压缩是否抵得过广域链路成本缺判据。",
+  "hypothesis": "若在复用前对请求序列按断点类别审计并用语义保持重写修复字节漂移，多轮调用的提示词缓存命中率可从0恢复到接近正常（demo修复10轮后0.00%升至87.71%），全额重算计费随之消失；对需传输或存储的KV张量，先按字节平面拆分再做无损压缩并以往返逐字节校验兜底，可在保持输出不变的同时把BF16压缩比由1.29×提到1.60×，且仅当实际链路带宽高于break-even阈值（0.054/0.100 GB/s）时压缩传输才划算，低于则保留FullKV。",
+  "mechanism": "两半机制。修复半：按7种break code审计请求序列，把缓存前缀失配定位到具体字节漂移类别（时间戳、键序等），再对请求做语义保持重写消除漂移，使前缀恢复可复用。压缩半：KVZ1把KV张量拆成字节平面后交Zstd压缩，往返校验保证逐字节相等；以break-even带宽阈值判断压缩是否抵得过链路成本。两半合起来构成跨域前缀复用与KV传输前的前置检查：先审计字节稳定性，再按带宽判据决定是否压缩传输。",
+  "target": "多轮Agent调用的提示词缓存复用路径（前缀命中）；跨域前缀复用与跨域KV传输决策把它用作传输前的字节稳定性审计与压缩ROI判据。",
+  "expected_effect": "修复10轮demo后提示词缓存命中率由0.00%升至87.71%，全额重算计费消失；BF16压缩比由1.29×升至1.60×，break-even带宽0.054/0.100 GB/s（128/512 token前缀实测）。跨域前缀复用前的字节审计收益与真实WAN下的压缩ROI无实测，属待验证推断。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-15",
+    "rationale": "单条已发布记录同时给出问题（字节漂移把多轮Agent提示词缓存命中静默清零并全额重算计费）、可解释机制（7类断点审计加语义保持重写；字节平面加Zstd逐字节校验的无损压缩与break-even带宽判据）、目标对象（多轮Agent提示词缓存复用路径与跨域KV传输前置检查）与可检验效应（命中率0.00%升至87.71%、压缩比1.29×升至1.60×、break-even带宽0.054/0.100 GB/s）。"
+  },
+  "evidence": [
+    {
+      "item_id": "32514fad59868d580b713297",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14019v1"
+      ],
+      "reason": "KVBytePack单条记录同时给出修复与压缩两半的实测：字节漂移（时间戳、键序）把多轮Agent提示词缓存命中静默打到0并全额重算计费；按7种break code审计加语义保持重写，修复10轮demo后命中率由0.00%升至87.71%；KVZ1字节平面拆分加Zstd、往返校验逐字节相等，BF16压缩比由1.29×升至1.60×，break-even带宽0.054/0.100 GB/s。边界：压缩比取自历史语料50单元，ROI不含传输与计算重叠，阈值仅在128/512 token前缀实测。",
+      "independence_group": "arxiv:2612.14019"
+    }
+  ],
+  "evidence_item_ids": [
+    "32514fad59868d580b713297"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.14019v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.14019"
+  ],
+  "unknowns": [
+    "压缩比取自历史语料50单元，真实Agent负载下字节平面压缩比的分布未知",
+    "ROI不含传输与计算重叠，break-even阈值仅在128/512 token前缀实测，其他前缀长度与重叠场景下的判据外推未验证",
+    "语义保持重写在更长会话与多类漂移并发时的修复率、改写副作用与重写开销未知",
+    "跨域前缀复用前审计字节稳定性的收益、break-even带宽判据在真实WAN配置下的有效性均无实测",
+    "单一独立来源组（arXiv 2612.14019v1一篇论文），无独立复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在带时间戳、键序等字节漂移的多轮Agent请求轨迹上运行break code审计与语义保持重写，对比修复前后提示词缓存命中率；对同一语料的BF16 KV张量做字节平面拆分加Zstd压缩并往返逐字节校验，在仿真跨域链路带宽/时延档位上测算压缩传输相对FullKV的break-even带宽。",
+    "inputs": [
+      "带时间戳、键序等字节漂移、修复前命中率近0的多轮Agent请求轨迹",
+      "对应会话的BF16 KV张量样本（128/512 token前缀及其他长度）",
+      "仿真跨域链路的带宽与时延档位"
+    ],
+    "baselines": [
+      "不审计不修复的原始请求序列（命中率0、全额重算计费）",
+      "未压缩FullKV跨域传输",
+      "BF16直接Zstd（不经字节平面拆分，压缩比1.29×）"
+    ],
+    "metrics": [
+      "修复前后提示词缓存命中率",
+      "KV压缩比与压缩往返逐字节一致率",
+      "break-even带宽与实测链路带宽比较",
+      "全额重算计费成本差额"
+    ],
+    "support_criteria": [
+      "修复后命中率显著回升（demo口径0.00%升至87.71%量级）且请求语义保持",
+      "压缩往返逐字节相等",
+      "实测链路带宽高于break-even阈值时，压缩传输的时延与字节成本优于FullKV"
+    ],
+    "reject_criteria": [
+      "语义保持重写破坏请求语义或修复后命中率无显著回升",
+      "压缩往返不逐字节相等，或实测带宽下压缩传输不优于FullKV"
+    ],
+    "limitations": [
+      "原始证据为10轮demo与50单元历史语料，阈值仅在128/512 token前缀实测",
+      "ROI不含传输与计算重叠；本验证计划仅为建议，未执行任何实验"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应完整，但证据只有单一独立来源组（arXiv 2612.14019v1一篇论文），压缩比取自50单元历史语料、ROI不含传输与计算重叠、阈值仅在128/512 token前缀实测，缺独立支持与更广适用边界，记deferred等待人工晋升。",
+  "related_candidate_ids": [
+    "candidate_16051594197fb7f0b20a",
+    "candidate_a19073a6366a4e6763f4"
+  ],
+  "related_idea_ids": [
+    "idea_ccd7c31638762666a2c6"
+  ],
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_7c2f9247063d1c2410e3",
+      "issue_date": "2026-12-15",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可检验效应完整，但证据只有单一独立来源组（arXiv 2612.14019v1一篇论文），压缩比取自50单元历史语料、ROI不含传输与计算重叠、阈值仅在128/512 token前缀实测，缺独立支持与更广适用边界，记deferred等待人工晋升。",
+      "evidence_item_ids": [
+        "32514fad59868d580b713297"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

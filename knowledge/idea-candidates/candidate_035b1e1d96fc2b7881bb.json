@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_035b1e1d96fc2b7881bb",
+  "identity": {
+    "problem_key": "in_kernel_comm_fusion_applicability_domain_unmapped",
+    "mechanism_key": "node_scoped_collective_primitive_bounded_fusion_layering",
+    "target_key": "tp_moe_llm_comm_fusion_implementations"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "单kernel通信融合的适用域由节点内硬件集合通信原语划定：原语域内单kernel吸收，跨节点退到融合库加SM角色划分",
+  "problem": "把集合通信吸收进计算kernel是隐藏LLM训练与推理通信开销的主要路线，但单kernel融合在哪里可行、在哪里失效缺少统一判据；互联评估若只看物理带宽而不区分软件栈融合粒度与硬件原语覆盖域，就会误判通信隐藏收益的适用范围。",
+  "hypothesis": "若单kernel通信吸收的适用域由底层硬件集合通信原语的覆盖域决定——节点内由Multimem（NVLink域）或XGMI对称内存（单机域）等节点级原语承载kernel内通信，跨节点没有对应单kernel原语、须退到融合kernel库加SM计算/通信角色划分与RDMA代理——则通信隐藏收益应呈现随域分层的结构：原语域内单kernel融合稳定兑现端到端收益，跨节点同一机制失效并需换路线。",
+  "mechanism": "按硬件原语覆盖域分层的融合路线：节点内，FuseFlow在persistent CTA内按warp specialization分工把GEMM、ReduceScatter、归一化与AllGather融合为单kernel、用Multimem指令做RS与AllGather；AMD KOSMOS把通信与计算放进一个持久内核、工作组按消费需求队列切换角色，MoE路由不下设备、基于XGMI对称内存。跨节点，mKernel以融合kernel库在tile粒度重叠计算、节点内NVLink与节点间RDMA，SM分为计算与通信角色由片上控制器运行时调优、host proxy直连RDMA verbs。三条记录各自的原语边界（Multimem PTX不适用跨节点、KOSMOS仅单机验证且依赖XGMI对称内存、mKernel跨节点走库级融合加SM划分）共同划定该分层结构。",
+  "target": "LLM训练与推理中的TP/EP通信融合实现选型：单kernel融合（Multimem/XGMI原语域内）与融合kernel库加SM角色划分（跨节点）两类路线的适用域判定。",
+  "expected_effect": "原语域内单kernel融合：FuseFlow算子级对非重叠基线最高1.84倍、端到端时延1.04–1.28倍、吞吐最高1.31倍、调优时间最多降153.3倍；KOSMOS稠密训练47项非OOM实测全胜Transformer Engine（1.097–1.280倍）、MoE代理训练全配置胜DeepEP（1.29–1.83倍）。跨节点库级融合：mKernel在两个16-GPU H200集群上GEMM+AllReduce最高1.72倍、Ring Attention 1.88倍，但最差SM划分比最优慢约25倍。超出原语域延续单kernel路线的收益未有任何记录支持。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-15",
+    "rationale": "Synthesis任务（ai_chip_accelerator，2026-12-15）以触发记录7c9bb7799210698a698e05ff（FuseFlow，2026-12-15）为起点，联合已发布记录cde299eee2cdf91e887aa338（mKernel，2026-10-14）与c7d7374408bb50f29a003d5d（KOSMOS，2026-11-09）查找跨记录联合机理：三条记录的机制与边界共同支持『单kernel通信融合的适用域由节点级硬件集合通信原语划定，跨节点退到融合库加SM角色划分』的分层判据——FuseFlow明确Multimem PTX不适用跨节点、KOSMOS仅单机验证且依赖XGMI对称内存、mKernel给出跨节点的库级融合替代路线——该判据无任何单条记录陈述，构成跨期合成（三个发布期、三篇不同arXiv论文）。触发项的persistent CTA warp specialization融合机制已由同期Direct候选candidate_3488707081f16262344e承载，本候选取其原语域边界要素而非重复立项。"
+  },
+  "evidence": [
+    {
+      "item_id": "cde299eee2cdf91e887aa338",
+      "issue_date": "2026-10-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.13585v1"
+      ],
+      "reason": "《mKernel跨节点融合kernel重叠计算与RDMA通信》提供跨节点一腿的证据：融合kernel库在tile粒度重叠计算、节点内NVLink与节点间RDMA，SM分为计算与通信角色由片上控制器运行时调优、host proxy直连RDMA verbs，两个16-GPU H200集群上GEMM+AllReduce最高1.72倍、Ring Attention 1.88倍，最差SM划分比最优慢约25倍；边界为自适应SM划分仅单节点验证、IBGDA无增益结论依赖其verbs实现。单版本arXiv预印本，独立分组arxiv:2609.13585。该记录同时是candidate_1d1441e8fb197951eb05的内核内自适应划分控制点证据，本候选取其跨节点库级融合路线要素。",
+      "independence_group": "arxiv:2609.13585"
+    },
+    {
+      "item_id": "c7d7374408bb50f29a003d5d",
+      "issue_date": "2026-11-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.07477v1"
+      ],
+      "reason": "《AMD KOSMOS：自调度持久内核融合通信与计算加速MI350训练》提供节点内训练一腿的证据：通信与计算同驻一个持久内核，工作组按消费需求队列在通信与矩阵计算角色间动态切换，MoE路由不下设备、基于XGMI对称内存，稠密训练47项非OOM实测全胜Transformer Engine（1.097–1.280倍）、MoE代理训练全配置胜DeepEP（1.29–1.83倍）；边界为仅单机验证、依赖XGMI对称内存、RDMA与多节点验证待后续。单版本arXiv预印本，独立分组arxiv:2611.07477。",
+      "independence_group": "arxiv:2611.07477"
+    },
+    {
+      "item_id": "7c9bb7799210698a698e05ff",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.16414v1"
+      ],
+      "reason": "《FuseFlow把GEMM、归一化与TP通信融合为单kernel》提供本期触发项与节点内推理一腿的证据：persistent CTA内按warp specialization分工把GEMM、ReduceScatter、归一化与AllGather融合为单kernel，Multimem指令做RS与AllGather通信，算子级对非重叠基线最高1.84倍、端到端时延1.04–1.28倍、吞吐最高1.31倍、调优时间最多降153.3倍；边界为仅支持单机intra-node TP、Multimem PTX不适用跨节点、小输入收益收窄。单版本arXiv预印本，独立分组arxiv:2612.16414。",
+      "independence_group": "arxiv:2612.16414"
+    }
+  ],
+  "unknowns": [
+    "分层判据未被任何单条记录跨域验证：节点内与跨节点两腿各自来自不同负载、厂商与代际，无同台对照",
+    "Multimem与XGMI对称内存之外的节点内原语是否服从同一判据未考察",
+    "mKernel最差SM划分比最优慢约25倍：跨节点路线对划分决策质量的敏感度阈值未刻画",
+    "小输入下FuseFlow收益收窄：原语域内融合收益随负载规模的边界未量化",
+    "三条记录分别为三篇独立arXiv v1预印本，缺独立复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在自有单机多卡与两节点环境对同一TP/MoE负载分别运行单kernel融合（Multimem路径）与融合库路线（SM角色划分加RDMA代理），测量通信隐藏收益随节点域内/跨节点的变化，并验证Multimem路径跨节点展开时的失效方式。",
+    "inputs": [
+      "自有单机多卡与两节点GPU环境（Hopper档位优先）",
+      "FuseFlow式persistent CTA单kernel融合实现与Multimem路径",
+      "mKernel式融合kernel库或等效的SM划分加RDMA代理实现",
+      "TP/MoE LLM推理与训练负载"
+    ],
+    "baselines": [
+      "非融合的分离通信基线（NCCL/DeepEP等）",
+      "单kernel融合在跨节点配置下的强行展开",
+      "物理带宽理论值对照（区分软件融合粒度贡献）"
+    ],
+    "metrics": [
+      "端到端时延与吞吐随节点域的变化",
+      "单kernel融合跨节点时的失效模式与代价",
+      "SM角色划分质量对跨节点路线的影响",
+      "调优时间成本"
+    ],
+    "support_criteria": [
+      "节点域内单kernel融合稳定兑现收益、跨节点同一机制失效或需换路线的分层结构与三条记录一致",
+      "跨节点场景下库级融合路线相对单kernel强行展开的优势可复现"
+    ],
+    "reject_criteria": [
+      "Multimem式原语在跨节点或非NVLink域仍稳定兑现收益，分层判据不成立",
+      "两域收益差异落在测量噪声内或可被物理带宽差异完全解释"
+    ],
+    "limitations": [
+      "本验证计划仅为建议，未执行任何测量",
+      "判据依赖当前三条记录的硬件代际，出现跨节点组播类新原语后需重划边界",
+      "覆盖TP/EP通信融合，不含通信压缩与同步消除类替代路线"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "三条独立arXiv分组、跨2026-10-14、2026-11-09与2026-12-15三个发布期，问题（融合适用域未判定导致互联与软件栈收益误评）、机制（按节点级原语覆盖域分层的融合路线）与目标（TP/EP通信融合实现选型）齐备，身份三元组与既有候选及Idea含义不同：candidate_1d1441e8fb197951eb05主张跨并行轴通信作为一等调度角色与控制点-变化源匹配的训练调度原则、不涉及Multimem/XGMI原语域划界，candidate_4486198d73765446c164主张持久内核内动态角色切换且不分域，idea_46f7dbdd677133518d37是MoE通信-计算SM争用的显式分区，同期Direct候选candidate_3488707081f16262344e只承载FuseFlow单记录机制。记deferred的原因：分层判据未被任何单条记录跨域验证，节点内与跨节点两腿来自不同负载、厂商与代际，且与candidate_1d1441e8fb197951eb05共享两条证据记录，血缘归属需人工判定。",
+  "related_candidate_ids": [
+    "candidate_3488707081f16262344e",
+    "candidate_1d1441e8fb197951eb05",
+    "candidate_4486198d73765446c164"
+  ],
+  "related_idea_ids": [
+    "idea_46f7dbdd677133518d37"
+  ],
+  "first_seen_issue": "2026-10-14",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_035b1e1d96fc2b7881bb",
+      "issue_date": "2026-12-15",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Synthesis任务以三条独立记录联合成立：FuseFlow与KOSMOS的原语边界（Multimem不适用跨节点、依赖XGMI仅单机）加mKernel的跨节点库级融合路线，共同支持『单kernel通信融合适用域由节点级原语划定』的分层判据，无单条记录陈述该判据；但判据未跨域同台验证且与既有跨轴调度候选共享证据，血缘待人工判定，记deferred。",
+      "evidence_item_ids": [
+        "cde299eee2cdf91e887aa338",
+        "c7d7374408bb50f29a003d5d",
+        "7c9bb7799210698a698e05ff"
+      ],
+      "actor": "agent"
+    }
+  ],
+  "evidence_item_ids": [
+    "cde299eee2cdf91e887aa338",
+    "c7d7374408bb50f29a003d5d",
+    "7c9bb7799210698a698e05ff"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2609.13585v1",
+    "https://arxiv.org/abs/2611.07477v1",
+    "https://arxiv.org/abs/2612.16414v1"
+  ],
+  "independence_groups": [
+    "arxiv:2609.13585",
+    "arxiv:2611.07477",
+    "arxiv:2612.16414"
+  ]
+}

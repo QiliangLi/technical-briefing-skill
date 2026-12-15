@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_65bae0f757d16fe972af",
+  "identity": {
+    "problem_key": "kv_optimization_production_transfer_gap",
+    "mechanism_key": "dsl_compiled_plugin_codegen",
+    "target_key": "unmodified_vllm_sglang_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "KV cache优化的DSL编译插件通道能在零改动生产引擎上保持吞吐收益并大幅压低集成成本，且该结论可第三方复现而非仅作者原型成立",
+  "problem": "KV cache优化（量化、稀疏化、保留策略等）长期难进vLLM、SGLang等生产引擎：KVCC统计上游手写集成仅覆盖其14种方法中的7种，逐方法逐引擎手写集成代码成本高（较插件多22–631×）；Allotrope已以统一策略承载层给出第一条转化路径，KVCC再以DSL与编译器给出第二条，但后者的全部数字出自作者原型评测、无第三方复现——编译通道在第三方与自有负载上是否成立，决定KV优化进入生产引擎的主流通道形态。",
+  "hypothesis": "编译通道的收益与低成本可复现：(a)第三方复现下插件在vLLM与SGLang上零改动运行且吞吐匹配或超过对应手写集成；(b)插件代码量优势（较手写集成少22–631×）在新方法、新引擎上维持，接入新优化只需编译加每引擎一次的基本操作实现；(c)端到端收益主要来自显存节省而非解码提速（4-bit方法每步解码慢于BF16），收益在高并发显存受限负载上保持、在低显存压力场景收窄。若(a)不成立，编译通道只是原型演示，KV优化进生产引擎仍须手写集成或统一策略承载层。",
+  "mechanism": "运行时以DSL表达KV cache优化并提供代数重写、冗余消除、核选择与算子融合，把优化编译为引擎插件程序；内存按kept-token上限而非最大上下文规划；attention等基本操作每引擎以插件实现一次，优化本体不触碰引擎源码，从而同时保住引擎级优化与低集成成本。",
+  "expected_effect": "若成立，新KV cache优化进入vLLM/SGLang的工程成本从逐方法逐引擎手写降为编译加一次性原语适配，与Allotrope式统一策略承载层并行互补，研究到生产的转化从工程问题变成编译问题；若不成立，各优化仍须手写集成，serving侧接入决策不变。",
+  "topic_ids": [
+    "ai_infra_horizontal"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "8fbad210452f48990d22f87d",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.16243v1"
+      ],
+      "reason": "14种方法共282行插件代码在vLLM/SGLang双引擎零改动运行，代码较手写集成少22–631×，吞吐匹配或超过全部6个手写集成与Vortex、无集成方法最高3.3×——编译通道可行性与上限的首个已发布证据；但同一记录自述结论出自作者原型评测、无第三方复现，4-bit方法每步解码仍慢于BF16、端到端收益来自省内存，可复现性与负载边界构成可证伪假设。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "全部数字出自作者原型评测，无第三方复现，282行/14法与吞吐优势能否独立复现未知",
+    "4-bit方法每步解码慢于BF16，高并发显存受限与低显存压力两类负载下的端到端收益边界未测",
+    "编译通道与prefix caching及Allotrope式统一策略承载层的交互未测，两条通道能否叠加未知",
+    "每引擎基本操作实现在更多引擎与其他硬件上的工作量与收益衰减未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "固定版本的vLLM与SGLang各一套，从KVCC已编译方法中选高比特与低比特各1–2个代表方法，另选1个未收录的KV cache优化以DSL改写并编译为插件",
+    "inputs": [
+      "自有模型权重与真实serving负载trace（按显存压力分高/低两档）",
+      "BFCL-v3类通用能力评测集与自有任务评测集",
+      "KVCC开源插件代码与14种方法清单"
+    ],
+    "baselines": [
+      "引擎原生单一精度KV cache（BF16）",
+      "对应手写集成与Vortex的同配置实测",
+      "Allotrope统一策略承载层的同配置实测"
+    ],
+    "metrics": [
+      "吞吐、TPOT与显存占用相对BF16基线之比",
+      "插件与对应手写集成的吞吐差",
+      "精度分数相对BF16基线的降幅",
+      "插件代码行数与每引擎原语实现的接入工时"
+    ],
+    "support_criteria": [
+      "第三方环境下至少2个方法零改动运行且吞吐不低于对应手写集成",
+      "未收录方法仅需编译加每引擎一次原语实现即可接入",
+      "高显存压力负载下端到端收益保持且精度降幅低于预设阈值"
+    ],
+    "reject_criteria": [
+      "复现吞吐低于对应手写集成",
+      "零改动运行需修改引擎源码",
+      "高显存压力负载上省内存收益仍无法抵消每步解码劣势"
+    ],
+    "limitations": [
+      "结论当前限于vLLM/SGLang两引擎与作者原型评测",
+      "长上下文与输出质量影响未完整评估",
+      "其他硬件平台未覆盖"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_ed51e649e4e33bd3f96f",
+      "issue_date": "2026-12-15",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "KVCC给出KV优化进生产引擎第二条转化路径的首个已发布结果（双引擎零改动、282行/14法、吞吐匹配或超过手写集成），但作者自述无第三方复现且4-bit每步解码慢于BF16——可复现性与负载边界构成可证伪假设；其机制（DSL编译插件）与已建档的统一策略承载层Idea（策略后端解耦）不同，按不同身份建档置为seed。",
+      "evidence_item_ids": [
+        "8fbad210452f48990d22f87d"
+      ]
+    }
+  ]
+}

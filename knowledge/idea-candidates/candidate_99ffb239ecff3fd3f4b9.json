@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_99ffb239ecff3fd3f4b9",
+  "identity": {
+    "problem_key": "pre_query_kv_compression_ignores_projection_sharing",
+    "mechanism_key": "projection_aware_tied_untied_dual_quantization",
+    "target_key": "cross_region_kv_transfer_payload"
+  },
+  "idea_type": "solution_concept",
+  "title": "投影共享感知的tied/untied双机制量化：不知提问也保留全部KV位置，128K逻辑KV降至BF16的19.6%–27.6%",
+  "problem": "文档问答要在提问前压缩并跨域传输128K长上下文KV缓存而不知问题所在：按查询相关性分配比特或驱逐都不可行；等预算量化基线（如2-bit KIVI）对dense与共享投影MoE用同一机制、不区分投影是否共享，进一步浪费比特预算；全精度KV体积则压垮跨域链路。",
+  "hypothesis": "若在提问前压缩时保留全部缓存位置、按投影是否共享在tied与untied两套量化机制间选择、以逐块共线对齐挑选候选表示并无校准地跨通道与位置分配比特，则128K下逻辑KV可降至BF16的19.6%–27.6%，等预算attention输出NMSE显著低于2-bit KIVI，且链路带宽低于理想FP8传输的38.9%（dense）/46.1%（MoE）时压缩跨域传输回本。",
+  "mechanism": "按块共线对齐在候选表示间选择；dense模型K/V投影独立全走untied机制、共享投影MoE全走tied机制；前缀query缺席时无校准地跨通道与位置分配bit；流式处理持续增长的KV且不驱逐任何缓存位置。",
+  "target": "跨域传输前的128K长上下文KV载荷：dense与共享投影MoE模型的K/V缓存量化格式与传输体积。",
+  "expected_effect": "名义384 B/tok/head预算下attention输出NMSE较等预算2-bit KIVI降64.8%（dense）/81.2%（MoE）；128K下逻辑KV占BF16的19.6%–27.6%；按逻辑字节折算传输量削减72.4%–80.4%；链路带宽达到理想FP8传输的38.9%（dense）/46.1%（MoE）及以上时压缩传输不再划算。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-15",
+    "rationale": "单条已发布记录同时给出具体问题（提问前不知查询的KV压缩与跨域传输体积）、可解释机制（按投影共享选tied/untied双机制、逐块共线对齐、免校准跨通道与位置分配bit且保留全部位置）、目标对象（128K长上下文KV载荷与传输体积）与可检验效应（等预算NMSE对比与链路带宽回本线）。"
+  },
+  "evidence": [
+    {
+      "item_id": "e915a6cf98938849720d5cd7",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.16389v1"
+      ],
+      "reason": "Trans-KV给出提问前KV压缩的完整机制与量化结果：保留全部缓存位置、按投影是否共享选tied/untied双机制、逐块共线对齐选候选表示、前缀query无校准地跨通道与位置分配bit，128K逻辑KV占BF16的19.6%–27.6%、等预算NMSE较2-bit KIVI降64.8%/81.2%，并给出跨域传输回本线38.9%/46.1%。",
+      "independence_group": "arxiv:2612.16389"
+    }
+  ],
+  "evidence_item_ids": [
+    "e915a6cf98938849720d5cd7"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.16389v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.16389"
+  ],
+  "unknowns": [
+    "传输削减72.4%–80.4%是逻辑字节折算的估算，无真实网络实验，端到端收益未验证",
+    "参考解码器反慢于BF16，落地解码与量化开销未与基线对齐比较",
+    "结果基于Gemma-4一系（dense与共享投影MoE），其他架构、规模与长度泛化未验证",
+    "免校准跨通道与位置分配bit在查询高度局部化任务上的质量损失未刻画",
+    "回本线38.9%/46.1%依赖理想FP8带宽假设，不同链路带宽与并行度下的适用区域未测"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "选一个开源dense模型与一个共享投影MoE模型，在128K长上下文文档问答设定下实现按投影共享选择的tied/untied流式量化，并与BF16及等预算2-bit KIVI对比",
+    "inputs": [
+      "128K长上下文文档集与下游问答查询集",
+      "dense与共享投影MoE模型的K/V缓存",
+      "等预算2-bit KIVI量化配置",
+      "受控限速链路（模拟或真实广域）"
+    ],
+    "baselines": [
+      "BF16全精度KV",
+      "等预算2-bit KIVI",
+      "BF16 KV裸传（同链路）"
+    ],
+    "metrics": [
+      "attention输出NMSE",
+      "下游问答准确率与检索命中率",
+      "逻辑KV字节占BF16比例",
+      "真实链路传输时延与带宽占用",
+      "解码吞吐与首token时延"
+    ],
+    "support_criteria": [
+      "等预算下attention输出NMSE显著低于2-bit KIVI且下游质量损失在预设容差内",
+      "受控链路实测传输时延下降与逻辑字节折算一致（不低于估算值的一半）"
+    ],
+    "reject_criteria": [
+      "等预算下游质量不优于2-bit KIVI",
+      "真实链路传输收益与逻辑字节折算严重背离或被编解码与解码开销抵消"
+    ],
+    "limitations": [
+      "单条证据、单一arXiv来源、无独立复现",
+      "论文自身报告参考解码器慢于BF16，复现需先补齐解码开销基线",
+      "回本线为理想FP8带宽假设下的解析阈值"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "新建候选：机制与效应完整，但为Direct单证据、单一独立来源组，且传输收益为逻辑字节折算估算、无真实网络实验、参考解码器反慢于BF16，缺独立支持与真实链路适用边界，记deferred。",
+  "related_candidate_ids": [
+    "candidate_a1008f40dbda996d4400",
+    "candidate_e5563020923e9d940d63",
+    "candidate_c20150e31dbc8040bdac"
+  ],
+  "related_idea_ids": [
+    "idea_d994d97852383184acfe"
+  ],
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_9ecc91496fe5a01277cd",
+      "issue_date": "2026-12-15",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：提问前压缩的四要素完整（不知查询的压缩问题、投影共享感知双机制量化、跨域传输KV载荷、等预算NMSE与回本线），但仅有单一独立来源组且传输收益为字节折算估算、参考解码器反慢于BF16，缺独立支持与真实链路边界，记deferred。",
+      "evidence_item_ids": [
+        "e915a6cf98938849720d5cd7"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

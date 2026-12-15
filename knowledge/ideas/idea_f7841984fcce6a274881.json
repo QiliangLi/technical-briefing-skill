@@ -384,6 +384,22 @@
         "https://arxiv.org/abs/2612.15197v1"
       ],
       "reason": "UnifiedKV把冷KV池化到配对prefill HBM、容量感知调度用实时余量决定KV位置，稀疏MoE长上下文峰值SLO goodput较vLLM-DP8达1.49-1.77倍、P90 TTFT从96秒降至51秒，且证明朴素高复用转移适得其反——支持『并非总该完整传输KV、按实时余量选择KV位置』的交叉点前提，并给出容量余量作为位置选择输入的实例（池化与检索限于节点内NVLink域、跨节点路径未量化、限MLA+DSA稀疏MoE）。"
+    },
+    {
+      "item_id": "60d3e09926d47e92c4078f91",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.17590v1"
+      ],
+      "reason": "BRACE把『传KV加选择性修复』与『传文本让接收方重新prefill』的权衡给出误差界与首个已发布带宽门限：在线虚拟队列约束长期平均失真、按预算最小化通信加修复重算成本，加载A100池峰值SLO goodput达TEXT的1.73倍、p95 TTFT从341降至117毫秒，44.8 Gb/s门限以下文本传输占优——直接支持『传输与重算（含修复）的交叉点随带宽移动且须联合定价』，并把重算一侧从完整重prefill细化到选择性修复（面向多智能体消息级KV复用、多数加速为微基准或投影）。"
+    },
+    {
+      "item_id": "b364dbfee9cdef960265ab1a",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.16196v1"
+      ],
+      "reason": "BraidKV证明agentic负载KVCache溢出HBM后按每请求加载带宽需求（而非复用概率）跨HBM/DRAM/SSD切分放置，mean TTFT较vLLM改善1.1-5.9倍、SWE 300 RPM下Qwen3-30B等待加载占比26.9%→3.4%：把『带宽而非复用概率进入放置与调度决策』的交叉点逻辑从跨节点传输扩展到单机分层存储，同时抬高主机侧对照上界（平台为单机8卡、不涉及跨节点KV网络传输、收益依赖注意力架构）。"
     }
   ],
   "evidence_against": [],
@@ -393,7 +409,8 @@
     "网络侧KV传输与调度相对GPU侧覆盖度自适应稀疏解码基线（MOIRA单卡TPOT降2.2至2.5倍）、主机内存全量卸载基线（FlashOffloading 512k与1M序列仅双向卸载可服务）、放置架构基线（TKNP八节点KV容量约为DP的5倍、较DCP 1.53倍）、单卡KV内存调度基线（cμ-backfill平均时延9.47秒对vLLM默认35.49秒）与片上权重重生成单机化基线（FORGE释放28-29%参数显存、KV容量扩至1.2-2.6倍并消除跨机专家all-to-all）、带宽不敏感纯调度基线（TAILROLL不做跨引擎KV传输、rollout每步省23.6-33.9%、p95 TTFT最多降88.4%）与失效KV投机解码基线（Callo折叠47%重预填充未命中惩罚、收益不随100-400Gb/s接口变化）、scale-up内存池卸载基线（XM-Sparse匹配batch下TBT较PCIe基线降35.8%/45.8%、吞吐较HiSparse最高4.52倍，内存池为模拟且限于单节点、无TTFT与分位）、主机侧放置切换基线（Norn按上下文长度切换权重与KV cache放置及CPU/GPU计算分配并把切换迁移时间计入目标，输出固定32 tokens时较Pipelined Sharding最高快16.8倍、较oracle配置最高快4.2倍，batch size 1且不涉及网络）的增量收益尚无对照数据。",
     "带宽自适应压缩深度与容量-距离可行域作为调度输入的外推有效性未验证：HyCoInfer的RVQ深度选择限于整形带宽试验台、单模型单FPGA且无精度保持与P95，星上PDD/AFD为纯解析口径（AFD假设传输无重叠），到集群内多租户实测的迁移未经验证。",
     "模型侧跨层压缩后的残余字节作为传输量输入尚未验证：KVPath的GQA缓存减少67.19%至68.65%、MLA降至标准的45%至47%均为约0.6B参数上的解析缓存体积，无专用注意力内核与服务实测，压缩后残余字节在真实PD交接中占多少、交叉点如何随之下移均无数据。",
-    "换介质路线（TraCT以CXL共享内存统一KV交接与前缀复用，1P1D 100并发平均TTFT 422ms对LMCache 1086ms）在多P多D、共享介质不可达或CPU侧带宽（10.1GB/s）饱和时相对网络传输的交叉点位置未知。"
+    "换介质路线（TraCT以CXL共享内存统一KV交接与前缀复用，1P1D 100并发平均TTFT 422ms对LMCache 1086ms）在多P多D、共享介质不可达或CPU侧带宽（10.1GB/s）饱和时相对网络传输的交叉点位置未知。",
+    "BRACE的44.8 Gb/s传输-修复门限来自多智能体消息级KV复用的微基准或投影，在多租户、不同修复预算与真实跨节点链路下门限如何移动未验证。"
   ],
   "validation_plan": {
     "mode": "simulation",
@@ -429,7 +446,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-08-02",
-  "last_updated_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-15",
   "decision_log": [
     {
       "event_id": "idea_decision_4f7da6ed9342bd9a8339",
@@ -705,6 +722,18 @@
       "evidence_item_ids": [
         "1b08a290f08121f2013d47e3",
         "2704e695e858ec9b2c2651bd"
+      ]
+    },
+    {
+      "event_id": "idea_decision_b71fd2ac0f31e4bd6d4a",
+      "issue_date": "2026-12-15",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增失真预算化KV通信与修复的带宽门限（BRACE）与按带宽需求放置的主机分层实例（BraidKV）：交叉点假设获得首个已发布的传输-重算联合带宽阈值、修复重算成本进入定价目标，且『带宽需求而非复用概率』成为放置与调度输入；状态保持observing，传输、重算、就地与换介质在统一负载、并发端到端TTFT/TPOT与网络利用率口径下的完整对照仍缺失。",
+      "evidence_item_ids": [
+        "60d3e09926d47e92c4078f91",
+        "b364dbfee9cdef960265ab1a"
       ]
     }
   ]

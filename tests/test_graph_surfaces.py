@@ -424,9 +424,10 @@ def test_renderer_adapter_style_tables_and_vendored_cytoscape():
     assert output["failureReported"] is True
 
 
-# Node/edge counts track the recent3 window: last refreshed by the
+# Node/edge counts track the recent3 window: last changed by the
 # 2026-12-14 materialization (2026-11-18 and 2026-11-25 left the window,
-# 2026-12-09 and 2026-12-14 entered).
+# 2026-12-09 and 2026-12-14 entered) and re-verified unchanged by the
+# 2026-12-15 materialization (2026-12-07 left, 2026-12-15 entered).
 LENS_REPRO = {
     "topic": "agent_acceleration",
     "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (20, 23)},
@@ -588,11 +589,12 @@ def test_lens_layout_is_deterministic_and_has_no_coordinate_voids():
     # Calibrated against the largest honest layout extent: the evolution
     # lens at range=all spreads one lane per issue item (≈64px each), so
     # agent_acceleration with 159 timeline nodes already reaches 10240 as
-    # of the 2026-11-13 materialization, 11520 as of 2026-12-07 and 12160
-    # as of 2026-12-14 (level with cross_region at range=all); 12800
-    # leaves headroom for a few more issues while still catching
-    # global-index leakage (a leaked whole-graph row index would sit far
-    # above 100k units).
+    # of the 2026-11-13 materialization, 11520 as of 2026-12-07, 12160
+    # as of 2026-12-14 (level with cross_region at range=all) and 12480
+    # as of 2026-12-15; 12800 leaves headroom for about one more issue
+    # while still catching global-index leakage (a leaked whole-graph row
+    # index would sit far above 100k units), so re-calibrate the cap with
+    # its reasoning at the next materialization if it grows again.
     assert output["maxAbs"] < 12800, output["maxAbs"]
     assert output["violations"] == [], output["violations"]
 
@@ -657,10 +659,11 @@ def test_lens_layout_reports_honest_empty_states():
     # KV-state-readiness judgement and the 2026-12-14 issue cited tpn,
     # cross_region and memory_dsa items from its rack-level CXL judgement,
     # so tpn's judgements lens is populated again; that 2026-11-25 KV-cache
-    # judgement has since left the 2026-12-07/09/14 window, and no judgement
-    # in it cites an ai_infra_horizontal, dpu_inline or storage_media item,
-    # so those three judgements lenses are empty although their evolution
-    # lenses stay populated.
+    # judgement has since left the window (2026-12-09/14/15 after the
+    # 2026-12-15 materialization), and no judgement in it cites an
+    # ai_infra_horizontal, dpu_inline or storage_media item, so those three
+    # judgements lenses are empty although their evolution lenses stay
+    # populated.
     for key in [
         ("agent_acceleration", "evolution"),
         ("kv_management", "evolution"),
