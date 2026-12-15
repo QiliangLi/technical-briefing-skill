@@ -786,14 +786,22 @@ class Engine:
         return {"outcome": reason}
 
     def _reply_target(self, connection: Any, thread_key: str) -> str:
-        """The message a contribution replies to.
+        """Where a contribution goes: empty when it is typed into the chat, else the message it replies to.
 
-        The thread's root when a person wrote it or when the assistant knows
-        nothing about it (its own card). Otherwise the last message a person
-        wrote in the discussion: the platform refuses to reply to some message
+        A discussion people held in a thread is answered in that thread.
+        Standalone messages in the main channel form a discussion too, but a
+        member joining it types into the channel, as the others did. In a
+        thread: its root when a person wrote it or when the assistant knows
+        nothing about it (its own card), otherwise the last message a person
+        wrote there, because the platform refuses to reply to some message
         types, a system notice among them.
         """
 
+        held_in_thread = connection.execute(
+            "SELECT 1 FROM events WHERE thread_key=? AND is_bot=0 AND is_reply=1 LIMIT 1", (thread_key,)
+        ).fetchone()
+        if held_in_thread is None:
+            return ""
         root = thread_key.split(":", 1)[1]
         writer = connection.execute("SELECT is_bot FROM events WHERE message_id=?", (root,)).fetchone()
         if writer is None or not writer["is_bot"]:

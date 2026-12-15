@@ -147,9 +147,9 @@ def test_join_04_observe_records_what_it_would_say_and_sends_nothing(world):
     assert decision["draft"].startswith("日报库里有一条相关的：")
 
 
-def test_join_05_it_joins_with_a_framing_and_cited_documents_in_the_thread(world):
+def test_join_05_it_joins_with_a_framing_and_cited_documents_typed_into_the_channel(world):
     said = world.speak(KV)
-    assert (said["kind"], said["reply_to"], said["chat_id"]) == ("recommendation", "om_1", CHAT)
+    assert (said["kind"], said["reply_to"], said["chat_id"]) == ("recommendation", "", CHAT)  # hung under nothing
     assert said["text"] == (
         "日报库里有一条相关的：\n• 📄 **KV cache 分层卸载到内存与 SSD**（2026-10-01）：把冷 KV 卸载到内存后吞吐提升。 "
         f"[查看详情]({SITE}#archive?date=2026-10-01&item=aaaaaaaaaaaaaaaaaaaaaaaa)"
@@ -171,7 +171,17 @@ def test_join_15_a_notice_nobody_wrote_does_not_open_a_discussion(world):
     assert task["thread_key"] == f"{CHAT}:om_1"  # the discussion's first message, not the notice
     assert world.apply(task, world.contribution(task))["outcome"] == "said"
     world.flush()
-    assert world.transport.sent[-1]["reply_to"] == "om_1"
+    assert world.transport.sent[-1]["reply_to"] == ""  # typed into the channel; the notice is nobody's message to hang from
+
+
+def test_join_22_a_discussion_in_the_channel_is_answered_in_the_channel_and_one_in_a_thread_in_that_thread(world):
+    typed = world.speak(KV)
+    assert (typed["reply_to"], typed["chat_id"]) == ("", CHAT)
+
+    world.new_topic()
+    root = world.say("主频道的第一条")
+    said = world.speak(KV, root=root["message_id"])
+    assert said["reply_to"] == root["message_id"]
 
 
 def test_join_16_a_discussion_under_another_bots_message_is_replied_to_where_a_person_spoke(world):
@@ -200,7 +210,7 @@ def test_join_17_a_message_with_no_words_opens_no_discussion(world, text):
     assert [message["text"] for message in world.task_input(task)["messages"]] == [line for _, line in KV]
     assert world.apply(task, world.contribution(task))["outcome"] == "said"
     world.flush()
-    assert world.transport.sent[-1]["reply_to"] == "om_2"
+    assert world.transport.sent[-1]["reply_to"] == ""  # typed into the channel, so there is no message to hang from
 
 
 @pytest.mark.parametrize("text", ["666", "好", "哈哈[捂脸]", "ok"], ids=["digits", "one character", "words with an emoji", "letters"])
@@ -367,10 +377,10 @@ def test_gap_reports_wait_for_an_owner_and_keep_within_a_daily_budget(world):
 
 def test_join_09_a_dislike_silences_that_thread_and_mute_or_off_silence_everything(world):
     said = world.speak([(ALICE, "KV cache 卸载怎么做"), (BOB, "有没有人做过分层卸载"), (ALICE, "CXL 内存池呢")])
-    root = said["reply_to"]
+    assert said["reply_to"] == ""  # typed into the channel, so the next message simply joins the same discussion
     assert world.engine.on_reaction({"message_id": f"sent_{said['key']}", "emoji": "ThumbsDown", "operator_id": ALICE})["recorded"]
     world.advance(THREAD_MIN_INTERVAL_SECONDS + 1)
-    world.discuss([(BOB, "再来一句")], root=root)
+    world.discuss([(BOB, "再来一句")])
     world.advance(DEBOUNCE_SECONDS + 1)
     world.engine.sweep()
     assert world.reasons("ignored") == {"thread_muted"}

@@ -49,8 +49,10 @@ Rules for what you write:
 
 - `framing` is one or two sentences in the language of the discussion, at most
   200 characters. Open it from the discussion: copy the phrase it answers into
-  `quote`, verbatim from a message. Do not introduce yourself, do not describe
-  what you did, and do not put dates in it; the program adds them.
+  `quote`, verbatim from a message, and make clear in `framing` what it answers,
+  since the reply may stand in the channel rather than under that message. Do
+  not introduce yourself, do not describe what you did, and do not put dates in
+  it; the program adds them.
 - Every number in `framing` must appear in a cited document or in the
   discussion itself. Do not round, convert or estimate.
 - Titles, numbers and links in the reply are written by the program from the
