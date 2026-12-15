@@ -10,7 +10,7 @@ from assistant_support import ALICE, BASE, BOT, CHAT, FakeTransport, World
 from briefing_skill.assistant import lark
 from briefing_skill.assistant import service as service_module
 from briefing_skill.assistant.constants import INDEX_RETRY_SECONDS, MEMBERS_REFRESH_SECONDS, TICK_FAILURE_LIMIT
-from briefing_skill.assistant.retrieval import LexicalIndex
+from briefing_skill.assistant.retrieval import LexicalIndex, ensure_index
 from briefing_skill.assistant.service import AlreadyRunning, Service, overview, request_stop, self_check
 from briefing_skill.assistant.timeutil import iso
 from briefing_skill.utils import write_json
@@ -452,14 +452,20 @@ def test_status_reads_the_ledger_without_touching_the_process(world):
     assert report["self_check"]["ok"] and report["index"]["documents"] == world.index.n
 
 
+def publish_issue(world: World, date: str) -> None:
+    """One more issue in the published corpus, as a briefing run leaves it."""
+
+    index_path = world.root / "archive" / "index.json"
+    index = json.loads(index_path.read_text(encoding="utf-8"))
+    index["issues"].append({"date": date, "papers_file": f"issues/{date}/papers.json"})
+    write_json(index_path, index)
+    write_json(world.root / "archive" / "issues" / date / "issue.json", {"items": [_item("c" * 24, "新一期的一条", "新一期的结论。")]})
+    write_json(world.root / "archive" / "issues" / date / "reader.json", {"headline": "新一期", "items": {}, "judgements": []})
+
+
 def test_a_new_issue_is_offered_to_the_group_once_and_only_when_it_is_new(world):
     def publish(date: str) -> None:
-        index_path = world.root / "archive" / "index.json"
-        index = json.loads(index_path.read_text(encoding="utf-8"))
-        index["issues"].append({"date": date, "papers_file": f"issues/{date}/papers.json"})
-        write_json(index_path, index)
-        write_json(world.root / "archive" / "issues" / date / "issue.json", {"items": [_item("c" * 24, "新一期的一条", "新一期的结论。")]})
-        write_json(world.root / "archive" / "issues" / date / "reader.json", {"headline": "新一期", "items": {}, "judgements": []})
+        publish_issue(world, date)
 
     service = world.service
     service._open()
@@ -480,5 +486,22 @@ def test_a_new_issue_is_offered_to_the_group_once_and_only_when_it_is_new(world)
         service._refresh_index(world.now + 3600)
         assert len(world.tasks(kind="alert")) == 1
         assert world.store.get_meta("index")["head_issue"] == "2026-10-27"
+    finally:
+        service._shutdown()
+
+
+def test_an_issue_whose_snapshot_the_runbook_already_rebuilt_is_still_offered_to_the_group(world):
+    """The briefing's runbook rebuilds the snapshot after an issue: a fresh snapshot on disk is the usual sign of a new issue."""
+
+    world.discuss([(ALICE, "KV cache 卸载之后吞吐怎么样")])
+    service = world.service
+    service._open()
+    try:
+        publish_issue(world, "2026-10-20")
+        ensure_index(world.root, world.config, world.state, created_at=iso(world.now))  # what `assistant index build` leaves behind
+        service._refresh_index(world.now + 60)
+        assert [task["thread_key"] for task in world.tasks(kind="alert")] == ["alert:2026-10-20"]
+        assert service.engine.index.get("item:" + "c" * 24)["title"] == "新一期的一条"  # answering from the new issue, not the old one
+        assert world.store.get_meta("index")["head_issue"] == "2026-10-20"
     finally:
         service._shutdown()

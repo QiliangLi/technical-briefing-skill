@@ -23,7 +23,7 @@ Five document kinds are indexed, each with a stable ID:
 
 Every document also carries what a reply may quote without a model writing it: `headline` and `lead` from the reader card in `archive/issues/<date>/reader.json`, and for an item `result`, `boundary` and `project_relevance`. All of it is published and checked.
 
-Links are built from `site_base_url` and an ID in the index; the published site's hash routes are the only targets. The snapshot's name is a digest of its inputs, so the same corpus and site address always rebuild byte-identical content apart from the timestamp, and a changed input yields a different digest. `assistant index build` rebuilds; `assistant index validate` reports whether the stored snapshot matches.
+Links are built from `site_base_url` and an ID in the index; the published site's hash routes are the only targets. The snapshot's name is a digest of its inputs, so the same corpus and site address always rebuild byte-identical content apart from the timestamp, and a changed input yields a different digest. `assistant index build` rebuilds; `assistant index validate` reports whether the stored snapshot matches. The resident process takes over at its hourly check a snapshot that anything else rebuilt, so an issue published while it runs is offered to the group whether or not the index was rebuilt first.
 
 Retrieval is lexical: English words plus Chinese character bigrams, BM25 with titles and keywords weighted, and no segmentation dependency.
 

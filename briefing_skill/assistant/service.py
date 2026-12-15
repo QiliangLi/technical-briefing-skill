@@ -361,18 +361,26 @@ class Service:
         return [row["thread_id"] for row in rows]
 
     def _refresh_index(self, now: float) -> None:
-        if is_stale(self.root, self.config, self.state_dir):
-            # What the previous build was cut from; the files on disk are already the new issue.
-            before = self.store.get_meta("index", {}).get("head_issue", "")
-            index, _ = ensure_index(self.root, self.config, self.state_dir, created_at=iso(now))
-            self.index = index
-            self.engine.reindex(index)
-            after = head_issue(self.root)
-            if before != after:
-                self.engine.queue_alert(after, now)
-            self.store.set_meta(
-                "index", {"input_digest": index.input_digest, "documents": index.n, "head_issue": after, "rebuilt_at": iso(now)}
-            )
+        """Swap in the index of the published corpus, and tell the group of an issue it has not been told of.
+
+        The briefing's runbook rebuilds the snapshot after an issue, so what is
+        on disk is often already fresh when this runs. A fresh snapshot for
+        other inputs is taken over, not skipped, or the assistant would keep
+        answering from the previous issue and never mention the new one.
+        """
+
+        before = self.store.get_meta("index", {}).get("head_issue", "")
+        index, rebuilt = ensure_index(self.root, self.config, self.state_dir, created_at=iso(now))
+        if not rebuilt and index.input_digest == self.index.input_digest:
+            return
+        self.index = index
+        self.engine.reindex(index)
+        after = head_issue(self.root)
+        if before != after:
+            self.engine.queue_alert(after, now)
+        self.store.set_meta(
+            "index", {"input_digest": index.input_digest, "documents": index.n, "head_issue": after, "rebuilt_at": iso(now)}
+        )
 
     def _daily(self, now: float) -> None:
         self.store.purge(RETENTION_DAYS, now, self.engine.tasks_dir)
