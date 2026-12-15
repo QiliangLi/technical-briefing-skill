@@ -2,7 +2,7 @@
 
 - Status: implemented
 - Created: 2026-12-14
-- Last updated: 2026-12-14
+- Last updated: 2026-12-15
 
 ## Problem and evidence
 
@@ -36,7 +36,7 @@ Non-goals:
 - `schemas/assistant-refine.schema.json` gains an optional `talk` of 1 to 120 characters, and `queries` may be empty. A refinement ends in exactly one of a selection, `none_relevant`, or `talk`.
 - `prompts/assistant-refine.md` has the session decide first whether the mention is talk or a question. For talk it runs no search and writes what a member of the group says back, in the language and register of what was said: one or two short sentences, no introduction, no promise of what it will do later, no fact from memory. A mention that opens with talk and carries a question is answered as a question.
 - `Engine._refine_errors` adds `_talk_errors`: talk combined with a selection, `none_relevant` or a framing, talk with a link, a mention tag, or a number absent from the question.
-- `Engine._apply_refine` sends talk as the answer and records the decision with reason `talk`.
+- `Engine._apply_refine` sends talk as the answer and records the decision with reason `talk`. Since 2026-12-15 it types that answer into the chat as a new message, as a member would, unless the mention itself stood inside a thread. The outbox's door check for an answer therefore finds the message that asked through the answer's ID when the answer replies to nothing.
 
 ## Compatibility and migration
 
@@ -67,3 +67,4 @@ Non-goals:
 - 2026-12-14 — Owner direction after the summons in the official group: small talk in the group stays unanswered, but when somebody addresses the assistant and it is talk, answering with a statement about the library feels wrong for a member of the group; it should answer as a member would.
 - 2026-12-14 — Implementation decisions: the reply is written by the session, not chosen from fixed templates, so it can follow the register of what was said; talk runs no search; unaddressed talk and the no-session fallback are left as they are, the latter belonging to the open design review of 2026-11-30.
 - 2026-12-14 — Implemented; durable rules absorbed into `docs/contracts/group-assistant.md` and `docs/operations/group-assistant.md`, design recorded under `docs/history/designs/`.
+- 2026-12-15 — Owner: a reply need not always hang from a message; the answer to talk can simply be posted in the group. Answers to questions stay replies to the question, and so does talk asked inside a thread.

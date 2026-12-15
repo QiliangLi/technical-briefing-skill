@@ -315,12 +315,17 @@ class Engine:
             thread_key=thread_key, now=now,
         )
 
-    def _queue_refined_answer(self, connection: Any, task: dict[str, Any], text: str, now: float) -> None:
-        """Answer the message that a refinement task belongs to."""
+    def _queue_refined_answer(self, connection: Any, task: dict[str, Any], text: str, now: float, *, plain: bool = False) -> None:
+        """Answer the message that a refinement task belongs to.
 
-        event = self.store.fetchone("SELECT chat_id, message_id FROM events WHERE trigger_id=?", (task["trigger_id"],))
+        ``plain`` types the answer into the chat, as a member would, unless the message
+        that asked stands inside a thread; then it is answered there.
+        """
+
+        event = self.store.fetchone("SELECT chat_id, message_id, is_reply FROM events WHERE trigger_id=?", (task["trigger_id"],))
         if event is not None:
-            self._queue_answer(connection, f"answer:{task['trigger_id']}", event["chat_id"], event["message_id"], text, task["thread_key"], now)
+            reply_to = "" if plain and not event["is_reply"] else event["message_id"]
+            self._queue_answer(connection, f"answer:{task['trigger_id']}", event["chat_id"], reply_to, text, task["thread_key"], now)
 
     def _fallback_answer(self, payload: dict[str, Any]) -> str:
         docs = [self.index.get(doc_id) for doc_id in payload.get("fallback_doc_ids") or []]
@@ -772,7 +777,7 @@ class Engine:
             text = talk
         else:
             text = compose_answer([{"doc": doc} for doc in found], framing=output.get("framing") or "", refined=True) if found else NO_MATCH_TEXT
-        self._queue_refined_answer(connection, task, text, now)
+        self._queue_refined_answer(connection, task, text, now, plain=bool(talk))
         reason = "talk" if talk else "refined" if found else "none_relevant"
         self._move(connection, "trigger_id=?", (task["trigger_id"],), "refine", "answered", reason, now)
         self._record_decision(

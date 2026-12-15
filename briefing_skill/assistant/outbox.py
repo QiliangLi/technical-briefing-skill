@@ -78,6 +78,21 @@ def enqueue(
     )
 
 
+def _answered_event(store: Store, row: dict[str, Any]) -> dict[str, Any] | None:
+    """The message an answer answers: the one it replies to, or for an answer posted in the chat the one that asked.
+
+    An answer's ID carries the trigger it belongs to, so a talk answer typed into the group,
+    which replies to nothing, is checked against the mention that asked for it.
+    """
+
+    if row["reply_to"]:
+        return store.fetchone("SELECT is_bot, is_mention, is_direct FROM events WHERE message_id=?", (row["reply_to"],))
+    prefix = "answer:"
+    if not str(row["id"]).startswith(prefix):
+        return None
+    return store.fetchone("SELECT is_bot, is_mention, is_direct FROM events WHERE trigger_id=?", (str(row["id"])[len(prefix):],))
+
+
 def blocked_reason(store: Store, row: dict[str, Any]) -> str:
     """Why a queued message must not leave the machine; empty when it may go.
 
@@ -86,9 +101,7 @@ def blocked_reason(store: Store, row: dict[str, Any]) -> str:
     """
 
     if row["kind"] == "answer":
-        event = store.fetchone(
-            "SELECT is_bot, is_mention, is_direct FROM events WHERE message_id=?", (row["reply_to"],)
-        )
+        event = _answered_event(store, row)
         if event is None or event["is_bot"] or not (event["is_mention"] or event["is_direct"]):
             return "The message being answered did not come from a person addressing the assistant"
     elif row["kind"] == "recommendation":

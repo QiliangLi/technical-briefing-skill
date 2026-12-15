@@ -528,13 +528,15 @@ def test_gate_01_a_reply_nobody_asked_for_is_refused_at_the_door(world):
     world.say(CONFIDENT, mention=True, sender="ou_other_bot", bot=True)
     queue(world, "answer:unaddressed", "answer", "om_1", "没人问的回答")
     queue(world, "answer:bot", "answer", "om_2", "回答机器人的")
+    queue(world, f"answer:feishu:om_1", "answer", "", "直接发在群里、但没人问过的回答")
     queue(world, "recommendation:unverified", "recommendation", "om_1", "没有决策的接话", thread_key=f"{CHAT}:om_1")
     queue(world, "report:orphan", "report", "", "没有记录的报告", chat_id="oc_dm")
 
-    assert world.flush() == {"sent": 0, "retry": 0, "gone": 0, "failed": 0, "refused": 4}
+    assert world.flush() == {"sent": 0, "retry": 0, "gone": 0, "failed": 0, "refused": 5}
     assert world.transport.calls == 0
     reasons = {row["id"]: row["last_error"] for row in world.outbox_rows()}
     assert reasons["answer:unaddressed"] == "The message being answered did not come from a person addressing the assistant"
+    assert reasons[f"answer:feishu:om_1"] == "The message being answered did not come from a person addressing the assistant"
     assert reasons["recommendation:unverified"] == "No accepted decision to speak covers this message"
     assert reasons["report:orphan"] == "No queued report covers this message"
 

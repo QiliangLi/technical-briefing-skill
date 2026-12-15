@@ -297,9 +297,26 @@ def test_ans_11_talk_addressed_to_the_assistant_is_answered_as_a_member_would(wo
     world.flush()
     assert world.sent() == [ANSWER_TO_TALK]
     row = world.outbox_rows()[0]
-    assert (row["kind"], row["reply_to"], row["chat_id"]) == ("answer", "om_1", CHAT)
+    assert (row["kind"], row["reply_to"], row["chat_id"]) == ("answer", "", CHAT)  # typed into the group, hung under nothing
     disposition = world.store.fetchone("SELECT decision, reason FROM dispositions WHERE trigger_id=?", (task["trigger_id"],))
     assert (disposition["decision"], disposition["reason"]) == ("answered", "talk")
+
+
+def test_ans_14_talk_inside_a_thread_is_answered_in_that_thread(world):
+    root = world.say("主频道的第一条")
+    world.say(TALK, mention=True, root=root["message_id"])
+    task = world.tasks(kind="refine")[0]
+    assert world.apply(task, world.refinement(task, talk=ANSWER_TO_TALK))["outcome"] == "talk"
+    world.flush()
+    assert world.transport.sent[-1]["reply_to"] == "om_2"
+
+
+def test_ans_15_an_answer_to_a_question_still_hangs_under_the_question(world):
+    world.say(UNCERTAIN, mention=True)
+    task = world.tasks(kind="refine")[0]
+    world.apply(task, world.refinement(task))
+    world.flush()
+    assert world.transport.sent[-1]["reply_to"] == "om_1"
 
 
 @pytest.mark.parametrize(
