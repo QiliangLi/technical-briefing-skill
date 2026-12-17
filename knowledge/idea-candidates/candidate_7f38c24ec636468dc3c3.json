@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_7f38c24ec636468dc3c3",
+  "identity": {
+    "problem_key": "multidie_flash_llm_decode_interconnect_endurance_gap",
+    "mechanism_key": "dict_int_flash_decode_over_router_mesh_aggregation",
+    "target_key": "in_storage_multidie_long_context_llm_decode"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "全INT只读字典压缩解码耦合芯片级router网格聚合：能否补齐多芯片闪存盘内长上下文LLM解码的互连与耐久缺口",
+  "problem": "将长上下文LLM解码搬入多芯片闪存盘内计算面临两个分片未闭合的硬约束：一方面，伯克利工作以只读字典线性组合与全INT运算把解码流量压缩15倍并规避写闪存，解析模型给出256K上下文相对DRAM时延降4.4倍、能耗降6.8倍，但未建模多颗flash芯片间的共享通道（9.6GiB/s对内部读带宽80GiB/s）与controller转发瓶颈；另一方面，Lattice用每颗芯片旁置轻量router（2.2mW）互连成mesh并以broadcast分发操作数、在途完成比较移位等聚合，把盘内GEMM较Venice提速2.6倍、能耗降1.3倍，但仍比零通信上界慢8.2倍且未量化NAND写耐久影响。没有单条记录同时覆盖片内免写压缩表示与跨芯片无controller聚合互连。",
+  "hypothesis": "若在多芯片闪存阵列上把伯克利式只读字典全INT解码（解码不写闪存、KV动态流量压缩15倍）映射到Lattice式芯片级router mesh（broadcast分发查询/激活、部分结果在途做比较与移位归约），则15倍动态流量压缩可收窄芯片间通信相对零通信上界的8.2倍差距并规避解码路径写耐久损耗，同时router mesh直连可防止9.6GiB/s共享通道吞噬伯克利解析模型假设的片内高读带宽收益；若引入多芯片mesh时延与INT注意力在途聚合开销后相对DRAM的4.4倍时延优势消失，则多芯片闪存存内LLM解码仍受片间互连支配。",
+  "mechanism": "两段不相交但串行耦合的盘内数据通路：片内表示与算子层（伯克利）把KV向量表示为驻留闪存的只读字典向量线性组合、全程INT整数运算覆盖注意力与非线性算子且解码路径不写闪存，先将动态KV数据流量压低15倍；跨芯片互连与聚合层（Lattice）在每颗flash芯片旁部署轻量router组成mesh，绕过controller编排与共享通道，通过broadcast向各芯片分发当前步操作数并在网内逐跳聚合各芯片产出的部分整数结果与比较移位运算。两条记录分别验证了片内免写压缩解码（解析模型）与跨芯片GEMM网内聚合（MQSim仿真），均未检验二者叠加后的端到端多芯片LLM解码行为。",
+  "target": "多芯片SSD闪存盘内长上下文LLM解码的片内计算与跨芯片互连聚合联合架构",
+  "expected_effect": "在多芯片周期级仿真中，组合架构在256K长上下文batch=1解码下相对DRAM基线保留显著时延与能耗优势（参照伯克利解析口径4.4倍时延与6.8倍能耗、精度维持FP16基线99%），同时在芯片间通信侧较无压缩盘内GEMM明显收窄距零通信上界8.2倍的差距且维持每芯片约2.2mW量级router开销与零解码写耐久损耗。",
+  "topic_ids": [
+    "storage_media"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-09",
+    "rationale": "触发项Lattice（2026-12-09，跨芯片router mesh直连与在途聚合，存在8.2倍通信差距且未量化耐久）与历史项伯克利闪存存内LLM解码（2026-10-18，只读字典15倍流量压缩与全INT免写解码，仅解析模型未建模多芯片通道瓶颈）分属两个期次、两个独立来源组，分别解决多芯片闪存盘内解码的片间互连与片内表示/耐久两段问题，其组合机制与相互制约检验是任何单条记录均未陈述的新命题。"
+  },
+  "evidence": [
+    {
+      "item_id": "38901360618ed1ecf7ea2761",
+      "issue_date": "2026-10-18",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.16161v1"
+      ],
+      "reason": "《伯克利把LLM解码搬入闪存存内计算》提供片内免写压缩解码机制：KV表示为只读字典线性组合、全程INT运算含注意力与非线性算子且不写闪存，LongBench保持FP16基线99%得分、KV动态流量压缩15倍，256K上下文解析模型时延降4.4倍、能耗降6.8倍；未建模多芯片共享通道与互连归约开销。",
+      "independence_group": "arxiv:2609.16161"
+    },
+    {
+      "item_id": "3838b59cd40d05b7671a7c10",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.41132v1"
+      ],
+      "reason": "《Lattice用router网格直连flash芯片缓解SSD共享通道瓶颈》提供跨芯片互连与在途聚合机制：量化内部读带宽80GiB/s对共享通道9.6GiB/s的错配，芯片旁2.2mW轻量router构成mesh以broadcast分发与途经比较移位聚合在五个GEMM负载上较Venice提速2.6倍、能耗降1.3倍；但仍比零通信上界慢8.2倍且未量化NAND耐久。",
+      "independence_group": "arxiv:2611.41132"
+    }
+  ],
+  "evidence_item_ids": [
+    "38901360618ed1ecf7ea2761",
+    "3838b59cd40d05b7671a7c10"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2609.16161v1",
+    "https://arxiv.org/abs/2611.41132v1"
+  ],
+  "independence_groups": [
+    "arxiv:2609.16161",
+    "arxiv:2611.41132"
+  ],
+  "unknowns": [
+    "两条证据分别为解析模型与MQSim模拟器结果，均无真实闪存存内计算芯片或router mesh硬件原型。",
+    "Lattice仅在五个GEMM负载上验证了比较移位等在途聚合，其是否足以高效承载全INT注意力与非线性算子（如归约与归一化）跨芯片聚合未经检验。",
+    "伯克利方案仅验证batch=1解码阶段且未映射prefill，多请求批处理下的字典访问冲突与mesh拥塞行为未知。",
+    "长上下文高密度只读字典读取虽规避写耐久，但仍可能引入读干扰开销，相关影响在两条证据中均未量化。"
+  ],
+  "validation_plan": {
+    "mode": "simulation",
+    "minimal_model": "在MQSim的Lattice多芯片router mesh模型中注入伯克利256K上下文batch=1全INT字典解码算子与15倍压缩KV流量，建模多芯片操作数broadcast与部分注意力分数/内积的在途聚合，对比共享通道转发与零通信上界。",
+    "inputs": [
+      "256K上下文LLM解码各层权重与只读字典分片布局",
+      "全INT注意力与非线性算子的部分结果位宽与聚合操作序列",
+      "flash内部读带宽（约80GiB/s）、共享通道（约9.6GiB/s）及每跳router时延与2.2mW功耗参数"
+    ],
+    "baselines": [
+      "伯克利零通信解析模型上界与DRAM解码基线",
+      "经9.6GiB/s共享通道与controller转发的多芯片闪存解码",
+      "无15倍字典流量压缩的稠密盘内GEMM/解码（Lattice原始口径）"
+    ],
+    "metrics": [
+      "256K上下文batch=1每token端到端解码时延与能耗",
+      "相对零通信上界的通信慢速比（对照Lattice的8.2倍）",
+      "router总面积与功耗占比",
+      "任务精度（对照FP16基线99%得分）"
+    ],
+    "support_criteria": [
+      "纳入多芯片mesh通信开销后256K解码相对DRAM仍保持不少于2倍端到端时延与能耗优势，且15倍流量压缩将距零通信上界的通信差距从8.2倍显著收窄"
+    ],
+    "reject_criteria": [
+      "多芯片互连与全INT注意力在途聚合开销吞噬解析模型的加速收益，或router架构无法在不显著增加功耗的前提下支持注意力非线性归约"
+    ],
+    "limitations": [
+      "全部为解析模型与MQSim级仿真组合，无真实硬件流片或封装散热实测",
+      "仅覆盖batch=1解码阶段，prefill与多租户并发未纳入"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应完整，身份独立于既有对象：idea_ab3aa9c919248ccc4f3e仅覆盖Lattice的盘内稠密GEMM互连聚合，idea_d1bcacc484a134390212聚焦RAG与具身智能体向量检索而非多芯片长上下文LLM解码互连，本候选主张片内全INT只读字典解码与跨芯片router mesh聚合的联合机制；但两条证据均为解析模型或模拟器、无硬件原型，且联合映射未经检验并与上述既有Idea存在谱系重叠，暂置deferred等待人工谱系决定。",
+  "related_candidate_ids": [],
+  "related_idea_ids": [
+    "idea_ab3aa9c919248ccc4f3e",
+    "idea_d1bcacc484a134390212"
+  ],
+  "first_seen_issue": "2026-10-18",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_a15d3f89279d54f00306",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "跨期综合（伯克利片内全INT只读字典解码 + Lattice跨芯片router mesh与在途聚合）四要素齐全且身份独立，但联合机制无直接实验、证据均停留在解析模型与模拟器口径，且与两个既有Idea谱系重叠，暂置deferred等待人工谱系决定。",
+      "evidence_item_ids": [
+        "38901360618ed1ecf7ea2761",
+        "3838b59cd40d05b7671a7c10"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

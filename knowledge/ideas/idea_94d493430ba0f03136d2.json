@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_94d493430ba0f03136d2",
+  "identity": {
+    "problem_key": "edge_soc_cpu_npu_operator_deployment_gap",
+    "mechanism_key": "shape_aware_per_geometry_offline_selection",
+    "target_key": "edge_soc_llm_inference_throughput"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "边缘SoC的CPU–NPU算子部署可由张量几何分组的离线实测择优统一决策",
+  "problem": "端侧LLM用不满边缘SoC的CPU+NPU合计算力：现有推理引擎缺算子级部署控制，算子落在哪个计算单元、用哪个实现与配置由引擎默认或逐模型人工经验决定；NPU工具栈逐代更换，部署决策既不能自动迁移也难在发布前验证。",
+  "hypothesis": "把算子按张量几何分组、对每几何在CPU与各NPU配置上离线实测并保留最快配置、再在NPU内存预算下按时间收益用背包法选择上NPU的MM集合，能否替代形状无关的启发式卸载，在其他模型–量化组合与下一代SoC/NPU栈上复现两位数百分比的吞吐收益，且NPU量化带来的困惑度升幅稳定在约2%以内？",
+  "mechanism": "形状感知两阶段部署：第一阶段按张量几何分组，在CPU与各NPU候选配置上实测并为每几何保留最快配置；第二阶段在NPU内存预算下按时间收益用背包法选MM集合，等几何MM的激活缓冲区只计一次；落地为Rockchip NPU的llama.cpp后端，运行时零额外决策开销。",
+  "expected_effect": "较形状无关FCFS卸载，prefill/decode吞吐平均提升约33%/20%、decode板级功耗降至约8.4W（对齐已发表18个模型–量化对的实测区间）；若不成立，则收益集中在个别张量几何、跨模型不可复现，或困惑度代价随上NPU的MM比例增大而超出可接受阈值。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "78e77fde0ef76a216d3ece98",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.05714v1"
+      ],
+      "reason": "《形状感知CPU–NPU算子部署提升边缘SoC上LLM推理吞吐》给出端侧CPU–NPU联合算子部署的板级实测：按张量几何分组、在CPU与各NPU配置上离线实测并为每几何保留最快配置，再在NPU内存预算下按时间收益用背包法选MM集合、等几何MM的激活缓冲区只计一次，落地为Rockchip NPU的llama.cpp后端；RK3588s上18个模型–量化对实测较形状无关FCFS卸载prefill/decode吞吐平均提升32.9%/20.2%、decode功耗降至8.4W（部署为离线规划、warm-up未优化、受RKNN栈约束；NPU量化使困惑度均值升1.33%；单板单栈结果）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "跨SoC与NPU栈的可迁移性未测：全部结果在RK3588s加RKNN栈，其他厂商NPU能否复现同一决策流程未知",
+    "NPU量化困惑度均值升1.33%的逐模型分布与任务级精度影响未刻画",
+    "warm-up未优化与离线规划假设在动态序列长度负载下的偏差未量化",
+    "NPU内存预算背包决策在更大模型与多并发请求下的稳健性未测"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在一块RK3588s（或同级边缘SoC）上用llama.cpp加NPU后端复现形状感知两阶段部署，扫描至少6个小模型（0.5B–3B）与INT4/INT8量化组合，与形状无关FCFS卸载及纯CPU、纯NPU基线对比；有第二块非Rockchip板时重复一组以测迁移。",
+    "inputs": [
+      "开源端侧LLM checkpoint与量化配置",
+      "按张量几何分组的实测配置表",
+      "NPU内存预算与MM集合背包求解配置",
+      "困惑度与下游任务评测集"
+    ],
+    "baselines": [
+      "形状无关FCFS卸载",
+      "纯CPU推理（llama.cpp默认）",
+      "纯NPU全驻留或尽力驻留"
+    ],
+    "metrics": [
+      "prefill/decode吞吐（token/s）",
+      "板级功耗（W）与每token能耗",
+      "困惑度变化与下游任务精度",
+      "部署决策离线耗时"
+    ],
+    "support_criteria": [
+      "prefill或decode吞吐较FCFS提升不低于15%且在至少两个模型–量化对复现",
+      "困惑度升幅不超过2%",
+      "决策流程在第二块板上无需人工逐模型调参即产出有效配置"
+    ],
+    "reject_criteria": [
+      "收益仅在特定模型或特定张量几何出现、跨模型不可复现",
+      "NPU量化困惑度代价随MM上NPU比例增大而超出2%且无法经配置回退消除"
+    ],
+    "limitations": [
+      "首版限RK3588s级板卡与单请求推理，不含多并发与训练",
+      "RKNN栈约束下的算子覆盖范围随工具链版本变化"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_84ee7fb0d4a23c4cb867",
+      "issue_date": "2026-12-09",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "本期形状感知CPU–NPU算子部署给出端侧联合部署的板级实测：按张量几何分组离线实测择优加背包选MM集合，RK3588s上18个模型–量化对较形状无关FCFS卸载prefill/decode吞吐平均提升32.9%/20.2%、decode功耗8.4W；与既有边缘NPU证据的区别在于决策对象是算子部署位置与配置而非内核生成或数据流重排，按problem+mechanism+target身份新建research_hypothesis并进入observing；跨栈迁移性、量化精度分布与动态负载稳健性未测。",
+      "evidence_item_ids": [
+        "78e77fde0ef76a216d3ece98"
+      ]
+    }
+  ]
+}

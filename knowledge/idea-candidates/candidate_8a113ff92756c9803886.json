@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_8a113ff92756c9803886",
+  "identity": {
+    "problem_key": "cross_region_kv_transfer_compute_serialization",
+    "mechanism_key": "capacity_gated_compute_gap_masked_layer_streaming",
+    "target_key": "cross_region_agent_kv_transfer_path"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "把TideCache的容量门控与计算间隔按层流式传输搬进跨域链路：会话前缀传输藏进有界态层的解码间隔",
+  "problem": "跨域Agent服务搬运会话KV/前缀时，传输通常整段同步进行且不问常驻容量是否真正吃紧：会话恢复的TTFT包含整个广域传输时长，解码与传输串行；而混合架构解码天然存在有界态层的计算间隔，这段空闲时间目前没有被用来掩盖跨域传输。",
+  "hypothesis": "若跨域前缀/KV传输只在常驻容量不足阻碍准入时发起，并按层切流、对齐到有界态层的计算间隔逐层送达，则广域带宽只改变掩蔽余量而不改变机制成立性：在受限常驻容量下Agent完成轮数与恢复TTFT接近单节点TideCache的相对增益（最高2.04×），且每token时延中位数不升。",
+  "mechanism": "两级借用：(1) 容量门控——透明缓存池的判据移植为跨域准入判据，只有当常驻容量不足、前缀准入被阻碍时才发起足够大的跨域前缀传输，其余情况用本地重算或不驻留替代；(2) 间隔掩蔽——把要传的前缀按层切片，利用混合架构有界态层不处理全量KV产生的规则计算间隔逐层发送，传输与解码重叠，广域带宽只决定掩蔽率，接收端按层落位即可恢复。",
+  "target": "跨域Agent服务的会话KV/前缀传输链路：容量门控触发器加按层对齐解码间隔的广域流式发送与接收端逐层落位",
+  "expected_effect": "受限常驻容量下Agent完成轮数相对整段同步跨域传输基线提升（量级参照单节点证据最高2.04×），会话恢复TTFT不再叠加完整广域传输时长，每token时延中位数不高于基线；WAN带宽越低掩蔽率越低，效果随之衰减。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "单条已发布证据：TideCache在单节点CPU-GPU超芯片内证明容量门控传输与有界态层计算间隔可掩盖按层前缀流式加载（agent轮数最高2.04×）；其边界明确没有跨节点或WAN实验，跨域推广是本候选提出的外推假设。"
+  },
+  "evidence": [
+    {
+      "item_id": "a6a4c6012fda4526a17a7b3d",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.26619v1"
+      ],
+      "reason": "TideCache证明：(a) 仅在常驻容量不足阻碍准入时把物理页转给受阻组件，(b) 利用有界态层计算间隔按层预取主机前缀，两者叠加在内存压力下把7个配置的agent轮数提升最高2.04×、每token时延中位数降20–59%；为跨域链路上容量门控加计算间隔掩蔽的按层流式传输提供机制原型与可测效果，边界明确限于单节点、无WAN实验。",
+      "independence_group": "arxiv:2611.26619"
+    }
+  ],
+  "evidence_item_ids": [
+    "a6a4c6012fda4526a17a7b3d"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.26619v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.26619"
+  ],
+  "unknowns": [
+    "有界态层的计算间隔在目标WAN带宽与RTT下能否掩盖按层前缀传输（证据边界明确无跨节点/WAN实验）",
+    "跨域驻留预算下容量门控阈值如何设定：门控过紧退化为本地重算、过松退化为无谓传输",
+    "按层切片与接收端逐层落位对传输协议与KV格式（混合模型检查点/前缀缓存分层）的适配成本"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "单实例混合架构（全注意力层加有界态/循环层）中小参数模型，部署在经netem模拟WAN时延与带宽的两个服务节点间的跨域前缀传输链路上",
+    "inputs": [
+      "多轮Agent会话轨迹（global-KV随上下文增长）",
+      "模拟WAN带宽与RTT的参数网格",
+      "常驻容量上限扫描"
+    ],
+    "baselines": [
+      "整段同步跨域KV/前缀传输后恢复",
+      "放弃传输、本地整段重算预填充",
+      "无容量门控的常开按层流式传输"
+    ],
+    "metrics": [
+      "受限容量下Agent完成轮数",
+      "会话恢复TTFT",
+      "每token时延中位数",
+      "传输与解码的重叠掩蔽率",
+      "常驻容量占用峰值"
+    ],
+    "support_criteria": [
+      "完成轮数相对整段同步传输基线提升且恢复TTFT不再叠加完整传输时长",
+      "每token时延中位数不高于同步传输与重算基线",
+      "掩蔽率随WAN带宽的衰减曲线与机制解释一致"
+    ],
+    "reject_criteria": [
+      "目标WAN带宽下计算间隔掩蔽率过低，恢复TTFT与每token时延劣于本地重算基线",
+      "容量门控在全部测试驻留预算下都不改变触发行为（门控无效）"
+    ],
+    "limitations": [
+      "单模型单负载，混合架构层比例影响间隔长度",
+      "模拟WAN不能代表真实跨域路径抖动",
+      "门控阈值需按部署调参，非通用结论"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选，仅一个独立来源组：机制原型有单节点实测支持，但跨域/WAN适用边界未被任何独立证据覆盖，计算间隔掩蔽率在广域带宽下是否成立是关键未知；先挂起，待独立支持或项目内实测后再议晋升。",
+  "related_candidate_ids": [
+    "candidate_bb7b8076d49e4b5fbf59"
+  ],
+  "related_idea_ids": [
+    "idea_d994d97852383184acfe"
+  ],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "dec_deferred_a6a4c6012fda4526a17a7b3d_20261207",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发项TideCache提供容量门控与计算间隔按层流式传输的单节点机制原型与实测效果；跨域外推缺少独立证据与WAN边界验证，按Direct惯例记deferred。",
+      "evidence_item_ids": [
+        "a6a4c6012fda4526a17a7b3d"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

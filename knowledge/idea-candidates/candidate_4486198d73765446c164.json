@@ -1,0 +1,133 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_4486198d73765446c164",
+  "identity": {
+    "problem_key": "static_kernel_role_partition_skew_idleness",
+    "mechanism_key": "persistent_kernel_dynamic_warp_role_switching",
+    "target_key": "skewed_multi_role_gpu_megakernels"
+  },
+  "idea_type": "solution_concept",
+  "title": "单一持久内核内以设备端动态角色切换替代静态资源分区，消除多角色GPU负载倾斜尾部空转",
+  "problem": "GPU上异构角色同驻执行时（MoE与TP+SP的通信与矩阵计算重叠、连续批处理的prefill与decode混合注意力），各角色的运行时工作量随token路由分布、输入输出长度与混合比动态倾斜；编译期或启动期固定的SM/warp分区无法随倾斜调整，早耗尽角色的执行单元陷入尾部空转并侵蚀端到端吞吐。KOSMOS、Weave与SiblingAttention分别只在单机训练、专家并行解码或混合批注意力一侧验证，尚缺把『持久内核内设备端动态角色切换』抽象为跨负载、跨厂商共性机制的综合候选。",
+  "hypothesis": "若把存在运行时负载倾斜的异构角色合并进单一持久内核或持久CTA，由设备端消费队列、路由计数解析模型或原子work-tile计数器驱动工作组/warp在角色间动态切换（一侧任务耗尽即转入另一侧执行），在不改硬件且免主机重启动与逐形状静态调优的前提下，可在NVIDIA与AMD两代以上GPU的通信-计算重叠与混合批注意力两类负载上同时消除静态分区造成的尾部空转并兑现可复现的吞吐与时延收益。",
+  "mechanism": "在单一持久内核/持久CTA内保持细粒度角色专化并引入设备端动态角色切换：AMD KOSMOS让工作组按消费需求队列在通信与矩阵计算角色间动态切换、摆脱逐形状调优；Weave在SM与warp两粒度划分通信/计算角色，由CTA 0读取运行时路由计数并以设备端解析代价模型随执行阶段切换warp角色；SiblingAttention在持久CTA内让warpgroup按prefill（张量单元）与decode（向量单元）专化、用原子计数认领work-tile并在prefill tile耗尽后切换为decode角色，同时按阶段非对称分配存储。",
+  "target": "存在运行时负载倾斜的多角色GPU持久内核与megakernel，覆盖NVIDIA Hopper/SM103与AMD MI350等平台上的MoE通信-计算融合内核及连续批处理混合注意力内核。",
+  "expected_effect": "三项跨厂商实测均显著优于静态或分离基线：MI350上KOSMOS稠密训练47项非OOM配置全胜Transformer Engine（1.097至1.280倍）、MoE代理训练全配置胜DeepEP（1.29至1.83倍）；8×SM103 EP8真实路由下Weave的MoE层延迟较DeepGEMM-MegaMoE几何均值快1.30倍（最高1.97倍）；Hopper上SiblingAttention内核对POD-Attention最高提速2.07倍、集成vLLM后吞吐升7.2%至15.4%、P95 TTFT降13.1%至27.7%。若跨负载机理成立，其他存在动态负载倾斜的双角色融合内核在引入设备端动态角色切换后，相对静态SM/warp分区应随倾斜度增大获得持续扩大的尾部时延与吞吐优势。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-09",
+    "rationale": "三条独立arXiv预印本（arxiv:2611.07477、arxiv:2611.27765、arxiv:2612.05716）跨2026-11-09、2026-12-07与2026-12-09三个期次、覆盖AMD MI350与NVIDIA Hopper/SM103两家厂商及训练通信-计算重叠、MoE EP8推理与混合批注意力三类负载，联合支持『单一持久内核内以设备端动态角色切换替代编译期/启动期静态分区，消除运行时负载倾斜尾部空转』这一跨负载共性机制；任何单条记录仅陈述各自单一负载场景，均未提出该跨域综合机制。与既有Idea和候选身份不同：idea_46f7dbdd677133518d37的身份是MoE通信-计算SM争用的显式分区（Green Context/启动期解析分割/DMA卸载），未覆盖混合批prefill-decode与持久内核内动态角色切换；idea_e479ab486f96aed4077a仅覆盖Hopper混合批prefill走张量单元/decode走向量单元的阶段-单元映射，未覆盖通信-计算megakernel与跨厂商动态角色切换；candidate_8cff851313c56bb9998d仅为MI350单机训练单证据复报；candidate_344ecdd2e672a28ef630为数据通路隐式同步消除，机制键与目标键均不同。"
+  },
+  "evidence": [
+    {
+      "item_id": "c7d7374408bb50f29a003d5d",
+      "issue_date": "2026-11-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.07477v1"
+      ],
+      "reason": "提供AMD MI350单机稠密与MoE训练的实测证据：单一持久内核内工作组按消费需求队列在通信与矩阵计算角色间动态切换，消除静态重叠空闲窗口并全配置胜过Transformer Engine（1.097–1.280倍）与DeepEP（1.29–1.83倍）。",
+      "independence_group": "arxiv:2611.07477"
+    },
+    {
+      "item_id": "ad582fe09466454ae2267e14",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.27765v1"
+      ],
+      "reason": "提供NVIDIA 8×SM103（EP8真实路由）MoE推理的实测证据：以SM与warp两粒度划分并随阶段动态切换warp角色、由CTA 0读路由计数以设备端解析代价模型选策略，较编译期固定划分的DeepGEMM-MegaMoE提速1.30倍（最高1.97倍）。",
+      "independence_group": "arxiv:2611.27765"
+    },
+    {
+      "item_id": "cbea042bdf3a84bb4d026845",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.05716v1"
+      ],
+      "reason": "提供本期触发项在NVIDIA Hopper混合批注意力上的实测证据：持久CTA内warpgroup按阶段专化并原子认领work-tile，prefill耗尽自身tile后动态切换decode角色，内核对POD-Attention最高提速2.07倍、vLLM吞吐升7.2%–15.4%、P95 TTFT降13.1%–27.7%。",
+      "independence_group": "arxiv:2612.05716"
+    }
+  ],
+  "evidence_item_ids": [
+    "c7d7374408bb50f29a003d5d",
+    "ad582fe09466454ae2267e14",
+    "cbea042bdf3a84bb4d026845"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.07477v1",
+    "https://arxiv.org/abs/2611.27765v1",
+    "https://arxiv.org/abs/2612.05716v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.07477",
+    "arxiv:2611.27765",
+    "arxiv:2612.05716"
+  ],
+  "unknowns": [
+    "多角色代码路径合并进单一持久内核引入的寄存器占用、共享内存压力与occupancy折损未跨负载量化（KOSMOS出现1项OOM，SiblingAttention依赖非对称存储分配且decode尾部GEMM按FP16累计）。",
+    "设备端动态角色切换相对驱动级静态显式分区（如Green Context）或启动期解析划分的净增益边界随负载倾斜度、批大小与混合比变化的临界点尚无同台受控消融。",
+    "多节点RDMA与跨机规模下的保持率未验证（KOSMOS仅单机XGMI对称内存、Weave仅EP8内核级延迟且代码未开源、SiblingAttention仅单卡vLLM混合批）。",
+    "不同角色切换触发原语（需求队列、CTA 0路由计数解析模型、原子work-tile计数耗尽切换）在开销与尾延迟上的适用边界尚未统一对比。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单节点多卡GPU（NVIDIA Hopper/Blackwell与AMD MI350各至少一型）上构造两类受控倾斜负载——MoE专家并行通信-计算融合内核（扫描路由熵/不均衡度）与混合批注意力内核（扫描prefill:decode比例与序列长尾）——同台对比『单一持久内核+设备端动态角色切换』与『编译期固定warp分区 / 启动期解析分区 / Green Context静态分区』基线，同步记录寄存器/共享内存占用与精度。",
+    "inputs": [
+      "带可控路由倾斜度的真实与合成MoE路由trace（覆盖均匀路由到极端热点专家）",
+      "连续批处理混合批请求序列（扫描prefill:decode混合比与长短序列方差）",
+      "持久内核动态切换原语实现（原子work-tile队列、需求队列与设备端计数重分配）"
+    ],
+    "baselines": [
+      "编译期固定warp划分megakernel（如DeepGEMM-MegaMoE）",
+      "启动期静态或Green Context分区重叠方案（如GC-MoE / COMET）",
+      "无动态角色切换的阶段分离注意力基线（如POD-Attention）"
+    ],
+    "metrics": [
+      "内核级与端到端P50/P95时延（TTFT、TPOT与MoE层延迟）及吞吐",
+      "SM与warp尾部空转时间占比（倾斜场景vs均匀场景）",
+      "寄存器数、共享内存占用、SM occupancy与高负载OOM边界",
+      "数值输出精度（含decode尾部FP16累计对下游任务精度的影响）"
+    ],
+    "support_criteria": [
+      "在MoE通信-计算与混合批注意力两类负载的高倾斜区间，设备端动态角色切换均较静态分区显著降低尾部空转并取得可复现的两位数百分比时延或吞吐收益，且均匀负载下因多角色代码融合造成的回退可控、精度无实质劣化。"
+    ],
+    "reject_criteria": [
+      "在受控同台对比中，多角色融合带来的寄存器/共享内存占用损失在常规倾斜度下抵消或反超角色切换收益，或增益仅局限于单一负载/单一架构而无法跨负载复现。"
+    ],
+    "limitations": [
+      "Weave尚未开源，需基于公开机制描述复现设备端路由计数与warp切换对照实现。",
+      "首阶段聚焦单机NVLink/XGMI域，跨节点RDMA与超大规模训练的扩展性留待后续验证。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "proposed",
+  "disposition_reason": "问题、机制、目标与可检验效应齐备：三条独立arXiv预印本（arxiv:2611.07477、arxiv:2611.27765、arxiv:2612.05716）跨2026-11-09、2026-12-07与2026-12-09三个期次、在AMD MI350与NVIDIA SM103/Hopper真实硬件上联合支持『单一持久内核内以设备端动态角色切换替代静态资源分区、消除运行时负载倾斜尾部空转』的跨负载机制，任何单条记录仅陈述自己单一负载；身份三元组与既有53个候选、11个Idea及本期冲突清单均不同（idea_46f7dbdd677133518d37聚焦MoE通信-计算显式SM分区，idea_e479ab486f96aed4077a聚焦Hopper混合批张量/向量单元阶段映射，本候选抽象跨通信-计算与混合批的设备端动态角色切换机理），故立为proposed待人工晋升与血缘核定。",
+  "related_candidate_ids": [
+    "candidate_8cff851313c56bb9998d",
+    "candidate_344ecdd2e672a28ef630"
+  ],
+  "related_idea_ids": [
+    "idea_46f7dbdd677133518d37",
+    "idea_e479ab486f96aed4077a"
+  ],
+  "first_seen_issue": "2026-11-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_d65c706170f751688f23",
+      "issue_date": "2026-12-09",
+      "decision": "proposed",
+      "from_disposition": null,
+      "to_disposition": "proposed",
+      "reason": "问题、机制、目标与可检验效应齐备：三条独立arXiv预印本（arxiv:2611.07477、arxiv:2611.27765、arxiv:2612.05716）跨2026-11-09、2026-12-07与2026-12-09三个期次、在AMD MI350与NVIDIA SM103/Hopper真实硬件上联合支持『单一持久内核内以设备端动态角色切换替代静态资源分区、消除运行时负载倾斜尾部空转』的跨负载机制，任何单条记录仅陈述自己单一负载；身份三元组与既有53个候选、11个Idea及本期冲突清单均不同（idea_46f7dbdd677133518d37聚焦MoE通信-计算显式SM分区，idea_e479ab486f96aed4077a聚焦Hopper混合批张量/向量单元阶段映射，本候选抽象跨通信-计算与混合批的设备端动态角色切换机理），故立为proposed待人工晋升与血缘核定。",
+      "evidence_item_ids": [
+        "c7d7374408bb50f29a003d5d",
+        "ad582fe09466454ae2267e14",
+        "cbea042bdf3a84bb4d026845"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

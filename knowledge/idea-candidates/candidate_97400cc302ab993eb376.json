@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_97400cc302ab993eb376",
+  "identity": {
+    "problem_key": "stale_state_authorization_at_consume_point",
+    "mechanism_key": "revision_bound_consume_time_validation",
+    "target_key": "stateful_runtime_mutation_tool_dispatch"
+  },
+  "idea_type": "solution_concept",
+  "title": "变更类工具调用派发绑定目标修订κ并在消费点校验状态与授权新鲜度",
+  "problem": "取消、回滚与审批等状态变更只在被接收组件记录，下游消费该状态时可能已经变化：轻则跨租户误读状态，重则在过期授权下执行写入；前缀复用、异步审批等加速手段会拉长派发到消费的窗口，放大该风险。",
+  "hypothesis": "若变更类tool call在派发时绑定目标当前修订κ，并在消费点校验状态与授权新鲜度，恢复须满足排除、保留与完成条件，由GPU-free离线verifier在缺witness时判失败，则跨租户错误目标调用与过期授权写入可被阻断。",
+  "mechanism": "revision-bound dispatch：变更类tool call派发时把目标当前修订号κ与调用一并提交；消费点比对当前修订与授权是否仍新鲜，不新鲜即拒绝执行；恢复路径须同时满足排除、保留与完成条件才生效；复核由不占GPU的离线verifier完成，缺失witness直接判失败。",
+  "target": "有状态AI推理运行时（vLLM+LMCache一类）中变更类tool call的派发与消费路径，以及其恢复与审批环节。",
+  "expected_effect": "故障注入下跨租户错误目标调用从10/10复现降为修复后恢复正确；revision-bound dispatch阻断160次审批冲突；正常负载下的时延侵蚀为待测代价。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-14",
+    "rationale": "Direct模式：触发证据492d511c2d13242b581b9916单条即完整给出问题、机制、目标与可测效果，单证据直接立候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "492d511c2d13242b581b9916",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.29004v1"
+      ],
+      "reason": "该记录给出跨租户错误目标调用与过期授权写入的故障复现（10/10）、revision-bound dispatch阻断160次审批冲突的修复结果，以及消费点校验机制的明确描述，完整支撑问题、机制、目标与可测效果四要素。",
+      "independence_group": "arxiv:2611.29004"
+    }
+  ],
+  "evidence_item_ids": [
+    "492d511c2d13242b581b9916"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.29004v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.29004"
+  ],
+  "unknowns": [
+    "正常负载下消费时校验对时延的侵蚀幅度未见测得",
+    "结论限于五个pinned实现与故障协议，向其他有状态运行时的泛化未知",
+    "42/42为符合性验证而非独立真值，机制有效性的独立确认缺失",
+    "修订κ绑定粒度与排除/保留/完成条件在非vLLM栈的适配方式未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在vLLM+LMCache复现栈上开启前缀复用与异步审批，注入取消、回滚与审批竞争故障，对比开启与关闭消费时校验的派发路径。",
+    "inputs": [
+      "变更类tool call流量（含取消、回滚、审批竞争序列）",
+      "目标对象修订号κ记录",
+      "跨租户并发会话配置"
+    ],
+    "baselines": [
+      "仅在接收组件记录状态、消费点不校验的原始派发路径",
+      "仅调用前（pre-call）做状态与资源监督的路径"
+    ],
+    "metrics": [
+      "故障注入下错误目标调用复现率",
+      "过期授权写入拦截数",
+      "审批冲突阻断数",
+      "正常负载端到端时延开销"
+    ],
+    "support_criteria": [
+      "故障注入下错误目标调用与过期授权写入被消费点校验全部阻断",
+      "正常负载时延开销处于可接受并有量化边界的范围"
+    ],
+    "reject_criteria": [
+      "开启校验后故障注入下仍出现错误目标调用或过期授权写入",
+      "正常负载时延侵蚀超出加速收益，摊销后为净损失"
+    ],
+    "limitations": [
+      "复现环境限于vLLM+LMCache一类栈，不直接外推到其他运行时",
+      "故障协议覆盖的竞争类型有限"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选，仅一个独立来源组（同一arXiv论文），且记录边界自述限于五个pinned实现、42/42为符合性验证而非独立真值、正常负载开销未见，缺独立支持与适用边界，故记deferred等待进一步证据。",
+  "related_candidate_ids": [
+    "candidate_a90d71c35ea8a0f208da"
+  ],
+  "related_idea_ids": [
+    "idea_7242bdfd03ada1b784f4",
+    "idea_51a518e0dff7de88d2b5"
+  ],
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "dec_97400cc302ab993eb376_20261214",
+      "issue_date": "2026-12-14",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Direct模式新建候选：单触发证据四要素齐备，但仅单一独立来源组且适用边界未定（正常负载开销未见、限于pinned实现），记deferred。",
+      "evidence_item_ids": [
+        "492d511c2d13242b581b9916"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

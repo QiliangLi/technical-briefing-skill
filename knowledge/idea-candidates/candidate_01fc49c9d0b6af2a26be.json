@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_01fc49c9d0b6af2a26be",
+  "identity": {
+    "problem_key": "host_orchestrated_moe_hybrid_handoff_overhead",
+    "mechanism_key": "gpu_initiated_offload_completion_word_graph_capture",
+    "target_key": "intel_b60_moe_hybrid_inference"
+  },
+  "idea_type": "solution_concept",
+  "title": "把MoE混合推理每层host编排交接反转为GPU内核直接发起：完成字映射主机加acquire屏障修复一致性，整步decode录成单个XPU图",
+  "problem": "MoE混合（CPU专家卸载）推理中每层交接原靠host编排，逐层发起与等待的交接开销叠加在decode热路径上：Intel B60单卡未改bridge时decode每token 24.1-25.6ms，交接主导时延而非算力或带宽，且host逐层介入阻止整步decode被捕获执行。",
+  "hypothesis": "若把交接控制权从host反转给GPU——由GPU内核直接向CPU代理发出专家卸载请求，CPU代理完成后把完成字写入设备内存并映射给主机、主机以acquire屏障读取以修复丢更新类共享内存一致性陷阱，进而把整步decode录成单个XPU graph消除逐层host介入——则单卡decode每token时延显著下降且能耗同步下降（实测每token 16.2-17.0ms，较未改bridge的24.1-25.6ms快1.42-1.58倍；总能耗16.7J降至12.4J）。",
+  "mechanism": "GPU内核直接发请求给CPU代理，host不再逐层编排交接；完成字放设备内存再映射主机，主机加acquire屏障读取，修复丢更新一致性陷阱；一致性修复后整步decode录成单个XPU graph，消除层间host介入与逐内核启动开销。",
+  "target": "Intel B60单卡上MoE混合推理（CPU专家卸载）的decode路径；B60不声明共享内存原子支持，超64 token的prefill仍走host编排路径。",
+  "expected_effect": "单卡decode每token 16.2-17.0ms，较未改bridge的24.1-25.6ms快1.42-1.58倍；总能耗从16.7J降到12.4J。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-09",
+    "rationale": "单条已发表记录同时给出四要素：问题（MoE混合推理每层交接原靠host编排，decode每token 24.1-25.6ms）、可解释机制（GPU内核直接发请求给CPU代理、完成字放设备内存再映射主机并加acquire屏障修复丢更新、整步decode录成单个XPU graph）、目标对象（Intel B60单卡MoE混合推理decode路径）与可检验效应（每token 16.2-17.0ms、快1.42-1.58倍、能耗16.7J降至12.4J）。"
+  },
+  "evidence": [
+    {
+      "item_id": "4254418b653869c109b2b6fb",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.10247v1"
+      ],
+      "reason": "该记录同时给出问题（MoE混合推理每层交接靠host编排，未改bridge时decode每token 24.1-25.6ms）、机制（GPU内核直接发请求给CPU代理，完成字放设备内存再映射主机并加acquire屏障修复丢更新，整步decode录成单个XPU graph）、目标（Intel B60单卡MoE混合推理decode）与可检验效应（每token 16.2-17.0ms、快1.42-1.58倍，能耗16.7J降至12.4J），并给出边界（仅单平台单模型，B60不声明共享内存原子支持，超64 token的prefill仍走host编排）。",
+      "independence_group": "arxiv:2612.10247"
+    }
+  ],
+  "evidence_item_ids": [
+    "4254418b653869c109b2b6fb"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.10247v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.10247"
+  ],
+  "unknowns": [
+    "仅单平台（Intel B60）单模型验证；控制权反转、完成字映射加acquire屏障的一致性修复与单图捕获在其他平台与栈（如CUDA/HIP）上未验证",
+    "B60不声明共享内存原子支持，一致性陷阱（丢更新）的成因及其修复的必要性是否随硬件原子能力不同而变化未探明",
+    "超64 token的prefill仍走host编排路径，prefill侧收益与混合负载端到端收益未测",
+    "单一arXiv v1预印本构成唯一独立分组，无独立复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在自有平台复现MoE混合推理CPU专家卸载的decode路径：先测host编排bridge基线的每token时延与能耗，再实现GPU内核直接发起CPU代理请求、完成字放设备内存映射主机并以acquire屏障读取、整步decode录成单个graph的改造，对照两版逐项测量，并另测prefill超64 token时回退host编排路径的行为。",
+    "inputs": [
+      "带CPU专家卸载的MoE混合推理decode负载",
+      "GPU内核到CPU代理的直接请求通道与完成字设备内存映射",
+      "整步decode图捕获工具链与acquire屏障读取实现"
+    ],
+    "baselines": [
+      "host逐层编排的未改bridge路径",
+      "同平台专家全GPU驻留（不卸载）参照"
+    ],
+    "metrics": [
+      "每token decode时延（毫秒）",
+      "总能耗（焦耳）",
+      "相对host编排基线的加速比"
+    ],
+    "support_criteria": [
+      "decode每token时延较host编排基线出现可复现的1.4倍量级下降，且总能耗同步下降、精度不回归"
+    ],
+    "reject_criteria": [
+      "完成字映射与acquire屏障读取的开销抵消交接反转收益，或整步图捕获因控制流动态性失败而回退host编排"
+    ],
+    "limitations": [
+      "首版限单平台单模型；prefill超64 token仍走host编排路径，一致性修复的必要性需按平台共享内存原子能力重验"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应四要素齐备，身份三元组（host_orchestrated_moe_hybrid_handoff_overhead + gpu_initiated_offload_completion_word_graph_capture + intel_b60_moe_hybrid_inference）与全部既有候选和Idea含义不同：最近的机理族亲缘candidate_344ecdd2e672a28ef630针对跨执行域显式同步固定开销的就绪证据并入数据通路，本条针对MoE混合推理中交接控制权由host到GPU的反转及共享内存一致性修复，问题与目标对象均不同；但仅有单一arXiv v1预印本一个独立分组支撑，仅单平台单模型且无独立复现，适用边界（共享内存原子能力、prefill路径）未探明，先记deferred观察。",
+  "related_candidate_ids": [
+    "candidate_344ecdd2e672a28ef630"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_01fc49c9d0b6af2a26be",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "单证据四要素齐备，身份与既有候选及Idea均不同；但Direct单证据仅一个独立分组（arXiv:2612.10247），单平台单模型、无独立复现，且B60不声明共享内存原子支持、超64 token的prefill仍走host编排，适用边界未探明，记deferred观察。",
+      "evidence_item_ids": [
+        "4254418b653869c109b2b6fb"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

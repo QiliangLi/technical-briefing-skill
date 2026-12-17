@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_618ccc734eb1078f424c",
+  "identity": {
+    "problem_key": "rl_post_training_weight_sync_full_broadcast",
+    "mechanism_key": "cxl_pool_single_copy_canonical_layout_sparse_sync",
+    "target_key": "rl_post_training_weight_sync_path"
+  },
+  "idea_type": "solution_concept",
+  "title": "CXL内存池单份权重规范布局承载RL后训练稀疏同步与卸载",
+  "problem": "RL后训练的权重同步按全量张量广播，而每步仅0.9%–2.2%的参数值发生变化，同步开销与实际变化量错配，大部分带宽花在未变化元素上。",
+  "hypothesis": "在CXL内存池中只驻留一份按并行方式无关的规范布局组织的权重，让该池同时充当卸载层与共享层，并用只传输变化元素的稀疏同步，可以把权重同步成本从随全量张量规模变为随每步变化量。",
+  "mechanism": "池内按与并行方式无关的规范布局存单份权重供trainer就地更新；稀疏同步把每个变化元素压成4字节并按tile组织；rollout只从池中读取所需条目，使同步与卸载复用同一份池内权重。",
+  "target": "RL后训练中trainer到rollout的权重同步与卸载通路。",
+  "expected_effect": "同步流量随每步变化量（0.9%–2.2%参数值）而非全量张量缩放；证据记录报出的对应结果为全量同步相对veRL最高加速4.0–5.2倍，稀疏同步相对NeMo-DCR最高加速109倍、相对RDMA-Store+CS为1.0–1.24倍，7B模型奖励与veRL持平。",
+  "topic_ids": [
+    "memory_dsa"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-15",
+    "rationale": "直接模式：由2026-12-15期memory_dsa触发项单条已发布证据支撑，“单份权重池同时充当卸载与共享层＋规范布局＋稀疏同步”的机制完整出自该记录。"
+  },
+  "evidence": [
+    {
+      "item_id": "de15dcdce820c8c0826e8ac3",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.18092v1"
+      ],
+      "reason": "触发记录同时给出问题（全量张量广播与每步0.9%–2.2%变化量的错配）、机制（池内单份规范布局权重就地更新、变化元素压成4字节并按tile组织的稀疏同步、rollout只读所需条目）、目标（RL后训练权重同步与卸载通路）和可测效果（veRL最高4.0–5.2倍、NeMo-DCR最高109倍、RDMA-Store+CS 1.0–1.24倍、7B奖励持平），四要素齐备。",
+      "independence_group": "arxiv:2612.18092"
+    }
+  ],
+  "evidence_item_ids": [
+    "de15dcdce820c8c0826e8ac3"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.18092v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.18092"
+  ],
+  "unknowns": [
+    "稀疏同步与卸载叠加后的端到端收益在自身RL栈中的数值（记录的project_relevance明确要求接入前复测）",
+    "CXL池聚合带宽134GB/s低于RDMA，多rollout并发读取下是否会成为瓶颈",
+    "原始正文在稀疏同步段截断，RL step逐基线结论无法归因，各基线对比数据不完整",
+    "与并行方式无关的规范布局在不同并行部署下的适配代价"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在自身RL栈的7B级任务上，用CXL内存池（或按其134GB/s聚合带宽上限模拟）驻留单份规范布局权重，实现trainer就地更新加4字节按tile稀疏同步、rollout只读所需条目的原型，与全量广播对比同步时延与奖励。",
+    "inputs": [
+      "7B级RL后训练任务与奖励曲线",
+      "CXL内存池或以134GB/s聚合带宽为上限的池化介质模拟",
+      "逐步参数值变化率统计（0.9%–2.2%）"
+    ],
+    "baselines": [
+      "veRL全量广播同步",
+      "NeMo-DCR",
+      "RDMA-Store+CS"
+    ],
+    "metrics": [
+      "每RL step权重同步端到端时延",
+      "同步流量与逐步变化元素数的比例",
+      "稀疏同步与卸载叠加的端到端RL step时延",
+      "策略奖励相对全量同步基线的差距"
+    ],
+    "support_criteria": [
+      "相对veRL全量广播获得可复现的端到端加速且奖励不回归",
+      "同步流量随每步变化量缩放而非随全量张量缩放"
+    ],
+    "reject_criteria": [
+      "CXL池134GB/s带宽限制使端到端step时延无改善或劣于基线",
+      "奖励相对全量同步出现明显回归"
+    ],
+    "limitations": [
+      "原始证据仅覆盖7B模型与给定基线",
+      "原稿在稀疏同步段截断，RL step逐基线结论无法归因",
+      "结果依赖CXL池聚合带宽134GB/s这一介质条件，低于RDMA带宽"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "候选四要素完整，但属单证据直接模式候选，仅一个独立来源组；且原稿在稀疏同步段截断、CXL池聚合带宽134GB/s低于RDMA，适用边界不完整，故记deferred，待在自身RL栈复测端到端收益或获得独立支持后推进。",
+  "related_candidate_ids": [],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "discover_de15dcdce820c8c0826e8ac3_2026-12-15",
+      "issue_date": "2026-12-15",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发记录齐备问题、机制、目标与可测效果四要素；因仅单一来源、单一独立组且原稿在稀疏同步段截断、CXL池带宽低于RDMA，暂记deferred。",
+      "evidence_item_ids": [
+        "de15dcdce820c8c0826e8ac3"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

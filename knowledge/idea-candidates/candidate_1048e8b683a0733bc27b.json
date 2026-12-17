@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_1048e8b683a0733bc27b",
+  "identity": {
+    "problem_key": "agentic_rl_sibling_rollout_stateful_tool_cost",
+    "mechanism_key": "state_conditioned_transition_dag_verified_reuse",
+    "target_key": "agentic_rl_rollout_tool_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "ST-DAG把有状态工具转移按状态条件组织为经验证转移图，隔离副本复现验证后复用并合并命中请求，加速Agentic RL训练的工具服务",
+  "problem": "Agentic RL训练中同组sibling rollout对相同状态重复执行有状态工具，是训练侧工具服务的主要成本；参数键控缓存复用有状态工具存在状态不匹配风险，不复用则重复支付执行成本。",
+  "hypothesis": "把经验证的工具转移绑定规范化调用与状态条件、组织为按状态条件的转移图，命中后在隔离副本上验证复现再复用，full-state整体恢复或local-state按读写跟踪打补丁，并把命中请求合并执行，可在观测零不匹配的前提下显著加速Agentic RL训练的工具服务；迁移到单轨迹生产Agent的收益取决于其复用机会密度与开销。",
+  "mechanism": "转移记录绑定规范化调用与状态条件，按状态条件组织为转移图；复用前先在隔离副本上验证转移确实复现；状态恢复分两档——full-state整体恢复与local-state按读写跟踪打补丁；命中请求合并执行摊薄服务成本；复用仅限同状态同后端版本的确定性动作。",
+  "target": "Agentic RL训练的rollout工具服务（训练期有状态工具执行层）",
+  "expected_effect": "六个基准上工具服务相对No Cache加速1.308×–3.958×、相对TVCache加速1.142×–1.697×，六个负载观测不匹配均为0；组完成时间对照仅覆盖其中三个基准，重放开销数值未给出。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-17",
+    "rationale": "本期agent_acceleration专题触发项：单条已发表记录直接给出问题（sibling rollout重复执行有状态工具的训练服务成本）、机制（状态条件转移图+复现验证+两档状态恢复+命中合并）与量化效应。"
+  },
+  "evidence": [
+    {
+      "item_id": "6967289b357c8c569e3bd9b5",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.21412v1"
+      ],
+      "reason": "ST-DAG给出状态条件转移图复用机制与六基准加速（对No Cache 1.308×–3.958×、对TVCache 1.142×–1.697×）且观测不匹配为0的结果与适用边界。",
+      "independence_group": "arxiv:2612.21412"
+    }
+  ],
+  "evidence_item_ids": [
+    "6967289b357c8c569e3bd9b5"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.21412v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.21412"
+  ],
+  "unknowns": [
+    "单轨迹生产Agent负载中的复用机会密度与命中条件分布未测，记录明确指出迁移需重估复用机会与开销",
+    "重放与隔离副本复现验证的开销数值未给出，净收益无法核算",
+    "local-state按读写跟踪打补丁的完整性仅在同状态同后端版本的确定性动作前提下成立，非确定性或跨版本场景未测",
+    "组完成时间对照只覆盖三个基准，组级时延收益覆盖面不完整"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在含读写混合有状态工具的单轨迹生产Agent负载上复刻状态条件转移图：转移绑定规范化调用与状态条件，隔离副本复现验证，full-state与local-state两档恢复，命中合并；与不复用及参数键控缓存对照评测。",
+    "inputs": [
+      "单轨迹生产Agent的真实工具调用轨迹（含读、写与有状态工具）",
+      "各后端版本标识与状态快照/读写跟踪日志"
+    ],
+    "baselines": [
+      "No Cache不复用基线",
+      "参数键控缓存（TVCache式）基线"
+    ],
+    "metrics": [
+      "工具服务端到端时延与加速比",
+      "观测不匹配次数（正确性）",
+      "复现验证与状态恢复开销（净收益核算）",
+      "命中率与复用机会密度"
+    ],
+    "support_criteria": [
+      "观测不匹配保持为0或近零",
+      "计入复现验证与状态恢复开销后工具服务时延仍相对两基线显著下降",
+      "复用机会密度足以摊薄维护成本"
+    ],
+    "reject_criteria": [
+      "观测不匹配非零且随命中率上升",
+      "计入验证与恢复开销后净收益为负",
+      "生产单轨迹负载命中率过低无法回本"
+    ],
+    "limitations": [
+      "触发证据对照仅覆盖RL训练sibling rollout负载与六基准",
+      "适用边界限于同状态同后端版本的确定性动作",
+      "本计划为建议，未执行"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选：问题、机制、目标与可检验效应四要素完整（六基准加速1.308×–3.958×对No Cache、1.142×–1.697×对TVCache且观测零不匹配），但仅一个独立来源组，复用仅限同状态同后端版本的确定性动作，组完成时间对照只覆盖三个基准、重放开销数值未给出，迁移到单轨迹生产Agent的复用机会与开销待重估，按Direct惯例记deferred。",
+  "related_candidate_ids": [
+    "candidate_60d0a7b86b01d6a58334",
+    "candidate_82694673e9654740abb2"
+  ],
+  "related_idea_ids": [
+    "idea_51a518e0dff7de88d2b5"
+  ],
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_1048e8b683a0733bc27b",
+      "issue_date": "2026-12-17",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "单证据四要素完整但缺独立支持且适用边界受限（同状态同后端版本的确定性动作、组级对照仅三基准、重放开销未给出），先缓议。",
+      "evidence_item_ids": [
+        "6967289b357c8c569e3bd9b5"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

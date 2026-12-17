@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_4a565f1c9dac895e87cf",
+  "identity": {
+    "problem_key": "agent_kv_cache_capacity_wall",
+    "mechanism_key": "model_predicted_read_set_tiering",
+    "target_key": "long_horizon_agent_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "多轮agent的KV容量墙可由模型侧读集预测加HBM–SSD分层绕开",
+  "problem": "多轮agent会话的全量KV历史随步数线性增长，把HBM与DRAM挤占殆尽；现有做法要么丢弃历史损精度，要么纯存储侧分层但选页时机放在推理时猜测，命中与精度都受限；哪些KV页会被未来步骤读取本质上是模型知识，纯系统侧无法提前知道。",
+  "hypothesis": "把『哪些KV会被读』变成模型在设计时输出的量——训练期联合训练lookahead索引器、推理期模型提前宣布读集，冷KV下沉SSD池、索引键池化以FP4存储、GPU绕过CPU直读并把跨节点读时延藏进计算——则长会话agent服务可在保持精度的前提下把KV容量从HBM扩展到SSD，且吞吐上限由SSD带宽与读集预测命中率决定而非HBM容量。",
+  "mechanism": "训练lookahead索引器随模型联合训练并提前给出未来注意力读集；冷KV下沉块粒度SSD池；索引键4:1池化以FP4存储；每miss对应一次SSD页读、GPU绕过CPU直读SSD池并让读时延与计算重叠。",
+  "expected_effect": "3T参数量产模型上较Janus输出吞吐1.5–1.8倍、每输出token时延降48–52%、每步暴露存储等待仅2.2–2.4ms且精度保持，把KV容量决策从『HBM够不够』转为『SSD池带宽与读集命中率够不够』。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "60fb41b6418eb7e4385d485f",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.09588v1"
+      ],
+      "reason": "MFlashKV把冷KV下沉SSD池、用训练期lookahead索引器把KV选择时机变成模型设计、索引键4:1池化以FP4存储并让GPU绕过CPU直读SSD池、把跨节点读时延藏进计算；3T参数量产模型MiniMax-M4上较Janus输出吞吐1.5–1.8倍、每输出token时延降48–52%、每步暴露存储等待仅2.2–2.4ms且精度保持（收益绑定块粒度稀疏注意力、需重训索引器、NIC-attached拓扑仅为提议、绝对吞吐未给出）；把KV分层选页从推理时系统猜测前移为模型侧预测，属模型-存储协同而非单芯片收益。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "读集预测命中率及假阳假阴对精度与SSD读放大的分解贡献未披露",
+    "收益绑定块粒度稀疏注意力，对稠密注意力或全量KV负载是否成立未知",
+    "索引器重训成本与模型更新节奏的耦合未量化",
+    "NIC-attached SSD池拓扑仅为提议，跨节点RDMA读的实际带宽上限未测",
+    "绝对吞吐未给出，与KV驱逐或量化类基线的相对位置只在Janus一点上"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单机多GPU加NVMe SSD池上复现lookahead索引器加SSD KV分层，跑7B–30B级开启块粒度稀疏注意力的模型与多轮agent会话trace，扫描索引池化率与SSD池带宽。",
+    "inputs": [
+      "多轮agent会话KV访问trace（真实或开源复现）",
+      "lookahead索引器checkpoint或按论文口径复训",
+      "NVMe SSD池与GPUDirect存储路径配置",
+      "Janus与纯存储侧分层（无读集预测）基线"
+    ],
+    "baselines": [
+      "Janus等KV分层基线",
+      "HBM内全量KV（放得下的档位）",
+      "关闭读集预测改为启发式选页的消融"
+    ],
+    "metrics": [
+      "输出吞吐与每token时延",
+      "读集命中率与SSD读放大",
+      "下游任务精度相对全量KV的保持率",
+      "每步暴露存储等待毫秒数"
+    ],
+    "support_criteria": [
+      "吞吐不低于Janus的1.3倍且精度保持在全量KV的98%以上",
+      "读集预测的SSD读放大低于启发式选页且可复现",
+      "暴露存储等待不随会话长度超线性增长"
+    ],
+    "reject_criteria": [
+      "命中率低于启发式选页或精度损失超出可接受阈值",
+      "消融读集预测后收益不消失说明收益主要来自稀疏注意力而非模型侧预测"
+    ],
+    "limitations": [
+      "首版不含跨节点NIC-attached池与3T级模型复现"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_19b25856e1c150ca834c",
+      "issue_date": "2026-12-17",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "本期MFlashKV首次给出『模型侧读集预测加HBM–SSD分层』在3T参数量产模型上的实测：KV选页时机从推理时系统猜测前移为训练期索引器与模型协同设计；与既有MoE专家权重分层Idea（对象为专家权重流式换入）问题与机制不同（KV读集预测对专家权重换入），按problem+mechanism+target身份单独立项为seed；单条证据、收益绑定块粒度稀疏注意力且需重训索引器，故不升级为observing。",
+      "evidence_item_ids": [
+        "60fb41b6418eb7e4385d485f"
+      ]
+    }
+  ]
+}

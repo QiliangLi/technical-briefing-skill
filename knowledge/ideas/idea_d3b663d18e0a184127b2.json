@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_d3b663d18e0a184127b2",
+  "identity": {
+    "problem_key": "cross_region_kv_transfer_byte_waste",
+    "mechanism_key": "receiver_side_late_materialization",
+    "target_key": "wan_kv_transfer"
+  },
+  "idea_type": "solution_concept",
+  "title": "跨域KV传输只送接收端读取并集的FP8条目并由接收端晚物化",
+  "problem": "跨域KV复用通常整条压缩上下文搬移，而Agentic prefill多为向长缓存上下文追加少量token：Sieve实测这种负载下整上下文格式转换最多多做3至20倍工作、append步骤每层转换字节为整上下文转换的中位22%，说明全量传输把带宽花在接收端不会读取的条目上；'按接收端读取并集传输'能把跨域字节压到读取并集量级，但WAN RTT、块不常驻引发的多次往返与读取并集漂移下的时延与质量代价未知。",
+  "hypothesis": "在模拟WAN链路扫描下，按接收端稀疏注意力索引选中条目的并集只传输FP8 KV条目、由接收端按需物化，能在真实agentic trace回放中以远小于整上下文传输的字节（Sieve机内数字为中位22%）保持TTFT与输出质量接近整上下文传输，且传输字节随读取并集而非上下文长度缩放。",
+  "mechanism": "发送端对索引器选中条目取并集、只转换并传输该并集内的FP8条目（定长ring buffer与ordered claiming容忍块不常驻），接收端在本地按需物化为计算格式；与KVBytePack break-even带宽（0.054/0.100 GB/s档）和Lightstorm传输对重算交叉点叠加，链路带宽低于回本线时退回本地重算，形成'晚物化传输/整上下文传输/本地重算'三档判据。",
+  "expected_effect": "同等输出质量下跨域传输字节降到读取并集量级，'值得跨域传'的带宽下限随之一致左移（更低链路带宽也能回本），并给出按查询分布在线维护读取并集的失效边界。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "9558e3491c8b5ac0dca38977",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.11674v1"
+      ],
+      "reason": "Sieve量化压缩KV按需物化的收益与机制：Agentic prefill多为向长缓存上下文追加少量token，整上下文转换最多多做3至20倍工作，按请求只转换索引器选中条目并集使append-only步骤快1.43倍、全部步骤平均1.32倍、每层转换字节为整上下文转换的中位22%，并在项目相关性中明确'跨域可传FP8条目由接收端按需物化，把传输字节压到读取并集大小'（收益绑定FP8缓存与BF16计算组合、限于attention调用粒度、无端到端与WAN指标）。"
+    },
+    {
+      "item_id": "32514fad59868d580b713297",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14019v1"
+      ],
+      "reason": "KVBytePack给出跨域传输字节经济的一阶判据：break-even带宽0.054/0.100 GB/s使'按读取并集传输是否值得'可按链路带宽预先判定，而时间戳、键序等字节漂移会把缓存命中静默打到0（修复10轮demo后0.00%→87.71%）约束FP8条目跨域传输的载荷字节稳定性与条目身份匹配（压缩比取自历史语料50单元、阈值仅在128/512 token前缀实测）。"
+    },
+    {
+      "item_id": "34e8f80e6e88560bfecccced",
+      "issue_date": "2026-08-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2608.14967v1"
+      ],
+      "reason": "Lightstorm用可复现解析模型给出跨站传输对重算的上下文无关交叉点（70B MHA每流74-111Gbps、GQA-1/8降到9-14Gbps）并以GPU稀缺、KV复用与注意力架构三个乘子界定盈亏平衡，为'传输字节压到读取并集后在何种带宽下仍不值得传、退回本地重算'提供预计算判据框架（数值全部来自解析模型而非实测）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "WAN RTT下按需物化的往返代价：块不常驻时ordered claiming的多次往返会不会吃掉字节节省",
+    "读取并集对查询分布漂移的稳定性：会话推进或任务切换后并集估计失效时需补传多少",
+    "FP8条目跨域传输的字节稳定性：KVBytePack式时间戳与键序漂移是否破坏条目身份与并集匹配"
+  ],
+  "validation_plan": {
+    "mode": "simulation",
+    "minimal_model": "单发送端-单接收端加模拟WAN链路做RTT与带宽扫描（含KVBytePack break-even带宽0.054/0.100 GB/s邻近档），回放agentic trace，比较'按读取并集传FP8条目+接收端晚物化'、'整上下文压缩传输'与'本地重算全部历史'的端到端TTFT与传输字节。",
+    "inputs": [
+      "带稀疏注意力索引器选中条目日志的agentic trace（Sieve式单节点8卡回放口径）",
+      "WAN RTT与带宽档位（含0.054/0.100 GB/s邻近档）",
+      "FP8缓存与BF16计算配置及晚物化开销参数",
+      "KVBytePack式字节漂移注入配置"
+    ],
+    "baselines": [
+      "整上下文压缩传输（Trans-KV式量化档位）",
+      "本地重算全部历史",
+      "仅本地区域缓存、不跨域传输"
+    ],
+    "metrics": [
+      "跨域传输字节（对照读取并集大小与上下文长度）",
+      "TTFT均值与P95",
+      "读取并集命中率与补传率",
+      "接收端物化计算开销与输出质量一致性"
+    ],
+    "support_criteria": [
+      "传输字节随读取并集而非上下文长度缩放且较整上下文传输显著下降",
+      "至少一档模拟WAN配置下晚物化传输的TTFT优于本地重算且质量一致性在容差内"
+    ],
+    "reject_criteria": [
+      "全部WAN档位下晚物化传输的TTFT均劣于本地重算",
+      "并集估计需传输接近全量条目（字节节省低于10%）或质量一致性塌到容差外"
+    ],
+    "limitations": [
+      "模拟链路不覆盖真实WAN拥塞、丢包与故障重试",
+      "Sieve收益绑定FP8缓存与BF16计算组合、数字限于attention调用粒度、无端到端指标",
+      "发送端与接收端索引器不一致时并集失效；未覆盖多租户隔离与跨区域一致性开销"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-08-23",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_1bd0a06975e5a496b6e2",
+      "issue_date": "2026-12-17",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "Sieve首次量化压缩KV按需物化的收益（append-only步骤快1.43倍、每层转换字节为整上下文转换的中位22%）并在项目相关性中提出跨域可传FP8条目由接收端按需物化、把传输字节压到读取并集大小；KVBytePack与Lightstorm提供传输字节经济与传输对重算的预计算判据，据此建立'读取并集晚物化跨域传输'方案概念；仅建议验证，不执行仿真。",
+      "evidence_item_ids": [
+        "9558e3491c8b5ac0dca38977",
+        "32514fad59868d580b713297",
+        "34e8f80e6e88560bfecccced"
+      ]
+    }
+  ]
+}

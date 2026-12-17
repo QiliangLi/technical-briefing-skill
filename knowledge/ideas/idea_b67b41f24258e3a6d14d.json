@@ -1,0 +1,91 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_b67b41f24258e3a6d14d",
+  "identity": {
+    "problem_key": "moe_weights_exceed_unified_memory",
+    "mechanism_key": "routing_predicted_prefetch",
+    "target_key": "moe_decode_throughput"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "路由预测预取能否下探 SSD 专家分层的驻留-带宽工作点",
+  "problem": "Qwen3.8-Flash-Next 的 188GB 权重超出 128GB 统一内存，单拷贝 SSD 专家分层虽能跑通（60% 驻留加 MTP 约 30 tokens/s），但工作点受限：45% 驻留时单层提前预取仅覆盖约一半未命中、25% 驻留时 SSD 已接近带宽上限，降低驻留或增加并发就会撞随机读带宽墙。",
+  "hypothesis": "若把预取从固定“提前一层”改为按路由器预测置信度提前多层、只读高置信缺失专家，则预取未命中率与必要驻留比例会随预测质量单调改善，在相同 NVMe 随机读带宽（QD8 约 12GB/s 量级）下把可用工作点从 60% 驻留显著下探。",
+  "mechanism": "解码第 i 层时读取第 i-1 层路由器的 softmax 分布，对后续 k 层做置信度加权的专家命中预测，把高置信缺失专家经无缓冲 O_DIRECT 读进已注册 host 槽，低置信或预测失败再回退同步单拷贝读路径。",
+  "expected_effect": "在 25%-45% 驻留区间把预取未命中率从约 50% 明显压低，使 188GB 级 MoE 在约 12GB/s 随机读下维持约 30 tokens/s 单流解码，或以更低驻留/带宽达到相同吞吐；若覆盖率不随预测质量改善，则说明该工作点受路由本质随机性限制，预取路线到此为止。",
+  "topic_ids": [
+    "storage_media"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "2b227a3848298927f6895304",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.15161v1"
+      ],
+      "reason": "单拷贝专家分层加单层提前预取把 188GB MoE 压进 128GB 统一内存、60% 驻留加 MTP 达 30.0 tokens/s（较精确基线 2.6 倍、llama.cpp 3.4 倍，输出逐字一致），同时边界给出 45% 驻留预取仅覆盖约一半未命中、25% 驻留 SSD 接近带宽上限——机制有效与工作点边界同时成立，是本假设的直接依据。"
+    },
+    {
+      "item_id": "14ffbc2dfc9a79a9030bcf37",
+      "issue_date": "2026-11-02",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.36564v1"
+      ],
+      "reason": "DeepInfer-Mac 在 24GB 统一内存按需流式 337.6GiB 权重仅 0.21-0.72 tok/s、3764 token 提示 TTFT 达 309.0s，瓶颈从容量转为消费级 SSD 带宽——无预取管理时带宽墙立即出现的问题侧证据（论文未实测 SSD 带宽）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "路由器逐层 softmax 置信度与真实专家命中率之间的量化关系未在已发布证据中给出。",
+    "多层提前预取带来的读放大与预测失效（实际路由偏离预测）的代价未知。",
+    "结论仅来自单模型家族、单机 GB10、单请求温度 0 的系统样本，多请求并发与不同路由结构未覆盖。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在 GB10 类 128GB 统一内存设备上复现单拷贝专家分层推理栈，把预取器替换为可配置深度 k 与置信度阈值的路由预测预取，扫描驻留比例与预测参数。",
+    "inputs": [
+      "Qwen3.8-Flash-Next 级 188GB MoE 检查点与逐层路由 softmax 记录",
+      "16 线程无缓冲 O_DIRECT 读管线与已注册 host 槽",
+      "驻留比例扫描 25%-60%",
+      "预取深度 k=1-4 与置信度阈值扫描"
+    ],
+    "baselines": [
+      "无预取纯按需单拷贝读",
+      "单层提前预取原口径（45% 驻留仅覆盖约一半未命中、60% 驻留加 MTP 30.0 tokens/s）",
+      "同驻留精确基线（11.6 tokens/s）",
+      "llama.cpp 加载口径（8.8 tokens/s）"
+    ],
+    "metrics": [
+      "预取未命中率",
+      "单流解码 tokens/s",
+      "NVMe 随机读带宽占用（QD8 约 12GB/s 参照）",
+      "预测失效导致的读放大"
+    ],
+    "support_criteria": [
+      "在 25%-45% 驻留区间，多层置信度预取把未命中覆盖率提升到 70% 以上，且解码吞吐不低于 60% 驻留原口径（30 tokens/s）的 80%。"
+    ],
+    "reject_criteria": [
+      "预取覆盖率不随置信度阈值或深度单调改善，或预测失效读放大抵消吞吐收益（同带宽下吞吐不升）。"
+    ],
+    "limitations": [
+      "以已发布系统样本为参照设计，未自建实测；GB10 平台、单请求负载与该单一模型家族之外的泛化未验证。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-11-02",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_060c7f625bfe209b51ac",
+      "issue_date": "2026-12-14",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "已发布系统样本同时给出机制有效性（单层提前预取加单拷贝分层达 30.0 tokens/s）与量化边界（45% 驻留仅覆盖约一半未命中、25% 驻留逼近带宽上限），构成可检验的预取覆盖率问题，因此建立研究假设；当前没有执行实验。",
+      "evidence_item_ids": [
+        "2b227a3848298927f6895304",
+        "14ffbc2dfc9a79a9030bcf37"
+      ]
+    }
+  ]
+}

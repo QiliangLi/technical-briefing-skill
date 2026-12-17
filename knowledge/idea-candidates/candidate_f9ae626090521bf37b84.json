@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_f9ae626090521bf37b84",
+  "identity": {
+    "problem_key": "lora_update_session_kv_version_mixing",
+    "mechanism_key": "version_invariant_low_rank_coordinates_tail_kv_rebuild",
+    "target_key": "agent_session_kv_adapter_version_migration"
+  },
+  "idea_type": "solution_concept",
+  "title": "用版本不变低秩坐标迁移Agent会话KV跨LoRA适配器更新：保留坐标、只重建末层K/V并原子提交",
+  "problem": "LoRA适配器更新后，Agent会话若沿用旧KV cache会混用新旧模型版本；而丢弃缓存重放全部历史的开销随上下文长度与会话数增长，使“升级适配器”与“保住在途会话的KV状态”互相冲突：版本混用污染输出，全量重算又打断会话并随规模变贵。",
+  "hypothesis": "若在模型侧冻结低层解码块、用固定的LoRA下投影提取跨适配器版本不变的低秩坐标并由运行时持续保留，则适配器更新时只需重建末层K/V、重算最新token并原子提交，即可让在途会话以远低于全量重算的常数级开销迁移到新版本，解码质量代价可控（小幅降速；BF16下logits有差异但任务行为等价待验证）。",
+  "mechanism": "三步：(1)固定LoRA下投影使低秩坐标在适配器版本间保持不变，坐标成为可跨版本接续的会话状态；(2)更新发布时仅重建末层K/V并重算最新token，其余层直接沿用旧坐标；(3)重建结果原子提交，会话无中断切换到新适配器。证据实测锚点：Qwen2.5-3B单张H200、8K上下文，单次更新发布开销均值9.66毫秒，对比全量重算155.82毫秒（约16倍），解码比原生缓存解码慢4.75%。",
+  "target": "Agent会话服务中的KV cache版本迁移路径：适配器热更新时的在途会话KV状态接续（进程内；跨进程与跨域搬运为明示未测边界）。",
+  "expected_effect": "适配器更新时的会话迁移开销从与上下文长度成正比的全量重算（8K约155.82毫秒）降为常数级末层重建加最新token重算（约9.66毫秒，约16倍），解码降速控制在约5%以内，更新期间会话不中断、不混用版本。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "直接模式：单条已发布记录f131d45604bdf1412697009a同时给出问题（LoRA更新致会话KV版本混用、重放开销随上下文增长）、可解释机制（固定下投影保版本不变坐标、重建末层K/V、原子提交）、目标对象（Agent会话KV版本迁移）与可测效应（9.66毫秒对155.82毫秒、解码慢4.75%）。"
+  },
+  "evidence": [
+    {
+      "item_id": "f131d45604bdf1412697009a",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.31105v1"
+      ],
+      "reason": "LiveLoRA量化了问题（LoRA更新后沿用旧KV混用模型版本、重放全部历史开销随上下文与会话数增长）并给出机制与实测：冻结低层解码块、固定LoRA下投影得到跨版本不变的低秩坐标，更新时重建末层K/V、重算最新token并原子提交；Qwen2.5-3B单张H200、8K上下文单次更新发布均值9.66毫秒对比全量重算155.82毫秒、解码慢4.75%。边界明示等价性仅精确算术下成立、BF16下logits有差异、实现限于单进程、跨域传输未测。",
+      "independence_group": "arxiv:2611.31105"
+    }
+  ],
+  "evidence_item_ids": [
+    "f131d45604bdf1412697009a"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.31105v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.31105"
+  ],
+  "unknowns": [
+    "BF16下logits有差异、等价性仅精确算术下成立，长会话多次版本切换后差异是否累积并改变任务行为未知。",
+    "低秩坐标的跨版本不变性依赖固定下投影，连续多个适配器版本、大幅更新或更换基座模型时坐标是否仍稳定未知。",
+    "实现限于单进程，原子提交语义在多副本、跨进程乃至跨域搬运场景如何保持未知。",
+    "实测仅覆盖Qwen2.5-3B单张H200、8K上下文，向更大模型与更长上下文的外推未知。"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "单卡服务栈复现LiveLoRA式适配器更新流：单会话8K上下文、3B级基座加先后两个LoRA适配器版本，运行中交替注入更新事件并继续解码。",
+    "inputs": [
+      "带多轮适配器更新的Agent会话轨迹（含长前缀与工具结果）",
+      "同一基座上先后两个版本的LoRA适配器权重",
+      "固定的LoRA下投影权重与末层K/V重建实现"
+    ],
+    "baselines": [
+      "更新后丢弃缓存全量重放历史",
+      "沿用旧版本缓存不迁移（版本混用基线）",
+      "更新期间挂起会话等待全量重算完成"
+    ],
+    "metrics": [
+      "单次更新发布时延",
+      "更新后首token时延",
+      "更新会话解码吞吐相对原生缓存的比例",
+      "迁移前后同一输入的logits差异与任务答案一致率"
+    ],
+    "support_criteria": [
+      "单次更新发布时延保持毫秒量级且显著低于全量重算",
+      "解码相对原生缓存降速不超过约5%",
+      "连续多次版本切换后任务答案与单版本基线一致率不下降"
+    ],
+    "reject_criteria": [
+      "单次更新发布时延接近全量重算量级",
+      "解码降速超过约5%或随会话长度放大",
+      "多次版本切换后出现答案漂移或任务质量退化"
+    ],
+    "limitations": [
+      "证据实现限于单进程单卡、Qwen2.5-3B、8K上下文，向更大模型与更长上下文外推未验证",
+      "BF16下logits有差异，等价性仅精确算术下成立",
+      "跨进程与跨域搬运未测，本候选不主张跨域场景收益"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应完整，身份区别于跨模型KV潜空间迁移调度（Idea/candidate_7d4c5b213d117cba4697）、模型切换影子预填充（candidate_8526e9de0019513782c9）等既有身份；但为直接模式单证据候选，仅一个独立来源组（arXiv同一论文），且边界明示BF16下logits有差异、实现限于单进程、跨域未测，缺独立支持与适用边界确认，记deferred。",
+  "related_candidate_ids": [
+    "candidate_7d4c5b213d117cba4697",
+    "candidate_8526e9de0019513782c9"
+  ],
+  "related_idea_ids": [
+    "idea_7d4c5b213d117cba4697"
+  ],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_f9ae626090521bf37b84",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "单证据同时支撑四要素且身份与既有候选、Idea含义不同；但仅一个独立来源组、无独立确认，边界明示BF16差异与单进程实现、跨域未测，按直接模式惯例暂缓，等待独立支持与适用边界补齐。",
+      "evidence_item_ids": [
+        "f131d45604bdf1412697009a"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

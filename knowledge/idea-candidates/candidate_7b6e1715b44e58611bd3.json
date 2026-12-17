@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_7b6e1715b44e58611bd3",
+  "identity": {
+    "problem_key": "kv_pool_growth_batch_throughput_collapse",
+    "mechanism_key": "self_speculative_kv_residency_decoupling",
+    "target_key": "host_kv_offload_inference_engine"
+  },
+  "idea_type": "solution_concept",
+  "title": "自投机与分层KV协同的无损KV offload引擎：draft驻留小子集、verify批量主机补全、带宽感知摊布拉取突发",
+  "problem": "上下文从4K增长到128K使KV池超出HBM容量，服务批量缩小10.4×–17.7×、吞吐下降7.0×–16.4×；用主机内存扩容KV池时，全量KV拉取又受主机带宽与突发流量干扰。",
+  "hypothesis": "若自投机解码的draft阶段只在GPU内保留小KV子集、verification阶段整批从主机加载完整KV做无损验证，并以日志结构缓存合并DMA、用带宽感知调度把拉取突发摊到多个解码步，则主机内存可无损扩容KV池，长上下文批量不再坍缩，token生成吞吐最高提升3.44×。",
+  "mechanism": "自投机解码与分层KV缓存协同：draft仅保留GPU内小KV子集维持步进，verification整批从主机加载完整KV保证无损；日志结构缓存把碎片化读合并成DMA传输，带宽感知调度把拉取突发摊到多步以保护解码带宽；调度计划生成平均约32.4ms属主机开销。",
+  "target": "GPU加主机内存分层的无损KV offload推理引擎（H100 NVL/GH200级单机长上下文serving的KV驻留与拉取调度路径）。",
+  "expected_effect": "H100 NVL提速1.30×–2.79×、GH200上2.16×–3.44×，较无损系统VeriCache高23%–48%；4K–128K上下文下服务批量与吞吐不再随KV池增长坍缩。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-17",
+    "rationale": "Direct触发项单独给出完整问题、可解释机制、目标对象与可检验效应，候选直接落在该记录的自投机与分层KV缓存协同机制及带宽感知拉取调度上。"
+  },
+  "evidence": [
+    {
+      "item_id": "2457165c5ca29ad4b09eb2f5",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.22688v1"
+      ],
+      "reason": "《Coda：自投机解码与分层KV缓存协同的无损KV offload推理引擎》给出机制与对照结果：draft仅保留GPU内小KV子集、verification整批从主机加载完整KV，日志结构缓存合并DMA并以带宽感知调度摊布拉取突发；H100 NVL提速1.30×–2.79×、GH200上2.16×–3.44×，较无损系统VeriCache高23%–48%。",
+      "independence_group": "arxiv:2612.22688"
+    }
+  ],
+  "evidence_item_ids": [
+    "2457165c5ca29ad4b09eb2f5"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.22688v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.22688"
+  ],
+  "unknowns": [
+    "标题加速区间对应的上下文长度与负载条件未在可见证据内给出，适用边界不明",
+    "仅与无损基线VeriCache比较，相对有损压缩或稀疏卸载方案的净收益未知",
+    "draft仅用小KV子集对接受长度的影响（页大小-带宽-接受长度权衡）未量化",
+    "调度计划生成平均32.4ms的主机开销在短步长或高并发下的放大条件未知",
+    "仅单一arXiv独立组，H100 NVL/GH200以外硬件与模型的泛化未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单机GPU加主机内存分层环境复现draft小子集KV驻留加verify整批主机加载的自投机offload引擎，实现日志结构DMA合并与带宽感知拉取摊布，与全HBM驻留及无摊布朴素卸载对照，扫描上下文长度与并发。",
+    "inputs": [
+      "长上下文负载（4K–128K档位）",
+      "并发与批量档位",
+      "KV页大小与draft子集容量档位",
+      "拉取突发摊布参数档位"
+    ],
+    "baselines": [
+      "全HBM驻留（受容量上限约束）",
+      "无突发摊布的朴素主机KV卸载",
+      "无损系统VeriCache（证据内基线）"
+    ],
+    "metrics": [
+      "token生成吞吐",
+      "服务批量大小",
+      "接受长度",
+      "decode步时延与抖动",
+      "主机带宽占用与拉取突发分布",
+      "调度计划生成时延"
+    ],
+    "support_criteria": [
+      "长上下文档位吞吐按证据量级提升（GH200约2.16×–3.44×量级）且批量不坍缩",
+      "突发摊布使decode步时延抖动下降且计划生成开销占比可控"
+    ],
+    "reject_criteria": [
+      "32.4ms级计划生成开销在目标负载下吞没吞吐收益",
+      "小KV子集draft使接受长度显著下降导致净加速消失"
+    ],
+    "limitations": [
+      "证据仅与无损基线比较，未对有损或稀疏卸载方案对照",
+      "标题加速区间对应的上下文与负载条件证据未明示"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可测效应完整，身份区别于相邻既有候选：与SparseSpec的可召回稀疏KV草稿（问题在草稿成本、机制在重要性索引）不同，与HiSparse的主机分层稀疏解码（依赖稀疏选择与逐层预取）不同，与FlashOffloading的阶段切换主机权威副本（prefill/decode按阶段切粒度）不同，核心增量是draft/verify两阶段解耦KV驻留并以带宽感知调度摊布拉取突发；但证据仅单一arXiv独立组、仅与无损基线比较、加速区间对应的上下文与负载条件及接受长度-带宽权衡未量化，按Direct惯例记deferred。",
+  "related_candidate_ids": [
+    "candidate_362068f7684cc5f18b4f",
+    "candidate_b74aefcc6da4997763c0",
+    "candidate_26fa5d23636135a24c51"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_114a5dad77e04d6882fc",
+      "issue_date": "2026-12-17",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可测效应完整，身份区别于相邻既有候选：与SparseSpec的可召回稀疏KV草稿（问题在草稿成本、机制在重要性索引）不同，与HiSparse的主机分层稀疏解码（依赖稀疏选择与逐层预取）不同，与FlashOffloading的阶段切换主机权威副本（prefill/decode按阶段切粒度）不同，核心增量是draft/verify两阶段解耦KV驻留并以带宽感知调度摊布拉取突发；但证据仅单一arXiv独立组、仅与无损基线比较、加速区间对应的上下文与负载条件及接受长度-带宽权衡未量化，按Direct惯例记deferred。",
+      "evidence_item_ids": [
+        "2457165c5ca29ad4b09eb2f5"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

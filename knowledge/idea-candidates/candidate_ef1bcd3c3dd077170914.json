@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_ef1bcd3c3dd077170914",
+  "identity": {
+    "problem_key": "prefix_kv_h2d_all_layer_wait_ttft",
+    "mechanism_key": "layer_first_kv_layout_aiv_direct_load",
+    "target_key": "ascend_8npu_prefix_kv_reuse_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "层优先前缀KV布局与AIV小消息直传让前缀命中到一层算一层降低TTFT",
+  "problem": "前缀KV复用命中后，KV按张量布局整体搬运使关键路径落在host-to-device传输上，推理要等全部层到齐才开始，TTFT被整段加载时间抬高；本地小消息H2D还额外支付SDMA引擎启动开销。",
+  "hypothesis": "把前缀KV重排为layer-first布局使每层可独立拉取，首层到达即开始计算、传输与计算重叠；本地小H2D消息改用AIV核直传并融合K/V片、绕过SDMA启动开销，可显著降低前缀命中的TTFT。",
+  "mechanism": "KV存储侧按层重排（layer-first）使每层成为独立可取单元，加载一层算一层实现传输与计算重叠；AIV核承担本地小消息H2D直传并融合K/V分片，绕过SDMA启动延迟。实测Mooncake本地H2D传输栈P50降45.2%；bulk SDMA路径上6,912 token前缀TTFT降11.42%（159.77→141.53ms）。",
+  "target": "单8-NPU Ascend实例（CloudMatrix384）上Mooncake前缀KV缓存命中的H2D加载路径",
+  "expected_effect": "前缀命中请求TTFT下降：本地H2D传输栈P50降45.2%，bulk SDMA下6,912 token前缀TTFT降11.42%，首层到达即开工消除整段等待。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-09",
+    "rationale": "2026-12-09期tpn专题触发证据（CloudMatrix384层优先前缀KV布局与AIV加载）单条给出问题、机制、目标与可检验效应，Direct模式立单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "e01c930b2888c483e9e9ae38",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.05370v1"
+      ],
+      "reason": "触发证据：给出前缀KV复用中H2D整段等待推高TTFT的问题、层优先布局与AIV直传机制及TTFT量化结果；边界限单8-NPU实例与缓存命中场景。",
+      "independence_group": "arxiv:2612.05370"
+    }
+  ],
+  "evidence_item_ids": [
+    "e01c930b2888c483e9e9ae38"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.05370v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.05370"
+  ],
+  "unknowns": [
+    "层优先重排对缓存写入侧与片段管理的额外成本未量化",
+    "AIV占用NPU资源与计算负载争用的折中在不同负载档位下未量化",
+    "收益限于单8-NPU实例与缓存命中场景，跨节点与端到端P95未覆盖",
+    "6,912 token以外前缀长度与缓存未命中场景的收益外推未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在Mooncake式单8-NPU实例上，对带共享前缀的请求负载对比两种前缀KV加载路径：张量优先整体H2D搬运（bulk SDMA）与层优先布局按层拉取加AIV直传，测首token时延。",
+    "inputs": [
+      "共享前缀负载（含约6,912 token前缀档）",
+      "layer-first与张量优先两种KV布局",
+      "bulk SDMA与AIV直传两种H2D通道",
+      "缓存命中与未命中混合负载"
+    ],
+    "baselines": [
+      "张量优先布局加bulk SDMA整体H2D搬运",
+      "无前缀缓存命中直接重算"
+    ],
+    "metrics": [
+      "TTFT P50/P95",
+      "H2D传输时延",
+      "首层到达到首层计算启动的重叠率",
+      "AIV与计算核争用下的吞吐与TPOT"
+    ],
+    "support_criteria": [
+      "前缀命中场景下按层拉取加AIV直传的TTFT相对bulk SDMA基线可复现下降（量级对齐证据：本地H2D P50降45.2%、6,912 token前缀降11.42%）",
+      "首层到达即开始计算的传输-计算重叠可观测"
+    ],
+    "reject_criteria": [
+      "AIV占用NPU算力的争用使TTFT无显著改善或恶化",
+      "布局重排的写入与管理成本吞没加载收益"
+    ],
+    "limitations": [
+      "限于单8-NPU实例与缓存命中场景",
+      "UB/AIV为Ascend特有机制，不可迁移到其他硬件",
+      "跨节点带宽调度与端到端P95未覆盖"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选：问题、机制、目标与可检验效应齐备且有量化结果，但仅一个独立来源组（单篇arXiv），且边界限于单8-NPU实例缓存命中场景，缺独立支持与更宽适用边界，记deferred。",
+  "related_candidate_ids": [
+    "candidate_4712cdbe2d8960143688",
+    "candidate_9b7d3ff1f874dbee1686"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_ef1bcd3c3dd077170914",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Direct模式单证据候选：问题、机制、目标与可检验效应齐备且有量化结果，但仅一个独立来源组（单篇arXiv），且边界限于单8-NPU实例缓存命中场景，缺独立支持与更宽适用边界，记deferred。",
+      "evidence_item_ids": [
+        "e01c930b2888c483e9e9ae38"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

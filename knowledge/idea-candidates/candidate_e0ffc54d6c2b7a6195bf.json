@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_e0ffc54d6c2b7a6195bf",
+  "identity": {
+    "problem_key": "cross_region_capacity_constrained_state_triage_unpriced",
+    "mechanism_key": "retention_value_exchange_admission_reclamation",
+    "target_key": "cross_region_agent_state_retention_migration"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "把工具等待期KV保留定价为价值交换的统一准入回收：跨域容量受限时按价决定状态保留或迁移",
+  "problem": "跨域Agent服务里，对端容量与受限链路迫使逐会话决定哪些状态保留在源侧、哪些迁移到对端、哪些直接回收重算，而工具等待等长空闲期的会话状态驻留既避免重算又挤占其他会话的容量。现有做法把保留、淘汰、迁移切成互不比价的单轴决策（按新旧淘汰、按容量放置、按到达序传输），不回答“保留这份状态到底值多少”：跨域场景还叠加传输占用与远端持有成本，缺少一个把准入与回收统一起来的定价依据。",
+  "hypothesis": "把Barter式的价值交换定价搬进跨域容量受限场景：对每份候选保留或迁移的状态按“避免的重算（或重传）成本减去持有成本”定价，把新会话准入与既有状态的后缀回收统一为同一个交换决策，回收排除共享与在途状态——则在同等容量与带宽预算下，跨域会话在工具等待占主导的中长可变等待负载里，P90与mean完成时延优于按新旧淘汰、按容量放置、先到先传输的基线组合，方向与单卡本地实测一致。",
+  "mechanism": "以价值模型为每段会话状态构造保留/迁移/回收计划：保留价值=避免的re-prefill（或对端重算、重传）减持有成本；准入与回收统一为价值交换决策——价值高的状态与新工作准入、价值低的后缀按计划回收，共享与在途状态不在回收之列；定价与执行集成进推理调度器（vLLM类）。跨域扩展：容量或带宽受限的对端以同一价格表在并发的跨域会话间对状态做三选（源侧保留/迁移/回收重算）。",
+  "target": "跨域（容量或带宽受限）Agent服务的会话状态保留、迁移与回收决策层：推理调度器或跨域网关内的统一价值定价面",
+  "expected_effect": "本地参照（单卡RTX 3090、Llama-3.1-8B重放）：SWE-bench工作流重放中P90 JCT较Continuum在中长可变等待降3.8–19.5%，CATraces下mean与P90在全部到达率同时改善。跨域扩展应实现：模拟WAN的并发跨域会话重放中，同预算下P90/mean完成时延优于单轴基线组合；计入调度开销后净收益仍为正（本例每次调度开销为Continuum的6.33倍，须作为扣减项核算）。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-09",
+    "rationale": "单条已发布证据：Barter在单卡RTX 3090、Llama-3.1-8B的工具交错serving重放中证明把KV保留定价为可交换资源、以价值模型统一准入与回收可降P90 JCT；其边界明确无跨域评估，把保留价值定价搬进跨域容量受限的状态保留与迁移决策是本候选提出的外推假设（记录project_relevance亦如此指认）。"
+  },
+  "evidence": [
+    {
+      "item_id": "bf0c1900691de16ef45aa609",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.36233v1"
+      ],
+      "reason": "Barter证明：工具等待期保留KV可避免重算但挤占其他工作流显存，以价值模型（避免的re-prefill减持有成本）为候选请求构造准入加suffix回收计划、统一为价值交换决策并集成vLLM调度器后，SWE-bench重放P90 JCT较Continuum在中长可变等待降3.8–19.5%、CATraces全到达率mean与P90同改善；为跨域容量受限下“保留哪些状态”的定价决策提供机制原型与可测效果。边界：仅单卡单模型重放trace、调度开销6.33×Continuum、跨域未评估、预印本。",
+      "independence_group": "arxiv:2611.36233"
+    }
+  ],
+  "evidence_item_ids": [
+    "bf0c1900691de16ef45aa609"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.36233v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.36233"
+  ],
+  "unknowns": [
+    "跨域场景完全未评估：单卡RTX 3090与Llama-3.1-8B重放上的价值定价收益在WAN时延、多区域并发与异构容量下是否同方向未知",
+    "每次调度开销为Continuum的6.33×，叠加跨域传输决策后净收益是否仍为正未测",
+    "价值模型两侧输入——避免的重算/重传成本与持有（驻留+链路占用）成本——在跨域两端如何在线估计、价格表如何一致化未定义",
+    "单条预印本证据无独立复现；与重算代价不对称联合调度（candidate_2bb19b8ae91662956d18）的价值变量如何分工需人工lineage判断"
+  ],
+  "validation_plan": {
+    "mode": "simulation",
+    "minimal_model": "单实例vLLM类调度器部署在netem模拟WAN的两个站点间，重放多会话工具交错工作流trace：每段会话状态按价值模型定价，容量与带宽受限时统一做新会话准入与既有状态的保留/迁移/回收决策",
+    "inputs": [
+      "带工具等待时长分布的多会话工具交错工作流trace",
+      "模拟WAN带宽与RTT的参数网格",
+      "源侧与对端容量预算扫描",
+      "并发跨域会话数扫描"
+    ],
+    "baselines": [
+      "LRU类按新旧淘汰加按到达序传输",
+      "Continuum式无定价保留",
+      "放弃迁移、对端全量重算预填充",
+      "静态配额分区（各会话固定容量份额）"
+    ],
+    "metrics": [
+      "P90与mean工作流完成时延（JCT）",
+      "会话恢复TTFT",
+      "重算token量与传输字节",
+      "状态驻留占用峰值",
+      "每次调度开销及扣减后的净收益"
+    ],
+    "support_criteria": [
+      "同预算下P90与mean完成时延不劣于且至少一项显著优于全部单轴基线",
+      "计入调度开销后净收益在全部测试WAN档位内保持为正",
+      "共享与在途状态零误回收"
+    ],
+    "reject_criteria": [
+      "调度开销抵消定价收益使净收益为负，或与LRU/Continuum基线无显著差异",
+      "跨域两侧价格估计不一致导致保留/迁移决策震荡、时延劣于静态分区"
+    ],
+    "limitations": [
+      "trace重放不能代表在线会话漂移与真实WAN抖动",
+      "价值模型参数需按部署校准，非通用结论",
+      "单模型单卡规模的结果外推到多区域异构部署未验证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选，仅一个独立来源组：价值定价统一准入与回收的机制有单卡本地实测支持，但跨域容量受限的适用边界无任何独立证据覆盖，6.33×调度开销在跨域净收益未核算；按Direct惯例记deferred，待独立支持或项目内跨域实测后再议晋升。",
+  "related_candidate_ids": [
+    "candidate_2bb19b8ae91662956d18",
+    "candidate_5393564e98d6d52d688e"
+  ],
+  "related_idea_ids": [
+    "idea_d994d97852383184acfe"
+  ],
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "dec_deferred_bf0c1900691de16ef45aa609_20261209",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发项Barter提供“保留价值定价统一准入与回收”的机制原型与单卡实测效果；跨域容量受限外推缺少独立证据与WAN边界验证，调度开销边界未在跨域核算，按Direct惯例记deferred。",
+      "evidence_item_ids": [
+        "bf0c1900691de16ef45aa609"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_2f335e62f396404804d4",
+  "identity": {
+    "problem_key": "host_kv_replica_duplication_and_lru_compaction_stall",
+    "mechanism_key": "gpu_host_two_tier_shared_host_pool_async_maintenance",
+    "target_key": "paged_kv_engine_host_tier_block_management"
+  },
+  "idea_type": "solution_concept",
+  "title": "两级块管理把主机层做成TP秩间单副本共享池并后台化CPU维护：省4倍宿主内存、消除0.5–2秒压实停顿",
+  "problem": "分页KVCache的块管理只覆盖GPU内分页，KV卸载到主机层后由CPU LRU自行维护：主机侧副本按TP秩各存一份（TP4重复4份），CPU LRU的堆压实以0.5–2秒停顿打断前台服务；两级块管理的元数据与分配开销此前缺少可量化口径。",
+  "hypothesis": "若把块管理统一为GPU-宿主两级对象——主机层收敛为节点级共享单副本池、P/D导入的KV直接晋升为GPU页、CPU层维护（压实、池初始化）移入后台异步执行——则宿主内存占用按TP度数等比例下降且服务关键路径不再出现维护停顿，命中率与输出质量不回归。",
+  "mechanism": "统一两级块表：主机层offloaded副本在TP秩间共享节点级单份池，多卡共用一份宿主块；P/D导入的远端KV经块管理晋升为GPU页；CPU分层经GPUDirect Storage文件系统做KV offload，池初始化与压实由后台异步完成，驱逐前优先复用GPU副本，使维护不再占前台关键路径。",
+  "target": "vLLM式分页KV引擎的GPU-宿主两级块管理与主机分层offload路径（单机多卡TP及多节点TP共享主机池的serving）。",
+  "expected_effect": "发布说明口径：TP4秩间单副本使宿主内存省4倍；CPU LRU的0.5–2秒堆压实停顿消除；ROCm下FP8 KV容量+12.5%；ECTieringConnector文件分层replay TTFT降34.4%。均需在受控负载与并发条件下复测。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-15",
+    "rationale": "2026-12-15期唯一触发项：vLLM v0.35.0发布说明同时给出问题（TP秩间主机副本重复、CPU LRU压实停顿0.5–2秒）、可解释机制（两级块表、节点级共享主机池、GPUDirect Storage offload、后台异步初始化）、目标对象（分页KV引擎两级块管理路径）与可检验效应（宿主内存、停顿、容量、TTFT口径），四要素齐备，立单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "c5b58da101059f1480b452b0",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://github.com/vllm-project/vllm/releases/tag/v0.35.0"
+      ],
+      "reason": "vLLM v0.35.0发布说明描述块管理从GPU内分页扩展到GPU-宿主两级：TP秩间共享节点级主机池单副本（省4倍宿主内存）、P/D导入晋升GPU页、GPUDirect Storage文件系统offload与后台异步初始化消除CPU LRU压实停顿，并给出FP8容量+12.5%与replay TTFT−34.4%的效果口径。",
+      "independence_group": "github-release:vllm-project/vllm@v0.35.0"
+    }
+  ],
+  "evidence_item_ids": [
+    "c5b58da101059f1480b452b0"
+  ],
+  "source_urls": [
+    "https://github.com/vllm-project/vllm/releases/tag/v0.35.0"
+  ],
+  "independence_groups": [
+    "github-release:vllm-project/vllm@v0.35.0"
+  ],
+  "unknowns": [
+    "各项数字为发布说明口径，负载与并发等基准条件未说明",
+    "无碎片与显存利用率直接指标",
+    "节点级共享主机池在多节点TP下的跨机一致性与争用行为未量化",
+    "单厂商实现，主机池共享与后台维护收益无独立工作线复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单节点4卡TP4的vLLM v0.35.0开启主机分层offload，与v0.34.x式按秩副本CPU LRU卸载基线在同一长上下文混合负载下对照，复测宿主内存、维护停顿与TTFT口径。",
+    "inputs": [
+      "长上下文混合负载回放（含前缀共享与P/D分离场景）",
+      "TP4与多节点TP配置",
+      "主机池容量扫描",
+      "FP8 KV（ROCm）配置"
+    ],
+    "baselines": [
+      "vLLM v0.34.x按秩副本CPU LRU卸载路径（含堆压实停顿）",
+      "仅GPU不分层基线"
+    ],
+    "metrics": [
+      "节点宿主内存占用",
+      "维护停顿次数与时长（含P99解码延迟抖动）",
+      "TTFT与TPOT",
+      "KV容量（FP8）",
+      "前缀命中率与输出质量"
+    ],
+    "support_criteria": [
+      "宿主内存占用按TP度数近似等比例下降（TP4约4倍）且命中率与质量不回归",
+      "前台无0.5–2秒级维护停顿",
+      "TTFT与容量口径在受控负载下复现"
+    ],
+    "reject_criteria": [
+      "共享主机池引入跨秩争用使吞吐或TPOT劣化",
+      "压实后台化后主机层碎片或分配延迟显著上升",
+      "效果无法在受控负载复现"
+    ],
+    "limitations": [
+      "发布说明数字无基准条件",
+      "ROCm FP8结论平台特定",
+      "无碎片与显存利用率指标"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制与效应完整且无既有同义候选，但为单证据、单一独立来源组（vLLM官方发布说明），效果数字缺负载与并发基准条件且无碎片与显存利用率指标，按单证据惯例记deferred，待独立来源支持后再议。",
+  "related_candidate_ids": [
+    "candidate_dad75cc862b5b474d078",
+    "candidate_72af15691dc45ce846eb"
+  ],
+  "related_idea_ids": [
+    "idea_8eb01e6f36fc7709c772"
+  ],
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_eb7dd32676ceababc458",
+      "issue_date": "2026-12-15",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制与效应完整且无既有同义候选，但为单证据、单一独立来源组（vLLM官方发布说明），效果数字缺负载与并发基准条件且无碎片与显存利用率指标，按单证据惯例记deferred，待独立来源支持后再议。",
+      "evidence_item_ids": [
+        "c5b58da101059f1480b452b0"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

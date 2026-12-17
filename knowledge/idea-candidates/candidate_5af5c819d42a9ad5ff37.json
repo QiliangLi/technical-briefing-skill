@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_5af5c819d42a9ad5ff37",
+  "identity": {
+    "problem_key": "cross_region_prefix_isolation_remote_state_gap",
+    "mechanism_key": "remote_occupancy_telemetry_timing_neutral_isolation",
+    "target_key": "cross_region_shared_prefix_cache_gateway"
+  },
+  "idea_type": "solution_concept",
+  "title": "用远端KV占用遥测喂按请求时序隔离：跨区域共享前缀缓存网关的放置与隔离联合机制",
+  "problem": "前缀缓存命中会让首token提前到达，这一时序差可泄露其他请求用过的前缀，提供商因此把共享限制在账户内。按请求隔离的网关机制只在单集群多实例内验证；跨区域时网关要同时做放置与隔离决策，却拿不到远端区域的负载与缓存状态，跨区域共享前缀缓存因此缺一份可用的状态输入。",
+  "hypothesis": "若跨区域网关把各区域集群导出的聚合KV占用率作为放置与隔离的共享输入（按目标利用率路由会话），并让每次命中不改变该请求的可观测排队（按未命中时的反事实实例计算落点、按预测时序释放首token），则跨区域范围可以保留跨账户共享前缀缓存，同时把探测者优势压在噪声内、吞吐接近无保护共享。",
+  "mechanism": "各区域集群从推理引擎指标读取KV占用率并聚合成区域级放置信号，网关按目标利用率把会话路由到合适区域；对每次前缀命中，网关用请求可见的缓存与负载计算该请求若未命中会落入的实例，使命中不改变排队位置，再按预测时序释放首token；区域间只交换聚合占用指标而不交换请求级前缀成员信息。Isonomy给出隔离与吞吐保持的机制及其跨域状态缺口，GKE多集群网关给出远端占用信号的导出与路由用法，二者组合出的远端遥测驱动时序中立放置与隔离没有任何单条记录陈述。",
+  "target": "同一VPC或私有互联下多区域推理集群的共享前缀缓存网关（vLLM类后端经/metrics暴露占用指标）",
+  "expected_effect": "跨区域跨账户共享前缀缓存得以保留：2至8实例配置下探测者优势上界在噪声内；饱和负载下预测隔离保留无保护共享吞吐的0.98量级；占用路由避免按健康或静态权重放置造成的区域失衡；轻载下预测释放的P90首token增量需控在不破0.5秒SLO。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-07",
+    "rationale": "Isonomy的边界明确跨域时网关要掌握远端负载与缓存状态但未评估；GKE多集群推理网关已把各区域KV占用率导出为自定义路由信号。两者跨期互补指向跨区域共享前缀缓存的放置与隔离联合机制，任何单条记录都未陈述该组合。"
+  },
+  "evidence": [
+    {
+      "item_id": "ad450f365f47c94f8adf2282",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.27596v1"
+      ],
+      "reason": "触发项：给出按请求隔离时序侧信道的网关机制与吞吐保持证据（预测模式保留无保护共享吞吐0.984与0.977），其边界明确跨域时网关要掌握远端负载与缓存状态而未评估，正是本候选要补的缺口。",
+      "independence_group": "arxiv:2611.27596"
+    },
+    {
+      "item_id": "70bff2fea5073e37e20123fc",
+      "issue_date": "2026-08-23",
+      "source_urls": [
+        "https://docs.cloud.google.com/kubernetes-engine/docs/how-to/setup-multicluster-inference-gateway"
+      ],
+      "reason": "跨区域网关可获得的远端缓存状态信号：各集群从vLLM /metrics读取KV占用率并经CUSTOM_METRICS按目标利用率参与请求放置，为Isonomy边界缺失的远端状态输入提供现成供给。",
+      "independence_group": "url:https://docs.cloud.google.com/kubernetes-engine/docs/how-to/setup-multicluster-inference-gateway"
+    }
+  ],
+  "evidence_item_ids": [
+    "ad450f365f47c94f8adf2282",
+    "70bff2fea5073e37e20123fc"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.27596v1",
+    "https://docs.cloud.google.com/kubernetes-engine/docs/how-to/setup-multicluster-inference-gateway"
+  ],
+  "independence_groups": [
+    "arxiv:2611.27596",
+    "url:https://docs.cloud.google.com/kubernetes-engine/docs/how-to/setup-multicluster-inference-gateway"
+  ],
+  "unknowns": [
+    "广域RTT与远端状态陈旧度对预测释放时序精度的影响，两份记录均未测",
+    "聚合占用指标是否残留足以缩小前缀成员判断的信息，需单独审计",
+    "GKE记录为部署指南而非性能评测，占用路由只有工程示例没有量化收益数据",
+    "Isonomy轻载下会话负载P90首token增加0.35到0.46秒，跨域放大后是否仍满足SLO未知"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "两个区域各部署一个vLLM实例加一个共享网关进程，用tc/netem注入广域RTT与带宽，网关读取两区域kv_cache_usage_perc并实现占用路由与按请求预测隔离，前缀缓存按账户分组共享。",
+    "inputs": [
+      "跨区域两集群会话负载与构造探测负载",
+      "各集群KV占用率指标流及其采样周期",
+      "注入的广域RTT、带宽与丢包配置"
+    ],
+    "baselines": [
+      "按账户隔离不共享",
+      "无保护跨区域共享（无隔离）",
+      "单区域内已验证的预测隔离"
+    ],
+    "metrics": [
+      "探测者优势上界",
+      "饱和吞吐相对无保护共享比值",
+      "P90首token时延",
+      "区域间KV占用均衡度",
+      "远端占用状态陈旧度"
+    ],
+    "support_criteria": [
+      "2至8实例配置下探测者优势上界在噪声内",
+      "饱和吞吐保留无保护共享的0.95以上",
+      "轻载P90首token增量不超过0.5秒SLO"
+    ],
+    "reject_criteria": [
+      "远端遥测时延使预测释放失准，探测优势稳定超出噪声",
+      "占用路由的放置增益抵不过跨域状态采集开销，吞吐低于按账户隔离"
+    ],
+    "limitations": [
+      "两份证据分别只覆盖隔离机制与遥测可用性，组合机制无直接实验支持",
+      "广域链路靠仿真注入，不代表真实跨域部署"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "proposed",
+  "disposition_reason": "问题、机制、目标与可检验效应完整；两份证据来自两个独立来源组（arXiv论文与GCP部署文档）且跨2026-08-23与2026-12-07两个发布期，联合支撑的远端占用遥测加时序中立隔离为任一单条记录所未陈述；与快照后新增Idea含义不同（该Idea只问共享缓存隔离本身，不含跨区域放置与远端状态获取），记proposed等待人工晋升。",
+  "related_candidate_ids": [
+    "candidate_23d80ffa9aa3f60bc3f6",
+    "candidate_8a113ff92756c9803886"
+  ],
+  "related_idea_ids": [
+    "idea_0213aae7c834daccd115"
+  ],
+  "first_seen_issue": "2026-08-23",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_5c67c634024c98da81f7",
+      "issue_date": "2026-12-07",
+      "decision": "proposed",
+      "from_disposition": null,
+      "to_disposition": "proposed",
+      "reason": "跨区域前缀共享隔离缺远端状态输入这一缺口由Isonomy边界与GKE占用路由跨期互补补齐，组合机制单条记录未陈述，与既有身份含义不同，记proposed等待人工晋升。",
+      "evidence_item_ids": [
+        "ad450f365f47c94f8adf2282",
+        "70bff2fea5073e37e20123fc"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

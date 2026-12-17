@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_cb90ba95bb6c042c154f",
+  "identity": {
+    "problem_key": "agent_tiered_kv_protection_blind_to_shared_prefix_semantics",
+    "mechanism_key": "shared_prefix_exemption_with_tier_protection_and_predictor_prefetch",
+    "target_key": "agent_hierarchical_kv_cache_protection_path"
+  },
+  "idea_type": "solution_concept",
+  "title": "共享系统前缀豁免接入Agent分层KVCache逐层保护：预取管私有工作集、豁免保共享前缀",
+  "problem": "Agent负载KV工作集可达数百GiB、SSD读进入推理关键路径，分层缓存用预测-预取-保护治理读路径；但multi-queue等保护与逐层驱逐打分只看热度等负载通用信号，多会话共享的系统提示前缀被当普通文本逐层降级直至逐出：1/8预算下七种已发表驱逐策略把共享前缀删到签名召回≤12%，显存省不掉多少却毁掉工具与文档召回。分层管理的存在性与前缀语义决定召回这两件事，没有任何单条记录把它们接在一起。",
+  "hypothesis": "在含SSD层的Agent分层KVCache上，把共享系统前缀识别为跨层豁免信号接入multi-queue保护与逐层驱逐（豁免页不进入任何层的驱逐与降级候选、经radix去重后仅占单份小占用），同时保留工具时延预测器驱动的DRAM预取管理会话私有工作集，能否在压缩预算下把工具/事实召回恢复到接近无损，且不损失预取带来的关键路径SSD读占比与P95 TTFT收益？若豁免挤占DRAM预取池导致TTFT劣化、或在线动态前缀下豁免识别失效，则该组合只适用于共享前缀稳定且去重占比小的负载。",
+  "mechanism": "两级信号共用分层栈：第一级以会话引用计数或系统提示段标记识别跨会话共享前缀，被豁免页在HBM/DRAM/SSD每一层的驱逐与降级候选中显式排除，豁免层前置于multi-queue队列迁移；第二级对非豁免的会话私有KV保留工具时延预测器驱动的DRAM预取与multi-queue三队列保护（预取块不pin）。容量仲裁以去重后占用为准：共享前缀全栈单份存储、代价有界，快层让给预取收益最高的私有工作集。",
+  "target": "Agent分层KVCache（HBM/DRAM/SSD多级缓存）的逐层保护与驱逐决策路径，含multi-queue队列迁移与预取放置决策点。",
+  "expected_effect": "目标是组合收益而非任一单条口径复述：共享前缀豁免使压缩预算下工具/事实召回从≤12%恢复到98-100%量级、合法命令率升10-22点、零额外显存（豁免实测口径），同时保留TripleKV式预测-预取-保护的关键路径SSD读占比<10%、P95 TTFT最多降49%的收益不被豁免挤占；组合幅度待同一引擎内对照验证。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "cross_source_synthesis",
+    "trigger_issue": "2026-12-09",
+    "rationale": "同期两条独立来源各覆盖分层管理决策的一半：TripleKV（arxiv:2611.25112）证明Agent KV需要HBM/DRAM/SSD多级缓存管理并以预测-预取-保护治理关键路径，但保护打分负载通用、前缀语义盲；前缀豁免实测（arxiv:2612.00909）证明通用驱逐删除共享系统前缀且豁免即恢复召回。两线互补指向『分层保护的资格面需要前缀共享语义』，联合支持这一任一单条记录未陈述的机制组合，故为同期跨来源综合。"
+  },
+  "evidence": [
+    {
+      "item_id": "92726bcf94b204d14f5079f7",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.25112v2"
+      ],
+      "reason": "证明Agent分层KVCache存在且需要显式保护层：工具时延预测器驱动预取到DRAM、multi-queue三队列保护预取块不pin，关键路径SSD读占比45-76%降至10%以下、P95 TTFT最多降49%；但其保护与驱逐打分只按热度等负载通用信号，未考虑跨会话共享前缀语义，是本候选『分层保护层』一侧的载体。",
+      "independence_group": "arxiv:2611.25112"
+    },
+    {
+      "item_id": "5d1102e00e1db028ef31abfa",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.00909v1"
+      ],
+      "reason": "证明通用驱逐语义盲的代价与修复：Agent会话共享的系统提示前缀被七种已发表驱逐策略当普通文本删除，1/8预算下签名召回≤12%；前缀豁免即恢复98-100%、合法命令率升10-22点、零额外显存，去重使单卡会话数407→734。是本候选『豁免信号』一侧的载体，其unknowns明确留下豁免与语义打分叠加的仲裁问题。",
+      "independence_group": "arxiv:2612.00909"
+    }
+  ],
+  "evidence_item_ids": [
+    "92726bcf94b204d14f5079f7",
+    "5d1102e00e1db028ef31abfa"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.25112v2",
+    "https://arxiv.org/abs/2612.00909v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.25112",
+    "arxiv:2612.00909"
+  ],
+  "unknowns": [
+    "豁免前缀常驻快层与DRAM预取池的容量仲裁：去重后占用小，但多会话、多系统前缀变体下占用如何放大",
+    "multi-queue三队列与豁免层的排序交互：豁免仅过滤驱逐候选还是会改变队列热度统计与迁移路径",
+    "预取未及时完成叠加共享前缀已被降级到SSD的复合场景下，召回与TTFT的联合退化形态",
+    "真实在线Agent（非固定轨迹重放）与动态系统前缀下豁免识别开销与收益是否保持",
+    "Knorm×Qwen2.5-7B豁免失效组合在分层栈上是否同样失效"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单卡GPU+本机SSD的分层KVCache（vLLM分层卸载或SGLang HiCache类）重放多会话Agent轨迹：共享系统提示+工具文档，预算1/8与1/4两档，并发4/8/20阶梯",
+    "inputs": [
+      "多会话Agent轨迹（含共享系统提示、工具/文档、工具调用间隔）",
+      "工具时延历史分布",
+      "共享前缀数与会话数阶梯",
+      "缓存预算阶梯（1/8、1/4、1/2）"
+    ],
+    "baselines": [
+      "TripleKV式预测-预取-multi-queue保护（无豁免）",
+      "已发表驱逐策略published变体（无分层无豁免）",
+      "单层exempt变体（豁免但无预取分层）",
+      "oracle工具时延预取上界"
+    ],
+    "metrics": [
+      "工具/签名召回率与命令合法率",
+      "关键路径SSD读占比",
+      "P95 TTFT",
+      "吞吐",
+      "各层命中率与降级事件数",
+      "可承载会话数",
+      "快层显存占用增量"
+    ],
+    "support_criteria": [
+      "豁免接入分层栈后召回恢复≥95%且合法命令率不低于单层exempt口径",
+      "关键路径SSD读占比与P95 TTFT不劣于无豁免TripleKV式基线",
+      "快层显存占用增量可忽略（去重后单份存储）"
+    ],
+    "reject_criteria": [
+      "豁免使P95 TTFT劣化超过5%或吞吐低于无豁免基线",
+      "召回恢复不足（<95%）或Knorm×Qwen2.5-7B类组合在分层栈上仍失效",
+      "预取池被豁免挤占致关键路径SSD读占比回升超过无豁免基线的10%"
+    ],
+    "limitations": [
+      "两条证据为同期独立预印本、数字为作者自报，未在同一引擎框架对照",
+      "证据为固定轨迹重放与单卡规模（≤20并发代理），非在线生产验证",
+      "TripleKV的L3 SSD配置未披露，收益外推受限",
+      "真实在线Agent与动态系统前缀下的豁免识别开销未测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制组合完整、两条独立来源支持且与既有身份含义不同（idea_8a55b9423868ff60f46c为负载通用信号的预测-预取-保护、idea_bab3a6f7aa24cfcba43b为单层预算驱逐的纯豁免、candidate_afb8b1eb4bc65a3169f8与candidate_8b969bced747119400bb为Harness生命周期元数据信号，均未陈述共享前缀豁免接入分层保护的组合），但两条证据为同期预印本、均为回放或单卡基准口径且未在同一引擎对照，豁免常驻与DRAM预取池的容量仲裁、multi-queue迁移与豁免层的排序交互均未知；且两触发项的直接身份本期已分别落在idea_8a55b9423868ff60f46c（first_seen 2026-12-09）与idea_bab3a6f7aa24cfcba43b（last_updated 2026-12-09），本组合是独立谱系还是两线合流演进待人工谱系决策，先记deferred观察组合验证。",
+  "related_candidate_ids": [
+    "candidate_afb8b1eb4bc65a3169f8"
+  ],
+  "related_idea_ids": [
+    "idea_8a55b9423868ff60f46c",
+    "idea_bab3a6f7aa24cfcba43b"
+  ],
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_6d4855554008eb5d24ba",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "同期两条独立来源互补支持『分层保护资格面需要前缀共享语义』的组合机制，但未在同一引擎对照、组合干扰未知，且与本期已更新的两个seed idea的谱系关系待人工决策，先deferred观察组合验证。",
+      "evidence_item_ids": [
+        "92726bcf94b204d14f5079f7",
+        "5d1102e00e1db028ef31abfa"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

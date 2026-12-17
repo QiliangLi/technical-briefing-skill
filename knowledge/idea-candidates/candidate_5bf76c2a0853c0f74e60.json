@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_5bf76c2a0853c0f74e60",
+  "identity": {
+    "problem_key": "first_failure_abort_state_discard",
+    "mechanism_key": "failed_node_subgraph_recovery",
+    "target_key": "multi_agent_orchestration_runtime"
+  },
+  "idea_type": "solution_concept",
+  "title": "用失败节点子图恢复替代整轨迹重试的多智能体编排运行时",
+  "problem": "串行ReAct式智能体首次失败即中止并丢弃中间状态，失败后恢复必须从零重跑整条轨迹；注入失败、重试预算为3时按整条轨迹重试的恢复成功率仅55%。",
+  "hypothesis": "编排运行时把恢复粒度降到失败节点：只重置该节点及其下游子图并保留已完成同级节点状态，重试预算按失败节点计而非按整条轨迹计，并把子智能体状态外置到缓冲区使主循环非阻塞，即可在注入失败下同时获得更高恢复成功率、更快恢复速度与不阻塞的请求处理。",
+  "mechanism": "子图恢复原语在节点抛异常时只重置该节点及下游子图，已完成同级节点的中间状态保留；重试预算按失败节点计；子智能体状态存入SQLite缓冲区，主循环可立即接收新请求。",
+  "target": "多智能体编排运行时的失败恢复路径（Agent工具执行链中失败后的重执行与状态管理）。",
+  "expected_effect": "注入失败、预算为3时，按失败节点计的恢复成功率100%，按整条轨迹计的ReAct+retry仅55%；相比同样全部恢复的逐步重试，恢复加速比3.3–12.7倍。边界：无校验器，只对抛异常节点生效；tau-bench与Gaia2上端到端耗时与ReAct基本相同，成功路径接口调用数高于各基线。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "单条已发布记录同时给出问题（首次失败即中止并丢弃中间状态）、可解释机制（失败节点子图恢复、按节点计重试预算、状态外置非阻塞编排）、目标对象（多智能体编排运行时）与可检验效应（恢复成功率100%对55%、恢复加速比3.3–12.7倍）。"
+  },
+  "evidence": [
+    {
+      "item_id": "ad4b4d93de47ff1e01e20a46",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.31727v1"
+      ],
+      "reason": "本期已发布记录《Agent-Kernel用子图恢复实现非阻塞的多智能体编排运行时》给出问题（串行ReAct式智能体首次失败即中止并丢弃中间状态，恢复须从零重跑）、机制（子图恢复原语在节点抛异常时只重置该节点及下游子图并保留已完成同级节点，重试预算按失败节点计而非按整条轨迹计，子智能体状态存入SQLite缓冲区使主循环可立即接收新请求）与可检验效应（注入失败、预算为3时按失败节点计恢复成功率100%，按整条轨迹计的ReAct+retry仅55%，相比同样全部恢复的逐步重试加速比3.3–12.7倍）；边界为无校验器、只对抛异常节点生效，tau-bench与Gaia2上端到端耗时与ReAct基本相同，成功路径接口调用数高于各基线。",
+      "independence_group": "arxiv:2611.31727"
+    }
+  ],
+  "evidence_item_ids": [
+    "ad4b4d93de47ff1e01e20a46"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.31727v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.31727"
+  ],
+  "unknowns": [
+    "无校验器，只对抛异常的节点生效；不抛异常的静默失败不在恢复范围内，静默失败占比未报告。",
+    "tau-bench与Gaia2上端到端耗时与ReAct基本相同，收益依赖负载失败频率；内部负载的失败频率与失败类型分布未测。",
+    "成功路径接口调用数高于各基线，正常路径开销与失败频率之间的摊销权衡未量化。",
+    "子智能体状态存入SQLite缓冲区的并发写竞争与规模上限未报告。",
+    "原始证据为未评审预印本，结果未经独立复现。"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在最小多智能体编排运行时中实现失败节点子图恢复与按节点计的重试预算，注入节点级失败，与整轨迹重试对比恢复成功率、恢复耗时与调用开销。",
+    "inputs": [
+      "带子智能体结构的多节点编排任务trace",
+      "节点级失败注入脚本与失败类型分布",
+      "重试预算配置"
+    ],
+    "baselines": [
+      "串行ReAct加整轨迹重试",
+      "同样保留中间状态但按逐步重放完全恢复的基线"
+    ],
+    "metrics": [
+      "按失败节点计的恢复成功率",
+      "恢复耗时加速比",
+      "成功路径接口调用数开销",
+      "无失败负载的端到端时延"
+    ],
+    "support_criteria": [
+      "注入失败下子图恢复成功率显著高于整轨迹重试且恢复耗时显著更低",
+      "正常路径时延与调用开销在预算内"
+    ],
+    "reject_criteria": [
+      "内部负载失败频率过低使摊销后收益不可测",
+      "静默失败占比高使仅覆盖抛异常节点的恢复不足"
+    ],
+    "limitations": [
+      "原始证据为未评审预印本且评测限其自建负载",
+      "本验证计划只是建议，尚未执行"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标对象与可检验效应四要素完整，且身份区别于既有候选与Idea：candidate_2254797ca7a1672a178c 是崩溃后向目标对账让中断调用效应可知，本候选是失败后只重执行失败子图并保留已完成同级状态；candidate_91fd75f6c5369649cb77 是分支解析前的投机子图预执行，本候选由失败事件触发恢复；candidate_8b23e9e906055216f9fc 是部署前用故障谱压测校准验收与重试门，本候选是运行时恢复原语本身；candidate_82694673e9654740abb2 统一执行树步骤身份用于记账与回放，不做节点级回滚；参数文件新增 Idea idea_51a518e0dff7de88d2b5 处理读取复用按工作区状态版本失效，机制不同。但证据仅一个独立来源组（arxiv:2611.31727，未评审预印本）；边界显示 tau-bench 与 Gaia2 端到端耗时与 ReAct 基本相同、成功路径接口调用数高于基线，收益依赖负载失败频率的摊销而内部失败频率画像未测；且无校验器、只覆盖抛异常节点，静默失败不在恢复范围，故暂记 deferred 待独立支持或适用边界补齐。",
+  "related_candidate_ids": [
+    "candidate_2254797ca7a1672a178c",
+    "candidate_91fd75f6c5369649cb77",
+    "candidate_8b23e9e906055216f9fc",
+    "candidate_82694673e9654740abb2"
+  ],
+  "related_idea_ids": [
+    "idea_a90d71c35ea8a0f208da"
+  ],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_3f8a1c52d7e4b096af01",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标对象与可检验效应四要素完整，且身份区别于既有候选与Idea：candidate_2254797ca7a1672a178c 是崩溃后向目标对账让中断调用效应可知，本候选是失败后只重执行失败子图并保留已完成同级状态；candidate_91fd75f6c5369649cb77 是分支解析前的投机子图预执行，本候选由失败事件触发恢复；candidate_8b23e9e906055216f9fc 是部署前用故障谱压测校准验收与重试门，本候选是运行时恢复原语本身；candidate_82694673e9654740abb2 统一执行树步骤身份用于记账与回放，不做节点级回滚；参数文件新增 Idea idea_51a518e0dff7de88d2b5 处理读取复用按工作区状态版本失效，机制不同。但证据仅一个独立来源组（arxiv:2611.31727，未评审预印本）；边界显示 tau-bench 与 Gaia2 端到端耗时与 ReAct 基本相同、成功路径接口调用数高于基线，收益依赖负载失败频率的摊销而内部失败频率画像未测；且无校验器、只覆盖抛异常节点，静默失败不在恢复范围，故暂记 deferred 待独立支持或适用边界补齐。",
+      "evidence_item_ids": [
+        "ad4b4d93de47ff1e01e20a46"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

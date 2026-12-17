@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_641872d86f462392ea6c",
+  "identity": {
+    "problem_key": "harness_async_safety_defects",
+    "mechanism_key": "formally_verified_stateful_microkernel",
+    "target_key": "agent_harness_correctness"
+  },
+  "idea_type": "solution_concept",
+  "title": "把Agent Harness有状态核心收敛为形式化验证微内核，以单次使用授权与epoch撤销构造性阻断异步安全缺陷",
+  "problem": "harness是异步并发系统：Pi与DeepSeek harness的核心bug修复中88.8%属异步安全缺陷且补丁难以根治——工具结果错配、取消失效、授权竞态由并发时序引发，逐个补丁无法根治，而投机执行、并行探索等加速机制会放大这些竞态的后果。",
+  "hypothesis": "可证伪问题：把harness的有状态核心收敛为小规模微内核（关键状态隔离在内核私有表、内核调用原子完成并配对工具结果、工具授权单次使用、取消按epoch撤销），并用Rust+Verus类证明系统做形式化验证，能否在每turn约1毫秒的开销下把异步安全缺陷从“补丁难根治”变为“构造上阻断”，且不显著阻塞上层harness的演化速度？",
+  "mechanism": "把授权、结果配对与取消等易竞态职责收进万行级微内核：关键状态隔离在内核私有表并经OS式抽象暴露；内核调用原子完成并配对工具结果；工具授权为单次使用能力（ActionCap）；取消按epoch撤销；内核以Rust+Verus形式化验证，服务与插件留在未验证侧、由OS沙箱兜底。",
+  "expected_effect": "异步安全缺陷从补丁式修复转为构造性阻断（vHarness口径：846个历史bug可阻止440个、通过全部17,719个上游测试），运行时开销约每turn 1毫秒、工程上可负担；上层harness仍在未验证侧自由演化。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "b68b7e54e13d75b6ece7955a",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.20556v1"
+      ],
+      "reason": "vHarness直接给出问题量级与机制可行性：88.8%核心bug修复属异步安全缺陷且补丁难以根治；约14K行Rust+Verus验证微内核（原子完成配对、单次使用ActionCap、epoch撤销）通过全部17,719个上游测试、阻止63个受评失败场景、846个历史bug可阻止440个、每turn约增1毫秒；边界为验证仅覆盖内核、服务与插件在未验证侧、假设单事件循环线程。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "验证收益能否从内核扩展到服务与插件侧未测（63个受评失败场景仅覆盖内核口径）",
+    "单事件循环线程假设在多线程或分布式harness下是否成立未验证",
+    "内核抽象对上层harness演化速度的约束与证明系统的标注维护成本未量化"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在一个开源编码harness上抽取工具授权、结果配对与取消三个易竞态职责，按微内核口径改写并以Verus标注关键不变量，与原实现在同一异步压力任务集上配对比较。",
+    "inputs": [
+      "同一harness的微内核化改造前后两个版本",
+      "异步压力任务集（并发工具调用、中途取消、超时与重试注入）",
+      "上游测试集与历史bug回归集"
+    ],
+    "baselines": [
+      "原未验证harness实现",
+      "仅对已知异步缺陷打补丁的实现"
+    ],
+    "metrics": [
+      "历史bug回归集中被构造性阻断的比例",
+      "上游测试通过率",
+      "每turn时延开销",
+      "工具结果错配与取消失效次数"
+    ],
+    "support_criteria": [
+      "历史bug阻断比例显著高于打补丁基线（对照vHarness口径440/846）",
+      "上游测试全部通过且每turn开销保持在约1毫秒量级",
+      "上层harness常规改动无需频繁同步修改内核"
+    ],
+    "reject_criteria": [
+      "形式化标注与证明成本超过其拦截收益",
+      "内核化后每turn开销超出可负担阈值或明显阻塞上层演化",
+      "服务与插件侧异步缺陷占比高到内核验证收益无意义"
+    ],
+    "limitations": [
+      "单事件循环线程假设，多线程与分布式harness未覆盖",
+      "恶意插件交由OS沙箱处理，内核验证不覆盖插件行为",
+      "历史bug集来自Pi与DeepSeek两个harness家族，外推到其他实现未验证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_d61638c8f4597d14a468",
+      "issue_date": "2026-12-17",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "本期证据把harness正确性缺陷面量化（88.8%核心bug修复属异步安全缺陷且补丁难以根治）并给出可负担的机制面（形式化验证微内核、原子完成配对、单次使用ActionCap、epoch撤销，440/846历史bug可阻止、每turn约1毫秒），问题与机制明确可检验，建立为解决方案概念；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "b68b7e54e13d75b6ece7955a"
+      ]
+    }
+  ]
+}

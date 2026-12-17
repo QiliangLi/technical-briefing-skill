@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_4b952bcd08066302050e",
+  "identity": {
+    "problem_key": "cross_user_prefix_cache_timing_side_channel",
+    "mechanism_key": "dp_noised_count_admission",
+    "target_key": "multi_tenant_prefix_sharing_hit_rate_under_privacy"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "差分隐私加噪计数准入让跨用户前缀缓存共享可用的假设",
+  "problem": "共享前缀缓存的命中差异本身是可观测信号：命中请求 TTFT 显著更低，攻击者可据此推断其他用户的查询内容（vLLM CVE-2025-46570 已公开），而按查询/用户完全隔离又丢掉跨用户共享的全部命中收益；缺少在保持共享收益的同时给出隐私保证的缓存准入机制，多租户前缀复用因此在命中率与泄露风险间悬置。",
+  "hypothesis": "以差分隐私加噪计数做共享前缀准入（每条查询保留前 k 个未缓存前缀、加噪计数超过阈值 τ 才入共享缓存），能否在 ε=1 强隐私下保留无约束共享约 78% 的命中率、并把相对按查询/用户隔离的 TTFT 改善保持在数量级水平？若真实负载下命中率保留率显著低于模拟、或 user 级准入在少用户 epoch 退化为隔离，则 DP 准入只应在多用户高共享负载上开启。",
+  "mechanism": "每条查询保留前 k 个未缓存前缀并对访问计数加 DP 噪声，仅噪声计数超过阈值 τ 的前缀进入共享缓存；支持 query 级与 user 级两种 DP 粒度，ε、k、epoch 与 τ 直接改写命中收益曲线。",
+  "expected_effect": "相对 Private-only 隔离基线 TTFT 最多降 31.61 倍（模拟、ε=1），真实双 A100 平均 TTFT 最好改善 7.0–20.7 倍，命中率约为无约束共享的 78%；自有负载上预期多用户共享负载保留大部分共享收益且侧信道区分度被 DP 保证覆盖。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "1c266012338ef85aca208d33",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.23651v1"
+      ],
+      "reason": "直接证据：共享前缀缓存 TTFT 差异构成时序侧信道（vLLM CVE-2025-46570），DP-Prefix 以加噪计数准入在 ε=1 下较 Private-only TTFT 最多降 31.61 倍、真实双 A100 平均 TTFT 最好改善 7.0–20.7 倍、保留无约束共享约 78% 命中（收益主要来自模拟、user 级准入依赖 epoch 内用户数、少用户负载几乎退化为隔离）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "真实生产负载（非模拟）下的命中率保留率与 TTFT 改善幅度",
+    "ε–k–τ–epoch 参数的收益曲线与按负载特征的调参规则",
+    "user 级准入在少用户/长 epoch 负载的退化边界",
+    "与来源绑定缓存键方案叠加后的准入交互与键空间影响",
+    "DP 准入对已进入共享缓存前缀的失效/撤销策略"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "双 A100（复现口径）或单机 vLLM/SGLang 多租户部署，复现时序侧信道攻击与 DP 准入对照",
+    "inputs": [
+      "多用户共享前缀负载（用户数 2–64、epoch 长度阶梯）",
+      "ε∈{0.5,1,4,8}、k∈{1,4,16}、阈值 τ 阶梯",
+      "query 级与 user 级准入粒度对照"
+    ],
+    "baselines": [
+      "按查询隔离",
+      "按用户隔离（Private-only）",
+      "无约束共享（命中上界与侧信道暴露上界）"
+    ],
+    "metrics": [
+      "命中率（相对无约束共享）",
+      "TTFT P50/P95",
+      "侧信道攻击区分度/攻击成功率",
+      "隔离基数与准入拒绝率"
+    ],
+    "support_criteria": [
+      "ε=1 下命中率不低于无约束共享的 70%",
+      "TTFT 改善相对隔离保持数量级水平",
+      "侧信道区分度不高于 DP 保证允许的水平"
+    ],
+    "reject_criteria": [
+      "命中率保留率不足无约束共享的一半",
+      "TTFT 改善低于 2 倍",
+      "少用户负载退化为隔离且无可缓解的参数档"
+    ],
+    "limitations": [
+      "原证据收益主要来自模拟",
+      "user 级准入依赖 epoch 内用户数",
+      "未覆盖多机共享缓存与自适应攻击者"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_e04dc88e72b12170a322",
+      "issue_date": "2026-12-17",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：共享前缀缓存的 TTFT 差异构成时序侧信道（vLLM CVE-2025-46570），DP 加噪计数准入在 ε=1 下保留无约束共享约 78% 命中并较隔离最多降 31.61 倍 TTFT，多租户共享的正确性绑定之外新增隐私准入维度，值得在自有负载验证 ε–k–epoch 收益曲线与退化边界。",
+      "evidence_item_ids": [
+        "1c266012338ef85aca208d33"
+      ]
+    }
+  ]
+}

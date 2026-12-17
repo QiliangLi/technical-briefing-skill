@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_1970479a7575bff160fc",
+  "identity": {
+    "problem_key": "agent_session_burst_persistent_prefix_cache_miss_trap",
+    "mechanism_key": "client_session_concurrency_admission_cap",
+    "target_key": "agent_prefix_cache_hit_rate_recovery_under_burst"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "会话突发陷阱的客户端会话准入上限预防与解除假设",
+  "problem": "Agent 多轮服务中一波新会话突发即可把 SGLang/vLLM 推入前缀缓存陷阱：LRU 驱逐等待工具调用的空闲会话 KV，池周转仅约 26–78 秒远短于会话轮间隔，每轮前缀缓存未命中、积压不自行排空，而负载仍是引擎原本可承载的；既有驱逐与留存改进都在缓存侧，不针对到达侧准入。",
+  "hypothesis": "在多轮 Agent 会话负载上，client 端对同时在途会话数设准入上限（超限排队、不丢会话）即可预防突发导致的持续全未命中并解除已形成的陷阱；若自有负载轮间隔远大于池周转时间仍不出现陷阱，或准入引入的排队延迟与 goodput 损失超过命中率收益，则该缓解只适用于高突发负载，应改用驱逐侧会话引用保护。",
+  "mechanism": "把同时在途（等待工具返回）的会话数压到池可容纳范围内，使池周转时间超过会话轮间隔、空闲会话 KV 在工具等待期不被逐出、会话返回时前缀仍命中，积压得以排空；与无上限基线、会话引用感知驱逐、语义驱逐并列对照，测命中率恢复、排队延迟与 goodput。",
+  "expected_effect": "对照论文口径：30/30 个无上限突发 run 在 7500 秒内命中率归零，会话上限预防全部 30 个 run 被困、并无丢会话救回 9/9 个 trap；自有负载上预期上限组突发后命中率不归零或恢复时间显著缩短，代价是准入排队延迟与 goodput 损失需量化。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "73a1d5802a02b1f79495e1e5",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.08902v1"
+      ],
+      "reason": "直接证据：配对突发实验显示一波新会话突发使 30/30 个 run 在 7500 秒内命中率归零、积压不自行排空（流体 FIFO 续期递推解释为池周转 26–78 秒远短于会话轮间隔），client 端会话上限预防全部 30 个 run 被困、并无丢会话救回 9/9 个 trap；边界：合成会话负载、单 GPU、稠密 7–8B 模型、无真实 trace 与 TTFT 数据。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "真实生产 trace（非合成会话负载）下陷阱出现条件与池周转时间分布",
+    "到达侧准入上限相对驱逐侧会话引用感知/语义驱逐的收益边界（何者先触发、能否叠加）",
+    "准入排队延迟与 goodput 损失随突发强度与上限取值的量化关系",
+    "稠密 7–8B 以外的模型规模、MoE 与 TP 多卡部署下结论是否保持"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单卡 SGLang 或 vLLM 承载 7–8B 级稠密模型（如 Qwen3-8B），复现配对突发会话负载（含工具等待间隔）",
+    "inputs": [
+      "配对突发/无突发合成会话负载（轮间隔与工具等待时长可调）",
+      "会话上限阶梯扫描（在途会话数 1 倍至 4 倍池可容纳量）",
+      "自有 agent 会话间隔与突发强度参数"
+    ],
+    "baselines": [
+      "无上限 LRU（陷阱复现组）",
+      "会话引用感知驱逐（驱逐侧缓解）",
+      "意图感知或语义驱逐（元数据缓解）"
+    ],
+    "metrics": [
+      "前缀缓存命中率与全未命中持续时间",
+      "TTFT P50/P95",
+      "准入排队延迟",
+      "goodput 与吞吐",
+      "会话丢弃数"
+    ],
+    "support_criteria": [
+      "上限组突发后命中率不归零或恢复时间显著短于无上限组",
+      "被困陷阱解除且会话丢弃为 0",
+      "goodput 不低于无上限组"
+    ],
+    "reject_criteria": [
+      "排队延迟使 goodput 劣于无上限组",
+      "陷阱不出现也不解除（对负载不敏感）",
+      "驱逐侧缓解达到同等命中率且无排队代价"
+    ],
+    "limitations": [
+      "原证据为合成会话负载、单 GPU、稠密 7–8B 模型，无真实 trace 与 TTFT 数据",
+      "未覆盖多机与 PD 分离部署"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_0ed1ca5d7101edf4cf6a",
+      "issue_date": "2026-12-15",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：一波会话突发可致持续全未命中陷阱（30/30 run 命中率归零、积压不自行排空），client 端会话上限可不丢会话地预防全部被困并救回 9/9，值得在自有 agent 负载验证准入上限相对驱逐侧缓解的边界与排队代价。",
+      "evidence_item_ids": [
+        "73a1d5802a02b1f79495e1e5"
+      ]
+    }
+  ]
+}
