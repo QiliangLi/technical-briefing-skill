@@ -1,29 +1,29 @@
 const scenes = [
   {
     label: '讨论中推荐', title: '聊到一个问题，\n找回一篇旧文。',
-    summary: '照常讨论就好。往期日报里有能帮上忙的资料时，助手会在原话题下补充一两条。',
+    summary: '照常讨论就好。往期日报里有能帮上忙的资料时，妙妙会在原话题下补充一两条。',
     speaker: '阿林', question: '把不常用的 KV 缓存放到 SSD，有人测过首个词元的延迟吗？',
     reply: '可以参考 uGDS 的原型测试。LMCache 命中时，首个词元的等待时间缩短了 62.7%。不过，没命中的请求能快多少，还得另测。',
     source: 'uGDS · 从 SSD 直达显存', date: '2026-10-27', item: 'ada8f3547af65d6b8dfc29be',
   },
   {
     label: '新一期提醒', title: '上次的讨论，\n今天有了下文。',
-    summary: '新日报发布后，助手会对照群里最近的讨论，挑出至多三条相关内容。没有合适的就不发。',
+    summary: '新日报发布后，妙妙会对照群里最近的讨论，挑出至多三条相关内容。没有合适的就不发。',
     speaker: '前一天 · 阿林', question: 'Agent 在等工具返回时，能不能提前把缓存读出来？',
     reply: '今天日报里的 TripleKV 试过这个办法。它预测工具耗时，提前把缓存读到主存。单卡测试中，关键路径上需要读 SSD 的请求占比降到了 10% 以下。',
     source: 'TripleKV · 利用工具等待时间预取', date: '2026-12-09', item: '92726bcf94b204d14f5079f7',
   },
   {
     label: '验证想法', title: '一个新想法，\n先看看谁试过。',
-    summary: '把想法说出来。助手会对照已有方案和研究证据，指出哪些结果可以参考，还有哪些问题要验证。',
+    summary: '把想法说出来。妙妙会对照已有方案和研究证据，指出哪些结果可以参考，还有哪些问题要验证。',
     speaker: '阿林', question: '我想只把最可能复用的缓存写进 SSD，减少写入。这个思路靠谱吗？',
     reply: 'Gandalf 也做了选择性写入。测试里写入量少了，但缓存未命中的比例更高。建议同时测写入量和未命中率，看看能否接受这个代价。',
     source: 'Gandalf · 选择性写入的代价', date: '2026-12-07', item: 'a19115a544668580ed9d86e5',
   },
   {
     label: '直接提问', title: '记不清哪一期？\n直接问它。',
-    summary: '在群里 @ 日报助手，或者私聊它。说出你记得的几个线索，就能从已发布的资料中查找出处。',
-    speaker: '阿林', question: '@日报助手 之前有篇用无损压缩扩大 KV 缓存、还不用改推理引擎的文章，叫什么？',
+    summary: '在群里 @妙妙，或者私聊它。说出你记得的几个线索，就能从已发布的资料中查找出处。',
+    speaker: '阿林', question: '@妙妙 之前有篇用无损压缩扩大 KV 缓存、还不用改推理引擎的文章，叫什么？',
     reply: '你找的可能是 12 月 7 日的 LoomKV。测试里，BF16 缓存压缩后只占原来空间的 71%。如果容量本来就够，吞吐收益就不明显了。',
     source: 'LoomKV · 无损压缩 KV 缓存', date: '2026-12-07', item: '83703bb1f59acef12df03df7',
   },
@@ -130,7 +130,7 @@ for (const button of document.querySelectorAll('.questions button')) {
   button.onclick = async () => {
     try {
       await navigator.clipboard.writeText(question.textContent);
-      select('#feedback').textContent = '已复制。在飞书群里 @ 日报助手后粘贴即可。';
+      select('#feedback').textContent = '已复制。在群里 @妙妙 后粘贴即可。';
     } catch {
       const range = document.createRange();
       range.selectNodeContents(question);
