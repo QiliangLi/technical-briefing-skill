@@ -400,6 +400,30 @@
         "https://arxiv.org/abs/2612.16196v1"
       ],
       "reason": "BraidKV证明agentic负载KVCache溢出HBM后按每请求加载带宽需求（而非复用概率）跨HBM/DRAM/SSD切分放置，mean TTFT较vLLM改善1.1-5.9倍、SWE 300 RPM下Qwen3-30B等待加载占比26.9%→3.4%：把『带宽而非复用概率进入放置与调度决策』的交叉点逻辑从跨节点传输扩展到单机分层存储，同时抬高主机侧对照上界（平台为单机8卡、不涉及跨节点KV网络传输、收益依赖注意力架构）。"
+    },
+    {
+      "item_id": "b178df74df02f0562f77fabb",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.21308v1"
+      ],
+      "reason": "LatentJoin把MLA上投影权重吸收进query路径使压缩空间注意力与展开等价、对分支做RoPE相位修复与部分重算并以谱守卫拦截投毒分支：现有CacheBlend类展开式修复实测放大流量8.89倍，LatentJoin在0.335Gbps链路4K上下文端到端3014.5毫秒对CacheBlend 31395.7毫秒快10.41倍、投毒成功率降到0——把交叉点假设的选项空间从『传多少』扩展到『传什么』：修复可在压缩表征空间完成、传输单位应与缓存表示协同设计，并为KV复用新增投毒安全维度；但实测限于16头单模型两节点拓扑、6K上下文触发分页、白盒投影攻击未测。"
+    },
+    {
+      "item_id": "0054c1d5324bdfeed762818e",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.22271v1"
+      ],
+      "reason": "TierSim把缓存块作为一等执行状态并对齐录制CUDA graph时间线、把跨HBM/DRAM/SSD搬移时延归因到等待它的步骤：对vLLM实测TTFT平均误差0.6%、TBT 0.2%（Vidur为67.2%/66.5%）、27-28次评估复现穷举576次搜索的最优配置——为交叉点假设validation计划的离散事件模拟提供比ServeTwin更高保真且原生含KV搬移的设施参照；但不做网络内感知、需另补网络侧模型，主评测仅一个MoE模型一个平台。"
+    },
+    {
+      "item_id": "2457165c5ca29ad4b09eb2f5",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.22688v1"
+      ],
+      "reason": "Coda以drafting仅留GPU内小KV子集、verification整批从主机加载完整KV的自投机协同，加日志结构缓存合并DMA与带宽感知调度把拉取突发摊到多步：H100 NVL提速1.30-2.79倍、GH200上2.16-3.44倍、较无损VeriCache高23-48%——其调度器显式感知KV位置与拉取时间，把主机内存offload这一对照策略族的调度面补成带宽感知完整范例，页大小-带宽-接受长度权衡可作传输代价建模的约束输入；但仅与无损基线比较、调度计划生成平均32.4ms属主机开销。"
     }
   ],
   "evidence_against": [],
@@ -410,7 +434,8 @@
     "带宽自适应压缩深度与容量-距离可行域作为调度输入的外推有效性未验证：HyCoInfer的RVQ深度选择限于整形带宽试验台、单模型单FPGA且无精度保持与P95，星上PDD/AFD为纯解析口径（AFD假设传输无重叠），到集群内多租户实测的迁移未经验证。",
     "模型侧跨层压缩后的残余字节作为传输量输入尚未验证：KVPath的GQA缓存减少67.19%至68.65%、MLA降至标准的45%至47%均为约0.6B参数上的解析缓存体积，无专用注意力内核与服务实测，压缩后残余字节在真实PD交接中占多少、交叉点如何随之下移均无数据。",
     "换介质路线（TraCT以CXL共享内存统一KV交接与前缀复用，1P1D 100并发平均TTFT 422ms对LMCache 1086ms）在多P多D、共享介质不可达或CPU侧带宽（10.1GB/s）饱和时相对网络传输的交叉点位置未知。",
-    "BRACE的44.8 Gb/s传输-修复门限来自多智能体消息级KV复用的微基准或投影，在多租户、不同修复预算与真实跨节点链路下门限如何移动未验证。"
+    "BRACE的44.8 Gb/s传输-修复门限来自多智能体消息级KV复用的微基准或投影，在多租户、不同修复预算与真实跨节点链路下门限如何移动未验证。",
+    "表征选择与投毒守卫作为传输-修复定价的新维度未验证：LatentJoin实测展开式修复放大流量8.89倍、压缩latent空间修复加谱守卫0.335Gbps两节点端到端快10.41倍且投毒成功率降到0，但限于16头单模型两节点、6K上下文触发分页、白盒投影攻击未测；表征选择如何移动BRACE的44.8 Gb/s门限、投毒守卫成本如何进入调度目标均无数据。"
   ],
   "validation_plan": {
     "mode": "simulation",
@@ -446,7 +471,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-08-02",
-  "last_updated_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-17",
   "decision_log": [
     {
       "event_id": "idea_decision_4f7da6ed9342bd9a8339",
@@ -734,6 +759,19 @@
       "evidence_item_ids": [
         "60d3e09926d47e92c4078f91",
         "b364dbfee9cdef960265ab1a"
+      ]
+    },
+    {
+      "event_id": "idea_decision_13b1b82da6821e816ad8",
+      "issue_date": "2026-12-17",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增表征选择与投毒安全（LatentJoin：展开式修复放大流量8.89倍、压缩latent空间修复加谱守卫端到端快10.41倍、投毒成功率降到0）、主机侧带宽感知offload调度完整范例（Coda：H100 NVL 1.30-2.79倍、GH200 2.16-3.44倍、较无损VeriCache高23-48%）与KV状态级serving模拟器设施参照（TierSim：对vLLM TTFT误差0.6%/TBT 0.2%对Vidur 67.2%/66.5%）三条证据：交叉点假设的选项空间从『传多少』扩展到『传什么（表征）』并新增投毒安全维度，TierSim可作部署前评估底座；状态保持observing，传输、重算、就地与换介质在统一负载、并发端到端TTFT/TPOT与网络利用率口径下的完整对照仍缺失。",
+      "evidence_item_ids": [
+        "b178df74df02f0562f77fabb",
+        "0054c1d5324bdfeed762818e",
+        "2457165c5ca29ad4b09eb2f5"
       ]
     }
   ]

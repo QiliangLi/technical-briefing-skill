@@ -488,8 +488,8 @@ def test_committed_seed_is_public_path_resolvable_and_honest():
     index = read_json(REPO_ROOT / "knowledge" / "index.json")
     assert index["schema_version"] == 1
     assert len(index["roadmaps"]) == 11
-    assert len(index["ideas"]) == 101
-    assert len(index["idea_candidates"]) == 384
+    assert len(index["ideas"]) == 114
+    assert len(index["idea_candidates"]) == 397
     # The store has been re-materialized issue by issue through the bounded
     # task queue (2026-08-23/26/29 backfill, the 2026-09-03 issue that added
     # the optical_network roadmap, the 2026-09-04/06/10/14 backfill that
@@ -511,8 +511,9 @@ def test_committed_seed_is_public_path_resolvable_and_honest():
     # candidates, the 2026-12-07 stage that added nine ideas and
     # seventeen candidates, the 2026-12-09 stage that added eighteen
     # ideas and twenty candidates, the 2026-12-14 stage that added
-    # thirteen ideas and sixteen candidates, and the 2026-12-15 stage that
-    # added ten ideas and fifteen candidates), so four more category
+    # thirteen ideas and sixteen candidates, the 2026-12-15 stage that
+    # added ten ideas and fifteen candidates, and the 2026-12-17 stage that
+    # added thirteen ideas and thirteen candidates), so four more category
     # clusters joined the five seed clusters; all of them remain temporary.
     assert len(index["frontier_clusters"]) == 9
     assert all(cluster["status"] == "temporary" for cluster in index["frontier_clusters"])
@@ -536,7 +537,7 @@ def test_committed_seed_is_public_path_resolvable_and_honest():
     assert all(not str(node["data"]["id"]).startswith("candidate_") for node in graph["nodes"])
     manifest = read_json(REPO_ROOT / "knowledge" / "manifest.json")
     assert manifest["candidate_analysis_state"] == "complete"
-    assert manifest["candidate_counts"] == {"proposed": 29, "accepted": 5, "duplicate": 35, "deferred": 315, "dismissed": 0}
+    assert manifest["candidate_counts"] == {"proposed": 33, "accepted": 5, "duplicate": 35, "deferred": 324, "dismissed": 0}
     backfill = read_json(REPO_ROOT / "knowledge" / "candidate-backfill.json")
     audited = [row for issue in backfill["issues"] for row in issue["items"]]
     assert len(audited) == 264

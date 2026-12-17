@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_7eab2ffab882ace0cd1a",
+  "identity": {
+    "problem_key": "unrolled_kv_repair_wan_traffic_amplification",
+    "mechanism_key": "latent_space_rope_phase_repair_spectral_guard",
+    "target_key": "mla_cross_node_fork_join_kv_reuse"
+  },
+  "idea_type": "solution_concept",
+  "title": "LatentJoin把分支修复与投毒守卫移入MLA压缩潜空间，使跨节点KV复用免于展开修复的流量放大",
+  "problem": "跨节点复用远程KV缓存时，现有展开（unroll）修复方法在MLA模型上实测放大流量8.89倍，0.335Gbps广域链路上4K上下文端到端join约31.4秒，KV复用的传输收益被修复成本吞掉。",
+  "hypothesis": "把MLA上投影权重吸收进query路径后，压缩潜空间注意力与展开空间注意力等价，因此分支对齐、部分重算与投毒守卫都可只作用在压缩latent上完成，传输量与时延大幅下降且正确性与安全性不劣化。",
+  "mechanism": "将上投影权重吸收进query路径建立潜空间注意力与展开的等价性；对分叉分支做RoPE相位修复与部分重算，节点间只传压缩latent；加载前用谱守卫检测并拦截投毒分支。",
+  "target": "MLA模型跨节点fork-join的KV缓存复用路径（KVCache感知网络调度中传什么的协同设计与复用安全）。",
+  "expected_effect": "0.335Gbps链路4K上下文端到端join时延从31395.7毫秒降至3014.5毫秒（快10.41倍），传输不再按展开修复放大8.89倍；谱守卫把投毒成功率降到0。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-17",
+    "rationale": "Direct触发项b178df74df02f0562f77fabb单独给出完整的问题、机制、目标与可测效应，候选直接落在该记录的潜空间修复与谱守卫机制上。"
+  },
+  "evidence": [
+    {
+      "item_id": "b178df74df02f0562f77fabb",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.21308v1"
+      ],
+      "reason": "《LatentJoin传压缩latent复用KV，两节点实测最高快10.4倍》同时给出问题（展开修复放大流量8.89倍）、机制（上投影吸收进query路径使潜空间注意力与展开等价、RoPE相位修复与部分重算、谱守卫拦截投毒分支）与可测效应（4K上下文端到端快10.41倍、投毒成功率降0）。",
+      "independence_group": "arxiv:2612.21308"
+    }
+  ],
+  "evidence_item_ids": [
+    "b178df74df02f0562f77fabb"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.21308v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.21308"
+  ],
+  "unknowns": [
+    "白盒投影攻击下谱守卫是否仍能把投毒成功率压到0，证据未测",
+    "6K上下文触发分页，更长上下文下潜空间修复的收益与正确性边界未知",
+    "16头单模型两节点拓扑之外，更大集群与更高带宽下的泛化未验证",
+    "证据仅单一arXiv独立组，无独立复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在两节点0.335Gbps级受限链路上复现LatentJoin的MLA潜空间修复路径（上投影吸收进query、RoPE相位修复、部分重算、谱守卫），与CacheBlend展开修复及全量KV传输对照，测端到端join时延、传输字节与投毒拦截。",
+    "inputs": [
+      "MLA模型（16头）与分叉分支的4K/6K上下文负载",
+      "0.335Gbps级两节点受限链路测试床",
+      "投毒分支注入用例（扩展白盒投影攻击）"
+    ],
+    "baselines": [
+      "CacheBlend展开修复（证据内基线）",
+      "全量KV传输",
+      "无守卫的潜空间修复"
+    ],
+    "metrics": [
+      "端到端join时延",
+      "传输字节数",
+      "投毒成功率",
+      "潜空间注意力与展开注意力的等价误差"
+    ],
+    "support_criteria": [
+      "端到端join时延保持数量级下降且传输不随展开修复放大",
+      "谱守卫把投毒成功率（含白盒投影攻击）压到0且等价误差低于预设阈值"
+    ],
+    "reject_criteria": [
+      "潜空间等价性误差导致输出质量可测劣化",
+      "守卫在白盒投影攻击下失效或长上下文分页使收益消失"
+    ],
+    "limitations": [
+      "原始证据仅16头单模型两节点拓扑，6K上下文触发分页，白盒投影攻击未测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可测效应完整且身份区别于既有候选与Idea，但Direct模式单证据仅单一arXiv独立来源组、无独立复现，适用边界（两节点16头单模型、6K分页、白盒攻击未测）未划出，按惯例先deferred观察。",
+  "related_candidate_ids": [
+    "candidate_7d4c5b213d117cba4697",
+    "candidate_6d4e0b92fba3433de649"
+  ],
+  "related_idea_ids": [
+    "idea_7d4c5b213d117cba4697"
+  ],
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "candidate_7eab2ffab882ace0cd1a:deferred:2026-12-17",
+      "issue_date": "2026-12-17",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "单证据、单一独立来源组支持完整四要素，但无独立复现且适用边界未划出，Direct单证据候选按惯例先deferred，待独立验证或补充证据后再晋升。",
+      "evidence_item_ids": [
+        "b178df74df02f0562f77fabb"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

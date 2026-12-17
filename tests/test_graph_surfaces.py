@@ -426,8 +426,9 @@ def test_renderer_adapter_style_tables_and_vendored_cytoscape():
 
 # Node/edge counts track the recent3 window: last changed by the
 # 2026-12-14 materialization (2026-11-18 and 2026-11-25 left the window,
-# 2026-12-09 and 2026-12-14 entered) and re-verified unchanged by the
-# 2026-12-15 materialization (2026-12-07 left, 2026-12-15 entered).
+# 2026-12-09 and 2026-12-14 entered), re-verified unchanged by the
+# 2026-12-15 materialization (2026-12-07 left, 2026-12-15 entered) and by
+# the 2026-12-17 materialization (window 2026-12-14/15/17).
 LENS_REPRO = {
     "topic": "agent_acceleration",
     "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (20, 23)},
@@ -570,11 +571,22 @@ def test_lens_layout_is_deterministic_and_has_no_coordinate_voids():
                 // Semantic edges (has_item / published_in / supports_judgement)
                 // must stay local to their lane or column: max ≤ 4× p75.
                 // Containment edges (has_direction, tracks, …) may span layout
-                // context but are bounded outright.
+                // context but are bounded outright. The longest honest one is
+                // has_direction in the judgements lens at range=all: the Topic
+                // sits in the context column (x = -320, at the mean y of the
+                // anchored directions) while each Direction is anchored beside
+                // the median y of its own evidence inside a packed column
+                // (at most 3200 tall, 1140 apart), so the edge grows whenever
+                // a topic's clusters pack into one more column — 3881 for
+                // agent_acceleration as of 2026-12-15, 4942 as of 2026-12-17
+                // with four packed columns. 6400 covers five packed columns
+                // (about 5890) while a leaked whole-graph row index would sit
+                // far above 10k units, so re-calibrate it with this reasoning
+                // if the packing grows again.
                 const semantic = ['has_item', 'published_in', 'supports_judgement'].includes(relation);
                 const violated = semantic
                   ? (nonzero.length >= 3 && p75 > 0 && row.max > p75 * 4)
-                  : row.max > 4200;
+                  : row.max > 6400;
                 if (violated) violations.push({{ topic, range, lens, relation, ...row }});
               }}
             }}
@@ -590,12 +602,13 @@ def test_lens_layout_is_deterministic_and_has_no_coordinate_voids():
     # lens at range=all spreads one lane per issue item (≈64px each), so
     # agent_acceleration with 159 timeline nodes already reaches 10240 as
     # of the 2026-11-13 materialization, 11520 as of 2026-12-07, 12160
-    # as of 2026-12-14 (level with cross_region at range=all) and 12480
-    # as of 2026-12-15; 12800 leaves headroom for about one more issue
+    # as of 2026-12-14 (level with cross_region at range=all), 12480
+    # as of 2026-12-15 and 12800 as of 2026-12-17 (still level with
+    # cross_region); 13600 leaves headroom for about two more issues
     # while still catching global-index leakage (a leaked whole-graph row
     # index would sit far above 100k units), so re-calibrate the cap with
     # its reasoning at the next materialization if it grows again.
-    assert output["maxAbs"] < 12800, output["maxAbs"]
+    assert output["maxAbs"] < 13600, output["maxAbs"]
     assert output["violations"] == [], output["violations"]
 
 
@@ -660,7 +673,8 @@ def test_lens_layout_reports_honest_empty_states():
     # cross_region and memory_dsa items from its rack-level CXL judgement,
     # so tpn's judgements lens is populated again; that 2026-11-25 KV-cache
     # judgement has since left the window (2026-12-09/14/15 after the
-    # 2026-12-15 materialization), and no judgement in it cites an
+    # 2026-12-15 materialization, 2026-12-14/15/17 after the 2026-12-17
+    # materialization), and no judgement in it cites an
     # ai_infra_horizontal, dpu_inline or storage_media item, so those three
     # judgements lenses are empty although their evolution lenses stay
     # populated.

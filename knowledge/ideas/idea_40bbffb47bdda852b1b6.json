@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_40bbffb47bdda852b1b6",
+  "identity": {
+    "problem_key": "context_trimming_breaks_prefix_match_recompute",
+    "mechanism_key": "token_visibility_bits_with_two_color_radix_tree",
+    "target_key": "agent_trimmed_context_prefix_hit_rate"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "token 级可见性位让上下文裁剪与前缀缓存兼容的假设",
+  "problem": "多轮 Agent 为控制上下文预算做文本裁剪，裁剪后文本前缀不再匹配 radix 树、命中失效并触发全量 KV 重计算；前缀感知启发式为保命中率只能保留无关历史，上下文预算与缓存命中率成为二选一，缺一个让引擎同时接受裁剪与前缀复用的接口。",
+  "hypothesis": "把 serving 接口改为无状态 token 级可见性控制（只传二元可见位序列、引擎侧两色 radix 树按可见性分流注意力、HBM 驱逐与 radix 删除解耦），能否在裁剪负载下保持前缀复用——命中率约 98%、未缓存 prefill token 较裁剪加重算基线削减 60% 以上、对 Reprefill 类修复加速 1.5 倍以上？若可见位传递开销或稀疏注意力内核在自有引擎栈不可用，则该机制只在支持 FA3/CUDA-Graph 的引擎上可行。",
+  "mechanism": "serving 接口传二元可见位序列而非裁剪后文本；共享两色 radix 树同时支撑 FA3 与 CUDA-Graph，注意力只落在可见 token；HBM 驱逐与 radix 树删除解耦使不可见页可回收而缓存结构保持。",
+  "expected_effect": "Agent 负载缓存命中率约 98%、未缓存 prefill token 削减 63.3%–86.0%、对 Reprefill 加速 1.60×–2.45×；自有裁剪负载上预期命中率不因裁剪下降、prefill token 与 TTFT 显著下降且上下文预算同步收紧。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "775e45deb0179e75ccd2912d",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.19499v1"
+      ],
+      "reason": "直接证据：PORTAL 以 token 级可见性控制兼容裁剪与前缀复用，Agent 负载命中率约 98%、未缓存 prefill token 削减 63.3%–86.0%、对 Reprefill 加速 1.60×–2.45×（4×H100、TP=4 与指定开源权重模型，摘要 1.60× 加速下界未能在补充材料定位到具体设置）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "可见位接口在自有引擎与内核栈（非 FA3/CUDA-Graph）的可用性与开销",
+    "裁剪率与命中率/加速的定量关系曲线",
+    "隐藏页回收带来的 HBM 驻留容量收益",
+    "多模态与混合注意力模型上的兼容性",
+    "与执行路径两级基数树等既有缓存键方案的叠加"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "单机 4 卡以内 vLLM/SGLang 承载开源 7–8B 模型，接入可见位接口与两色 radix 树",
+    "inputs": [
+      "自有多轮 agent 轨迹加裁剪率阶梯（0/30%/50%/70%）",
+      "可见位稀疏度与上下文长度 8K–64K",
+      "隐藏页回收开/关对照"
+    ],
+    "baselines": [
+      "裁剪＋全量重算",
+      "Reprefill 式修复",
+      "不裁剪全历史（命中率与显存上界）"
+    ],
+    "metrics": [
+      "前缀命中率",
+      "未缓存 prefill token 量",
+      "TTFT P50/P95",
+      "HBM 峰值占用"
+    ],
+    "support_criteria": [
+      "命中率不低于 95%",
+      "未缓存 prefill token 削减不低于 50%",
+      "TTFT 较重算基线加速 1.5 倍以上"
+    ],
+    "reject_criteria": [
+      "命中率随裁剪率明显下降（低于 90%）",
+      "可见位接口开销吞噬 prefill 收益",
+      "内核栈不兼容导致无法落地"
+    ],
+    "limitations": [
+      "原证据限于 4×H100、TP=4 与指定开源权重模型",
+      "1.60× 加速下界在补充材料未能定位",
+      "未覆盖更大 TP 规模与多模态部署"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_1683a16c4d1ef63027b0",
+      "issue_date": "2026-12-17",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：多轮 Agent 文本裁剪破坏前缀匹配并触发重计算，token 级可见性控制在命中率约 98% 的同时把未缓存 prefill token 削减 63.3%–86.0%，裁剪与缓存命中率不再二选一，值得在自有引擎栈验证可见位接口与隐藏页回收收益。",
+      "evidence_item_ids": [
+        "775e45deb0179e75ccd2912d"
+      ]
+    }
+  ]
+}

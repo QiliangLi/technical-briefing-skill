@@ -17,8 +17,8 @@
       "path": "knowledge/roadmaps/agent_acceleration.json",
       "version": 5,
       "change_type": "no_material_change",
-      "updated_by_issue": "2026-12-15",
-      "summary": "当前判断不变：可计入Agent语义加速的仍只是“先离线验证/学习、后固化复用”的机械路径，本期四条证据把落点延伸到投机执行的副作用隔离、观察进入上下文前的压缩与harness-模型信息通道——工具执行链方面，ToolVisor用接口虚拟化让写工具进入投机执行（每条投机轨迹私有会话、写返回投机结果、读达真实服务并合并效果、批准后重放提交），held-out真实工具调优通过率由mock 66.7%升至83.3%、虚拟化MCTS pass@1 77.0%对逐写提交48.6%，把只读推测边界推进到写入安全；CORE免训练做粗到细snippet选择与去重压缩深度研究观察（BrowseComp-Plus/GPT-5.4每搜索3,365 token对26,316）；同分支的记忆-技能冲突基准给出加速之外的正确性风险：同区注入无优先级时Agent沉默裁决、显式优先级指令仍留最高17%违规且89.0%运行不披露冲突，注入优先级需要确定性载荷检查器作验收门；上下文构建方面，Activation Contexts首次把通道从token扩展到激活（HotpotQA 58.0%对54.4%、token 12.1k降至1.3k）；限制因素依旧有二：学习与压缩组件自身开销不进账（CORE未报端到端时延与总token、ToolVisor合并读在读放大型慢84%且需逐服务handler成本、AC需逐负载两阶段训练编码器），以及投机与复用的状态与副作用风险须在消费或提交点复核（ToolVisor仅96.5%工具可精确重建投机读、搜索类只能近似或拒绝）；会改变判断的观察：接口虚拟化写投机在真实编码仓库含handler与合并读开销端到端复现净收益，或激活通道在代码Agent的Read/Grep负载上复现token-准确率收益。"
+      "updated_by_issue": "2026-12-17",
+      "summary": "当前判断不变：可计入Agent语义加速的仍只是“先离线验证/学习、后固化复用”的机械路径，本期四条证据把落点延伸到经复现验证的状态转移复用、harness异步安全的可验证底座、契约化完成判定与并行长程的证据验收门——工具执行链方面，ST-DAG按状态条件组织经验证的转移复用并在复用前于隔离副本验证复现，六基准工具服务对No Cache加速1.308×–3.958×且观测不匹配为0，把12-14消费时校验线的复用安全推进到复现验证后再复用；vHarness把Pi与DeepSeek harness有状态核心收敛为约14K行Rust+Verus形式化验证微内核，88.8%核心bug修复属异步安全缺陷、846个历史bug可阻止440个、每turn约增1毫秒，为投机与并行类加速给出异步竞态缺陷面的量化底座；字节跳动用证据/计划/结果三类版本化契约把完成判定收敛到结果谓词，同等调用预算（中位每任务3次）下虚假完成压到每200任务4例、outcome通过率86.5%对65.4%；DoGNAVY-Exploit以里程碑分解加并行执行器承接长程利用链、控制器仅在有运行时证据时接受进展，Cybench Pass@1 97.5%对ReAct 82.5%、成本效率4.52×；限制因素依旧有二：加速机制的适用面与开销不进账（ST-DAG复用仅限同状态同后端版本的确定性动作且迁移到单轨迹生产Agent未估、vHarness验证仅覆盖内核而服务与插件在未验证侧、字节契约为内部构建套件冻结重放而非在线流量、DoGNAVY评测子集由作者挑选且限时不对等），以及并行与投机引入的正确性风险须以运行时证据与验收门兜底（DoGNAVY的GLM-5.2配置off-target 13.8%）；会改变判断的观察：经复现验证的转移复用在单轨迹生产编码Agent上端到端复现净收益，或形式化验证内核以可负担开销把覆盖面扩到服务与插件侧。"
     },
     {
       "topic_id": "ai_chip_accelerator",
@@ -26,8 +26,8 @@
       "path": "knowledge/roadmaps/ai_chip_accelerator.json",
       "version": 2,
       "change_type": "no_material_change",
-      "updated_by_issue": "2026-12-15",
-      "summary": "AI芯片证据继续收敛于『可用算力由软件栈与执行资源映射决定、而非峰值规格表』的判断，本期四条新增证据把该判断推进到编译器后端与发射路径、单kernel通信融合、存内计算与多租户后训练四个位置，且收益仍全部落在软件与调度侧：其一，编译器后端——OpenAssembler去除回退、自生成调度SASS，整模型训练较Inductor提速1.32–4.99倍、推理2.14–4.52倍（19/20配置获胜），但收益主要来自host发射消除与CUDA图重放（24次发射的host开销从429µs降到52µs）而非单kernel效率（3e2f7a45a66bd466463e1c1e，https://arxiv.org/abs/2612.18701v1；仅支持SM80/A100、整轨迹strict数值门限仅0/6通过、无分布式与功耗数据）；其二，TP通信隐藏——FuseFlow在persistent CTA内以warp specialization把GEMM、ReduceScatter、归一化与AllGather融合为单kernel并用Multimem指令通信，端到端时延1.04–1.28倍、吞吐最高1.31倍、调优时间最多降153.3倍（7c9bb7799210698a698e05ff，https://arxiv.org/abs/2612.16414v1；仅单机intra-node TP、Multimem不适用跨节点、小输入收益收窄），互联评估不能只看物理带宽，通信收益取决于软件栈融合粒度；其三，存内计算——HELIOS把超维度计算的编码与分类都放进HBM栈内执行，使负载转为以点积为主的计算受限，每样本能耗从5.7mJ降至7.37µJ（f1bc3431198b80017dcfc001，https://arxiv.org/abs/2612.15743v1；全部为仿真与综合估算、基线为Torchhd软件仿真且对比口径不对称），存内路径仍无真实芯片与主流AI负载实测；其四，多租户后训练——Twinkle以共享常驻基座加slot指针切换让多租户轮转共享基座而非混批，共享显存较独立部署省49.8%–75.9%、GRPO效果与veRL相当且NPU步时快33.3%、284B服务32卡替代96卡，已在生产月均支撑超千作业（467ef1c131bd3968e6eb8938，https://arxiv.org/abs/2612.07153v1；共享代价是更新开销最高27.9%、收益来自资源共享与调度层而非单颗芯片）；据此（inferred）：选型与调优的优先次序仍是先核查软件控制点——编译器后端与host发射路径、内核融合粒度、执行资源分区与租户共享调度——而不是等待新硬件，且收益核算应把软件栈与芯片贡献分开（OpenAssembler的整模型收益与Twinkle的每卡收益均主要由软件与调度层贡献）；既有操作建议不变（非CUDA平台按形状分档实测内核并预设回退：bc38a5a9fe31e353a5114eb8；显存不足用统一内存池加阶段化布局：60c8ba8630635de9b8152f26）；会改变判断的证据是机器码级编译收益在非SM80平台与严格数值门限下的保持率实测、单kernel融合在跨节点TP或专家并行上的收益复现，或存内计算路径出现真实AI负载的芯片实测。"
+      "updated_by_issue": "2026-12-17",
+      "summary": "AI芯片证据继续收敛于『可用算力由软件栈与执行资源映射决定、而非峰值规格表』的判断，本期四条新增证据把该判断推进到精度空缺、训练状态容量、KV缓存容量与片外专家取数四个位置，共同点是规格表上缺的资源正被软件与跨层协同兜住：其一，精度空缺——EmuSpMM把FP64拆成八个INT8切片在INT8矩阵引擎上零膨胀仿真，RTX 4090/5090上517个计算受限矩阵吞吐超过硬件FP64峰值、对四个原生库加速1.70–2.27倍，但需可复用稀疏结构摊销主机预处理且昇腾侧中位有效吞吐仅约为Cube天花板的2%（a2e36a67a2018886c9266b4b，https://arxiv.org/abs/2612.22735v1），与Ozaki 2.5的FP8模拟fp64路径工程（b454200ef7114520e8758338）和Arc Pro B60的INT8模拟FP64达原生12–28倍（e2a6a174f52647117cbf7ea9）构成『原生FP64被砍后由低精度引擎切片仿真补位』的复现模式；其二，训练状态容量——NexTron把主权重、梯度与优化器状态移入宿主RAM、HBM只留工作集并把搬运与计算重叠，8–224张H100上dense最高54.9% MFU、35B-A4B MoE 224卡97.5%扩展效率，说明大显存规格的优势可被宿主RAM加运行时绕开，但基线调优条件与每节点RAM/PCIe要求不可见（22dd81e750e857a0f224ecd3，https://arxiv.org/abs/2612.20313v1）；其三，KV缓存容量——MFlashKV把冷KV下沉SSD池并用训练期lookahead索引器把读集预测做成模型设计，3T量产模型上较Janus吞吐1.5–1.8倍、每输出token时延降48–52%，但收益绑定块粒度稀疏注意力且需重训索引器（60fb41b6418eb7e4385d485f，https://arxiv.org/abs/2612.09588v1）；其四，片外专家取数——CoQMoE-FS以专家中心调度加按专家INT4/INT2混合精度在FPGA上摊薄动态路由的片外专家取数，能效较GPU基线高1.54–3.25倍，但属实验平台且限ViT-B级小模型（4cb17ac3e536d9dfeaef8266，https://arxiv.org/abs/2612.19180v1）；据此（inferred）本期判断不变：选型仍先核查软件控制点——编译器后端与host发射路径（3e2f7a45a66bd466463e1c1e）、内核融合粒度（7c9bb7799210698a698e05ff）、执行资源分区与租户共享调度（467ef1c131bd3968e6eb8938）——并新增一条操作口径：把『容量或精度规格不够』先改写为『宿主RAM或SSD分层加读集预测、低精度切片仿真能兜住多少』再核算成本（22dd81e750e857a0f224ecd3、60fb41b6418eb7e4385d485f、a2e36a67a2018886c9266b4b）；既有建议不变（非CUDA平台按形状分档实测内核并预设回退：bc38a5a9fe31e353a5114eb8；显存不足用统一内存池加阶段化布局：60c8ba8630635de9b8152f26）；会改变判断的证据仍是机器码级编译收益在非SM80平台与严格数值门限下的保持率实测、单kernel融合在跨节点TP或专家并行上的收益复现，或存内计算路径出现真实AI负载的芯片实测。"
     },
     {
       "topic_id": "ai_infra_horizontal",
@@ -35,8 +35,8 @@
       "path": "knowledge/roadmaps/ai_infra_horizontal.json",
       "version": 2,
       "change_type": "no_material_change",
-      "updated_by_issue": "2026-12-15",
-      "summary": "AI Infra横向当前最可执行的判断仍是基础设施与推理优化的收益必须在目标硬件、目标负载结构与端到端链路上重测后再采用：跨硬件实测已两次出现收益翻转（INT8在无点积指令CPU上反慢1.65–1.76倍且千张固定输入top-1一致数降到958–965，Apple Silicon上六种投机解码方法单请求主基准全部负收益、KV剪枝却最高1.75倍而RTX 4090至多1.02倍），kernel级加速也不代表服务收益（PhyAI配对加速1.40–4.65倍下Cosmos3吞吐随batch仅增14.3%）；KV优化进入生产引擎近期连出两条并行转化路径且都未离开待测候选层级（Allotrope以格式抽象、slab共享显存与kernel路由把九种混合精度KV策略解耦到vLLM/SGLang，最高3.81×吞吐、90%时延SLO下到达率提至1.84倍/1.58倍，但收益随策略而异、部分低比特策略BFCL-v3最多降16.3个百分点；KVCC再用DSL与编译器把14种KV cache优化编译为插件程序在未改动的双引擎运行，282行插件代码较手写集成少22–631×、吞吐匹配或超过全部6个手写集成与Vortex、无集成方法最高3.3×，但结论出自作者原型评测、无第三方复现，4-bit方法每步解码仍慢于BF16），两条通道省下的适配工程量都要以第三方复现、逐模型精度复测与离线阈值标定换取得以安全接入；serving主线的杠杆清单现已覆盖负载结构（华为树注意力掩码加静态KV区，昇腾上约为vLLM时延37%）、预填充检索摊销（SCR检索调用8959→1165、InfiniteBench平均TTFT约降35%）、推理微调混部（DeltaServe微调吞吐较LLMStation高2.9倍且SLO百分之百达标）、全局容量调度（TRE在2节点8卡A100上P95降11.9%–79.0%）、代理开发框架（WeaveLayer）、KV策略统一承载（Allotrope）与KV优化编译进引擎（KVCC）；训练分支的首个网络故障恢复证据（PRISM恢复数字来自参考模型推算、硬件验证仅单机4卡H100）与异构用法机制（ASHE限于单套32卡、13B以内与IID数据）均未离开待验证层级，加速器分支的HBF分层仿真与SK hynix转述的以内存为中心架构主张仍是trace仿真与二手综述且混合配置平均TPOT高于HBM-only；当前限制因素仍是验证规模与证据层级（参考模型推算、单套32卡集群、跨集群基准、单卡实测、作者原型评测无第三方复现、二手引用），若出现多节点/多卡实机复现、同集群同配置基准、KVCC类编译通道的独立复现或生产trace上的TPOT/P95与成本数据，应把对应观察项升级为可复用结论，在此之前各新机制都应按待测候选对待，延迟敏感场景仍不应采用HBF混合分层配置。"
+      "updated_by_issue": "2026-12-17",
+      "summary": "AI Infra横向当前最可执行的判断仍是基础设施与推理优化的收益必须在目标硬件、目标负载结构与端到端链路上重测后再采用：跨硬件实测已两次出现收益翻转（INT8在无点积指令CPU上反慢1.65–1.76倍且千张固定输入top-1一致数降到958–965，Apple Silicon上六种投机解码方法单请求主基准全部负收益、KV剪枝却最高1.75倍而RTX 4090至多1.02倍），kernel级加速也不代表服务收益（PhyAI配对加速1.40–4.65倍下Cosmos3吞吐随batch仅增14.3%），而最新两条证据进一步把该判断延伸到自动化通道自身——InferGen虽把新架构接入压到30秒内冷编译（六个vLLM已支持模型几何平均1.00倍原生吞吐），但仅单机评测且GovReport上两架构vLLM路径降至手写解码器的0.82×/0.65×；RedRSI-Serve虽自带可信沙箱与无损保真门在六个集群取1.44–4.46倍无损加速，但绑定单一内层求解器、上限16卡、无第三方生产复现；至此「压缩接入工程量」已有四条并行通道且全部停在待测候选层级（Allotrope以格式抽象、slab共享显存与kernel路由把九种混合精度KV策略解耦到vLLM/SGLang，最高3.81×吞吐、90%时延SLO下到达率提至1.84倍/1.58倍，但收益随策略而异、部分低比特策略BFCL-v3最多降16.3个百分点；KVCC再用DSL与编译器把14种KV cache优化编译为插件程序在未改动双引擎运行，282行插件代码较手写集成少22–631×、吞吐匹配或超过全部6个手写集成与Vortex、无集成方法最高3.3×，但结论出自作者原型评测、无第三方复现，4-bit方法每步解码仍慢于BF16；InferGen从训练用forward自动合成推理实现并lowering到vLLM；RedRSI-Serve以双进化多智能体自动优化服务引擎全栈）；serving主线的杠杆清单现已覆盖负载结构（华为树注意力掩码加静态KV区，昇腾上约为vLLM时延37%）、预填充检索摊销（SCR检索调用8959→1165、InfiniteBench平均TTFT约降35%）、推理微调混部（DeltaServe微调吞吐较LLMStation高2.9倍且SLO百分之百达标）、全局容量调度（TRE在2节点8卡A100上P95降11.9%–79.0%）、代理开发框架（WeaveLayer）、KV策略统一承载（Allotrope）、KV优化编译进引擎（KVCC）、模型到引擎自动编译（InferGen）与多智能体自动优化（RedRSI-Serve）；训练分支的首个网络故障恢复证据（PRISM恢复数字来自参考模型推算、硬件验证仅单机4卡H100）与异构用法机制（ASHE限于单套32卡、13B以内与IID数据）均未离开待验证层级，加速器分支的HBF分层仿真与SK hynix转述的以内存为中心架构主张仍是trace仿真与二手综述且混合配置平均TPOT高于HBM-only；当前限制因素仍是验证规模与证据层级（参考模型推算、单套32卡集群、跨集群基准、单卡实测、单机评测、16卡上限无第三方生产复现、作者原型评测无第三方复现、二手引用），若出现多节点/多卡实机复现、同集群同配置基准、KVCC与InferGen类编译通道的独立复现、RedRSI-Serve类自动优化的第三方生产集群复现或生产trace上的TPOT/P95与成本数据，应把对应观察项升级为可复用结论，在此之前各新机制都应按待测候选对待，延迟敏感场景仍不应采用HBF混合分层配置。"
     },
     {
       "topic_id": "cross_region",
@@ -44,8 +44,8 @@
       "path": "knowledge/roadmaps/cross_region.json",
       "version": 1,
       "change_type": "no_material_change",
-      "updated_by_issue": "2026-12-15",
-      "summary": "跨域传输的当前判断不变：收益边界仍止步单机、机架内或LAN而广域实测依旧为零（CoRE用全局目录把多实例KV当一个逻辑存储去重、Codex平均TTFT 24.73s→15.31s但仅单机LAN部署未测WAN，Trans-KV把128K逻辑KV压到BF16的19.6%-27.6%但传输削减72.4%-80.4%只是逻辑字节估算），本期真正的变化是'压缩后跨域传输何时划算'第一次有了可预先计算的判据——KVBytePack给出break-even带宽0.054/0.100 GB/s、Trans-KV给出链路带宽达理想FP8的38.9%/46.1%即不划算的回本线、端边云拆分计算综述把执行上下文的传输/重建成本形式化为单步委托与整轨迹迁移两类结构，因此现在应先按这些回本线预判广域传输方案、再叠加传输前的请求级违规门控，而任何一条链路上出现实测WAN RTT、传输字节与P95仍是把该判断升级为阶段结论的分界。"
+      "updated_by_issue": "2026-12-17",
+      "summary": "跨域传输的当前判断方向不变：收益边界仍止步单机、单集群或LAN而广域实测依旧为零，但本期把'共享缓存当一个逻辑存储'的机内成本结构补齐了——CoKV以页所有权汇集PCIe带宽把restore带宽提到HiCache最高6.38倍，却量化出目录同步每步37.61毫秒、并发128→160时前缀复用率下滑且p95 TTFT急升；Tandem证明复用优先排序加共享CPU KV池在单部署把最大程序完成时间降1.8-4.9倍；DDN的tenant键控全集群共享KV缓存层响应快近10倍但明确止步单集群；Sieve把按需物化的字节收益量化为整上下文转换的中位22%。因此现在应把跨域方案按三行账预判：是否值得传看KVBytePack break-even带宽（0.054/0.100 GB/s）与Trans-KV回本线，传多少按接收端读取并集而非上下文长度估算传输字节，能不能扛住看目录/租户同步往返对WAN RTT的一阶约束（CoKV的37.61毫秒/步在典型跨域RTT下即失效）；而任何一条链路上出现实测WAN RTT、传输字节与P95仍是把该判断升级为阶段结论的分界。"
     },
     {
       "topic_id": "dpu_inline",
@@ -62,17 +62,17 @@
       "path": "knowledge/roadmaps/kv_management.json",
       "version": 1,
       "change_type": "no_material_change",
-      "updated_by_issue": "2026-12-15",
-      "summary": "自研 KV 栈下一轮改造仍应优先『流量自适应/语义感知驱逐＋含执行路径与操作历史的多维来源绑定缓存键』，本期两条新证据把『驱逐/留存需利用会话语义』推进为必须配到达侧准入控制的硬约束并给收益侧补上部署级数字：Agent 多轮服务中一波新会话突发可把 SGLang/vLLM 推入前缀缓存陷阱——LRU 在工具等待期逐出空闲会话 KV、池周转仅约 26–78 秒远短于会话轮间隔、积压不自行排空而负载仍是引擎可承载的，client 端会话上限可零丢会话地预防全部 30 个突发 run 被困并救回 9/9 个 trap，故前缀缓存收益评估必须加测突发后恢复、留存/驱逐设计需配会话级准入上限（73a1d5802a02b1f79495e1e5），且 15 分钟 TTL 成本最优点（695ce8070e81123cecf88dbb）以会话 KV 能活过工具等待期为前提；收益侧混合线性/稀疏注意力 MoE 单卡 H100 部署首次给出完整数字：共享前缀负载下开启前缀缓存是影响最大的单一设置（吞吐 800→1987 tok/s、TTFT 中位 1265→370ms）、无共享前缀时近零成本，混合架构前缀缓存依赖状态检查点、复用设计需把循环状态当一等公民（11364f58b1ba9e7693bb3379）；生产引擎两级分层进入主线：vLLM v0.34.0 按实测空闲显存 sizing、默认块 16→64（c2806aae54bb531be76b6fd3），v0.35.0 块管理扩展 GPU-宿主两级并消除 CPU LRU 0.5–2 秒停顿、TP4 单副本省 4 倍宿主内存、文件分层 replay TTFT 降 34.4%（c5b58da101059f1480b452b0），自研分页/分层配置评估应对齐该基线；既有判断继续成立：『驱逐必须显式豁免共享系统前缀』维持硬约束（5d1102e00e1db028ef31abfa），意图感知驱逐命中率→TTFT 传导（954a38c6f86e6cf1050cee83）与省略权重版本缓存键 45 页中 42 页冲突（f8c637164ffa4d998894ce4d）继续支撑排序首位，多代理角色前缀移位仍是精确复用评估盲区（93d23c66d5d4f01445c549c0），混合模型『重放重建状态』路线维持免检查点近似重放、精确检查点、压缩状态链三点对比（30d695bc35253d4a182bbc74 收窄 acd901a8be1e019b52e1e2f5 的存储代价），分层放置选型判据仍是『可隐藏延迟/读取时间』（e926234583920f03754c0307、92cbdb7d1a1d2e48eed86d66、92726bcf94b204d14f5079f7），驱逐评分系统化方向继续加码（869775df17bda180e0e47904），K=V 合并存储仍定位为先排查自有模型冗余的容量杠杆（d4b721befbfddff4ee664cd6），需逐题可复现场景仍应审计 FP8 KV 默认内核或退回 16 位（b264fe979e46b2ce368a997f、03ef64972818234359298513）。会改变判断的观察点：『会话突发后恢复与会话准入上限在自有负载的实测』『语义驱逐命中率→时延传导的在线生产验证』『跨来源/跨适配器复用质量代价边界』『会话语义回收相对纯 TTL 在自有负载的成本/命中率增益』『可隐藏延迟判据与读取时间定价在自有分层栈的复现』『重放重建路线在自有混合模型上的存储-精度-时延实测』『FP8 KV 默认化后的逐题可复现审计』。"
+      "updated_by_issue": "2026-12-17",
+      "summary": "自研 KV 栈下一轮改造仍应优先『流量自适应/语义感知驱逐＋含执行路径与操作历史的多维来源绑定缓存键』，并延续两条硬约束：驱逐必须显式豁免共享系统前缀（5d1102e00e1db028ef31abfa）、前缀缓存收益评估必须加测会话突发后恢复且留存设计配会话级准入上限（73a1d5802a02b1f79495e1e5、695ce8070e81123cecf88dbb）。本期四条证据把判断在三个方向上收紧：其一，多租户/跨用户共享从正确性单一约束变为『正确性＋隐私』双约束——共享前缀缓存的 TTFT 差异本身构成时序侧信道（vLLM CVE-2025-46570），DP 加噪计数准入在 ε=1 下保留无约束共享约 78% 命中、较按用户隔离 TTFT 最多降 31.61 倍，来源绑定键（f8c637164ffa4d998894ce4d）管正确性、DP 准入管泄露，二者缺一不可（1c266012338ef85aca208d33，收益主要来自模拟、少用户负载几乎退化为隔离）；其二，前缀缓存的适配面从引擎内策略扩到 serving 接口语义——token 级可见性控制让上下文裁剪与前缀复用兼容（命中率约 98%、未缓存 prefill token 削减 63.3%–86.0%），裁剪负载不必在命中率与上下文预算间二选一（775e45deb0179e75ccd2912d）；其三，负载感知准入替代通用 LRU 的适用面从 agent serving 推广到 RL rollout——两阶段工作集调度（decode 并发优先、prefill 节省超并发代价时切 cache-first）较 SGLang Model Gateway 加速 1.08×–3.71×，准入切换点与 5% 余量是可复用的默认参数形态（8d976df3c04b90029c472aa8）。分层侧选型判据在『可隐藏延迟/读取时间』（e926234583920f03754c0307、92cbdb7d1a1d2e48eed86d66、92726bcf94b204d14f5079f7）之外新增『近似求值免读主存』档位：多极远场近似让 95–99% 的叶不碰主存、32 GB 单卡解码 128k 且 PPL 与精确几乎持平，但 LRU 池占比须覆盖热叶占比（1.3–5.0%）、批量收益需并发 8 路起、吞吐基线尚是自家 Exact 实现（d3b673a3fbdd41b108035da1）。既有判断继续成立：生产引擎两级分层进入主线（c2806aae54bb531be76b6fd3、c5b58da101059f1480b452b0），意图感知驱逐命中率→TTFT 传导（954a38c6f86e6cf1050cee83），K=V 合并存储仍是先排查自有模型冗余的容量杠杆（d4b721befbfddff4ee664cd6），需逐题可复现场景仍应审计 FP8 KV 默认内核或退回 16 位（b264fe979e46b2ce368a997f、03ef64972818234359298513），混合模型『重放重建状态』路线维持免检查点近似重放、精确检查点、压缩状态链三点对比（30d695bc35253d4a182bbc74、acd901a8be1e019b52e1e2f5）。会改变判断的观察点：『多租户共享在自有负载的 ε–k–epoch 准入收益曲线与侧信道实测』『裁剪负载下两色 radix 树命中率与 HBM 驻留的复现』『RL rollout 准入切换点在自有 rollout 容量扫描下的稳定性』『近似求值分层的质量-池占比边界在自有长上下文栈的复现』『会话突发后恢复与会话准入上限在自有负载的实测』『语义驱逐命中率→时延传导的在线生产验证』『FP8 KV 默认化后的逐题可复现审计』。"
     },
     {
       "topic_id": "memory_dsa",
       "topic_name": "内存语义、DSA卸载",
       "path": "knowledge/roadmaps/memory_dsa.json",
-      "version": 1,
-      "change_type": "no_material_change",
-      "updated_by_issue": "2026-12-15",
-      "summary": "本期Unison把RL后训练的全量权重同步（每步仅0.9%-2.2%参数值变化）改为在CXL内存池按与并行方式无关的规范布局只存一份权重、同时充当trainer卸载层与rollout共享层，稀疏同步对NeMo-DCR最高加速109倍、全量同步对veRL最高加速4.0-5.2倍，把池化内存的已发布应用面从KV容量、检索、冷启动、跨节点强一致与小对象流式传输扩展到训练侧权重同步与卸载，但CXL池聚合带宽134GB/s低于RDMA且正文在稀疏同步段截断、RL step逐基线结论无法归因；当前判断：内存语义与池化分支在本专题继续占优，证据面已覆盖KV容量（HyMCache、TempoKV、Seagate共享KV层）、检索（VS-Flash）、冷启动工件（Cairn）、跨节点强一致（Callosal）、小对象流式传输（OmniCXL）并新增训练侧权重同步卸载（Unison），而DSA/IAA卸载在全部已发布证据中仍缺席，限制因素是关键实证仍绑定单一厂商原型或模拟池且跨主机原子争用、CPU与fabric代价未量化，真实CXL硬件上的独立复现、公平基线对照或第二家实现出现才应升级判断。"
+      "version": 2,
+      "change_type": "material_change",
+      "updated_by_issue": "2026-12-17",
+      "summary": "内存语义与池化分支仍是本专题唯一有实质实证的方向，已发布量化面覆盖KV容量（HyMCache、TempoKV、Seagate共享KV层）、检索（VS-Flash）、冷启动工件（Cairn）、跨节点强一致（Callosal）、小对象流式传输（OmniCXL）与训练侧权重同步卸载（Unison），但关键实证仍绑定单一厂商原型或模拟池、跨主机原子争用与CPU/fabric代价未量化；本期变化是此前在全部已发布证据中缺席的DSA/IAA卸载方向首次出现两条条目（Lodger、Lodestone），据此新增dsa_offload分支并标为emerging——两者均只有标题级可见证据、机制线索（拦截memcpy卸载到Intel DSA、分离式搬移加速器语义发现）未经一手来源核实、无任何评估数字，尚不构成可采信的技术结论；限制因素是新条目缺摘要与实验内容、内存语义分支缺真实CXL硬件上的独立复现与公平基线，Lodger/Lodestone补齐摘要与评估、或DSA卸载出现首个量化收益结果时才应升级该分支判断。"
     },
     {
       "topic_id": "optical_network",
@@ -96,10 +96,10 @@
       "topic_id": "tpn",
       "topic_name": "状态感知网络、TPN",
       "path": "knowledge/roadmaps/tpn.json",
-      "version": 8,
+      "version": 9,
       "change_type": "material_change",
-      "updated_by_issue": "2026-12-15",
-      "summary": "TPN方向本期证据（Loom、Unison、BRACE、BraidKV）首次给出网络侧KV与带宽调度在工作流和弹性扩容口径的大幅正面样本，但核心判断维持『网络侧KV调度必须在带宽不敏感的非网络基线与换介质路线之上证明增量收益』，并把对照清单扩展到传输-修复联合定价与带宽需求放置两类新输入：Loom证明关键性与KV传输期限调度在agentic流水线有效——网络时间占makespan的33-41%、p99较最强coflow基线降29-36%、消融去掉deadline感知KV调度p99升19%，但优化目标是工作流makespan而非TTFT/TPOT、对照仅为网络公平性基线且依赖编排器关键性估计；BRACE把『传KV加选择性修复』与『传文本让接收方重prefill』的权衡给出首个已发布带宽门限44.8 Gb/s（慢于门限时文本占优），加载A100池峰值SLO goodput达TEXT的1.73倍、p95 TTFT降66%，意味着KV传输调度须与修复重算成本联合定价而非只比较字节量；Unison证明弹性扩容期权重传输与推理带宽应按SLO达标率动态重分（joint达标率93.49%对严格推理优先58.85%、TTFT P95由6.73秒降至4.40秒），但Llama3.2-3B下仅略高于Karuna、10 Gbps下领先收窄至0.5个百分点；BraidKV证明按每请求加载带宽需求而非复用概率放置KV（mean TTFT较vLLM改善1.1-5.9倍）的单机存储调度继续抬高主机侧对照上界且不涉及跨节点传输。因此最可执行的下一步不变：把vllm-rlt的在途预算与步间提交、Loom的关键性-期限原语与BRACE的失真/修复定价复现为网络侧调度器输入，强制以TAILROLL/Callo类带宽不敏感纯调度、Norn/Contexture/CENT$/TraCT类主机侧与换介质、BraidKV类带宽需求放置为对照，在多节点多租户P95/P99 TTFT、TPOT与网络利用率口径下报告聚合KV传输量，证明在线到达、共享请求不预先已知时残余流量的增量收益；只有出现按前缀在线归并或跨节点放置/预取并同时报告聚合KV传输量与网络利用率的已发布系统，才应上调对网络侧机制的判断。"
+      "updated_by_issue": "2026-12-17",
+      "summary": "TPN方向本期证据（LatentJoin、Coda、TierSim、boundness）把核心判断从『网络侧KV调度必须在带宽不敏感的非网络基线与换介质路线之上证明增量收益』推进到『先定传输单位再定带宽』：LatentJoin在MLA远程KV复用上实测现有展开式修复放大流量8.89倍、改在压缩latent空间做RoPE相位修复与部分重算并以谱守卫拦截投毒分支后，0.335Gbps两节点4K上下文端到端快10.41倍且投毒成功率降到0，说明KV复用调度的最大杠杆在传什么（表征与缓存表示协同设计）而非带宽，并给KV复用新增投毒安全维度；Coda以自投机解码与分层KV池协同的带宽感知调度（感知KV位置与拉取时间、把拉取突发摊到多步）在H100 NVL提速1.30-2.79倍、GH200上2.16-3.44倍、较无损VeriCache高23-48%，继续抬高主机侧带宽感知调度的对照上界，但其仅与无损基线比较且调度计划生成平均32.4ms属主机开销；TierSim证明把KV cache搬移纳入执行状态的serving模拟器对vLLM实测TTFT误差0.6%、TBT 0.2%（Vidur为67.2%/66.5%）并能以27-28次评估复现穷举最优配置，可作部署前评估底座但不做网络内感知、须另补网络侧模型；boundness把MoE解码互连墙钟时间归因到计算/内存/传输/时延/同步五类（TPU-v4批量1024下复制共享专家1.7倍、加multicast合计2.0倍、仿真对生产偏差+8%/−5%/+13%），表明网络侧杠杆应按当前限制项选择（小批量受时延/内存限、大批量受带宽限）但结论全部来自仿真且不含KVCache跨节点传输与TTFT。因此最可执行的下一步更新为：在既有对照清单（TAILROLL/Callo类带宽不敏感纯调度、Norn/Contexture/CENT$/TraCT类主机侧与换介质、BraidKV类带宽需求放置）之上，把传输单位选择（完整KV vs 压缩latent vs 文本重prefill）与投毒守卫成本并入传输-修复联合定价，先在TierSim式KV状态模拟器上叠加网络侧模型复现LatentJoin与Coda的调度输入，并在多节点多租户P95/P99 TTFT、TPOT与网络利用率口径下报告聚合KV传输量；只有出现按表征协同或跨节点放置并同时报告聚合KV传输量与网络利用率的已发布系统，才应上调对网络侧机制的判断。"
     }
   ],
   "ideas": [
@@ -124,6 +124,17 @@
       ],
       "path": "knowledge/ideas/idea_0213aae7c834daccd115.json",
       "last_updated_issue": "2026-12-07"
+    },
+    {
+      "idea_id": "idea_02b650f0569826615d74",
+      "title": "RL rollout 两阶段工作集调度替代通用 LRU 的 makespan 假设",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "kv_management"
+      ],
+      "path": "knowledge/ideas/idea_02b650f0569826615d74.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_057107a60373475a7f86",
@@ -214,6 +225,17 @@
       "last_updated_issue": "2026-12-14"
     },
     {
+      "idea_id": "idea_16d5b281d5d5daa482f9",
+      "title": "AI加速器原生FP64空缺可由低精度矩阵引擎切片仿真补齐并反超原生吞吐",
+      "idea_type": "research_hypothesis",
+      "status": "observing",
+      "topic_ids": [
+        "ai_chip_accelerator"
+      ],
+      "path": "knowledge/ideas/idea_16d5b281d5d5daa482f9.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "idea_id": "idea_18458bcb48f7ddff4d4c",
       "title": "驱逐即降级：可召回4比特量化冷层加读指针预取的KV驱逐假设",
       "idea_type": "research_hypothesis",
@@ -222,7 +244,7 @@
         "kv_management"
       ],
       "path": "knowledge/ideas/idea_18458bcb48f7ddff4d4c.json",
-      "last_updated_issue": "2026-11-18"
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_1938f7be7a00f26dd3a8",
@@ -343,7 +365,7 @@
         "cross_region"
       ],
       "path": "knowledge/ideas/idea_318ebb647547762a1ebc.json",
-      "last_updated_issue": "2026-12-15"
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_3210449905dccfbab27b",
@@ -423,6 +445,17 @@
       "last_updated_issue": "2026-12-07"
     },
     {
+      "idea_id": "idea_40bbffb47bdda852b1b6",
+      "title": "token 级可见性位让上下文裁剪与前缀缓存兼容的假设",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "kv_management"
+      ],
+      "path": "knowledge/ideas/idea_40bbffb47bdda852b1b6.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "idea_id": "idea_431c3e72d275adc57733",
       "title": "记忆与技能注入前做冲突预检，用确定性载荷检查器作验收门",
       "idea_type": "solution_concept",
@@ -445,6 +478,17 @@
       "last_updated_issue": "2026-12-14"
     },
     {
+      "idea_id": "idea_46efac30cf66078c437d",
+      "title": "模型无关编译通道能从训练forward自动生成与手写引擎同档吞吐的推理实现，单机结论能否在多机与生产场景、在手写解码器占优架构上成立待复现",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "ai_infra_horizontal"
+      ],
+      "path": "knowledge/ideas/idea_46efac30cf66078c437d.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "idea_id": "idea_46f7dbdd677133518d37",
       "title": "MoE解码通信-计算SM争用的显式分区与运行时调优",
       "idea_type": "research_hypothesis",
@@ -456,6 +500,17 @@
       "last_updated_issue": "2026-12-15"
     },
     {
+      "idea_id": "idea_4a565f1c9dac895e87cf",
+      "title": "多轮agent的KV容量墙可由模型侧读集预测加HBM–SSD分层绕开",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "ai_chip_accelerator"
+      ],
+      "path": "knowledge/ideas/idea_4a565f1c9dac895e87cf.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "idea_id": "idea_4adf8e9aac68571f147a",
       "title": "硬件页级介质亲和信号能否兑现异构主存的分层收益",
       "idea_type": "research_hypothesis",
@@ -465,6 +520,17 @@
       ],
       "path": "knowledge/ideas/idea_4adf8e9aac68571f147a.json",
       "last_updated_issue": "2026-11-09"
+    },
+    {
+      "idea_id": "idea_4b952bcd08066302050e",
+      "title": "差分隐私加噪计数准入让跨用户前缀缓存共享可用的假设",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "kv_management"
+      ],
+      "path": "knowledge/ideas/idea_4b952bcd08066302050e.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_4baa9e0acf4f5ffdb6ce",
@@ -486,7 +552,7 @@
         "agent_acceleration"
       ],
       "path": "knowledge/ideas/idea_51a518e0dff7de88d2b5.json",
-      "last_updated_issue": "2026-12-14"
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_53c8cc189b926f907071",
@@ -498,6 +564,17 @@
       ],
       "path": "knowledge/ideas/idea_53c8cc189b926f907071.json",
       "last_updated_issue": "2026-11-13"
+    },
+    {
+      "idea_id": "idea_5be38efdb4562cbe2321",
+      "title": "训练状态容量墙可由宿主RAM常驻加搬运计算重叠绕开而不塌MFU",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "ai_chip_accelerator"
+      ],
+      "path": "knowledge/ideas/idea_5be38efdb4562cbe2321.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_5d3c423b71e4757fa95e",
@@ -520,6 +597,17 @@
       ],
       "path": "knowledge/ideas/idea_64175b1dc4ee2e22bd8c.json",
       "last_updated_issue": "2026-11-16"
+    },
+    {
+      "idea_id": "idea_641872d86f462392ea6c",
+      "title": "把Agent Harness有状态核心收敛为形式化验证微内核，以单次使用授权与epoch撤销构造性阻断异步安全缺陷",
+      "idea_type": "solution_concept",
+      "status": "seed",
+      "topic_ids": [
+        "agent_acceleration"
+      ],
+      "path": "knowledge/ideas/idea_641872d86f462392ea6c.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_6545776f99a7207de8c3",
@@ -553,6 +641,17 @@
       ],
       "path": "knowledge/ideas/idea_67b7f033455a93138c20.json",
       "last_updated_issue": "2026-12-09"
+    },
+    {
+      "idea_id": "idea_683d890ab212ba2ae865",
+      "title": "双进化多智能体加沙箱与无损门的自动优化能在真实集群持续产出无损加速，对内层求解器的绑定与16卡内结论能否外推待第三方复现",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "ai_infra_horizontal"
+      ],
+      "path": "knowledge/ideas/idea_683d890ab212ba2ae865.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_6babd53a66e2cd1e278f",
@@ -596,7 +695,7 @@
         "agent_acceleration"
       ],
       "path": "knowledge/ideas/idea_7242bdfd03ada1b784f4.json",
-      "last_updated_issue": "2026-12-09"
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_747c878ba1fb80dca4bc",
@@ -751,7 +850,7 @@
         "cross_region"
       ],
       "path": "knowledge/ideas/idea_984fec4fcf65a75a6b1f.json",
-      "last_updated_issue": "2026-12-15"
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_98bef6f251ed6f2e7f28",
@@ -908,6 +1007,17 @@
       "last_updated_issue": "2026-12-07"
     },
     {
+      "idea_id": "idea_c5e87e4bb3e539e8e87b",
+      "title": "MoE解码的网络侧杠杆应按互连时间归因选择而非按聚合通信成本",
+      "idea_type": "research_hypothesis",
+      "status": "observing",
+      "topic_ids": [
+        "tpn"
+      ],
+      "path": "knowledge/ideas/idea_c5e87e4bb3e539e8e87b.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "idea_id": "idea_caedb2a55c74292cb409",
       "title": "用版本化冲突保留实现可审计的分布式 Agent 记忆合并",
       "idea_type": "solution_concept",
@@ -961,6 +1071,17 @@
       ],
       "path": "knowledge/ideas/idea_d1bcacc484a134390212.json",
       "last_updated_issue": "2026-12-07"
+    },
+    {
+      "idea_id": "idea_d3b663d18e0a184127b2",
+      "title": "跨域KV传输只送接收端读取并集的FP8条目并由接收端晚物化",
+      "idea_type": "solution_concept",
+      "status": "seed",
+      "topic_ids": [
+        "cross_region"
+      ],
+      "path": "knowledge/ideas/idea_d3b663d18e0a184127b2.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_d475d36e59cedec9ce08",
@@ -1117,6 +1238,17 @@
       "last_updated_issue": "2026-12-09"
     },
     {
+      "idea_id": "idea_e5a65fe2aee883db756f",
+      "title": "多极远场近似 KV 虚拟化让单卡解码超长上下文的假设",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "kv_management"
+      ],
+      "path": "knowledge/ideas/idea_e5a65fe2aee883db756f.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "idea_id": "idea_e63d79458c2079f00edf",
       "title": "网络元件侧机制相对通用ECMP的结构化推理流量收益存在随负载模式变化的边界",
       "idea_type": "research_hypothesis",
@@ -1180,7 +1312,7 @@
         "tpn"
       ],
       "path": "knowledge/ideas/idea_f7841984fcce6a274881.json",
-      "last_updated_issue": "2026-12-15"
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_f83466824736abbf5478",
@@ -1192,6 +1324,17 @@
       ],
       "path": "knowledge/ideas/idea_f83466824736abbf5478.json",
       "last_updated_issue": "2026-12-07"
+    },
+    {
+      "idea_id": "idea_fa68e56eb42d60d7e4d3",
+      "title": "中介内核式责任边界移植到自有Agent工具网关能否让越权派发与预算越界全部在边界被拦截并可归因",
+      "idea_type": "solution_concept",
+      "status": "seed",
+      "topic_ids": [
+        "frontier_exploration"
+      ],
+      "path": "knowledge/ideas/idea_fa68e56eb42d60d7e4d3.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "idea_id": "idea_fc3717c736b585848119",
@@ -1213,7 +1356,7 @@
         "frontier_exploration"
       ],
       "path": "knowledge/ideas/idea_fe6623eb4e10956f7e86.json",
-      "last_updated_issue": "2026-12-15"
+      "last_updated_issue": "2026-12-17"
     }
   ],
   "idea_candidates": [
@@ -1452,6 +1595,19 @@
       "last_updated_issue": "2026-11-02"
     },
     {
+      "candidate_id": "candidate_0d311077c3397af08ff8",
+      "title": "哈希页所有权汇聚全部PCIe带宽并行恢复：DP多rank的KV前缀加载从单链路lockstep解耦",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "cross_region"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_0d311077c3397af08ff8.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "candidate_id": "candidate_0e9bb94286d9297f9c6c",
       "title": "用配对克隆反事实重放给累积教训规则做退役测试",
       "idea_type": "solution_concept",
@@ -1463,6 +1619,19 @@
       "trigger_issue": "2026-10-29",
       "path": "knowledge/idea-candidates/candidate_0e9bb94286d9297f9c6c.json",
       "last_updated_issue": "2026-10-29"
+    },
+    {
+      "candidate_id": "candidate_1048e8b683a0733bc27b",
+      "title": "ST-DAG把有状态工具转移按状态条件组织为经验证转移图，隔离副本复现验证后复用并合并命中请求，加速Agentic RL训练的工具服务",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "agent_acceleration"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_1048e8b683a0733bc27b.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "candidate_id": "candidate_115f07f30231f00d9fca",
@@ -1580,6 +1749,19 @@
       "trigger_issue": "2026-11-25",
       "path": "knowledge/idea-candidates/candidate_16051594197fb7f0b20a.json",
       "last_updated_issue": "2026-11-25"
+    },
+    {
+      "candidate_id": "candidate_171edb247d4dcff1200f",
+      "title": "把密度感知Cube/Vector双路映射移植进FP64切片仿真：修复解耦NPU上稀疏仿真仅2%兑现的映射落差",
+      "idea_type": "research_hypothesis",
+      "disposition": "proposed",
+      "topic_ids": [
+        "ai_chip_accelerator"
+      ],
+      "origin_kind": "cross_issue_synthesis",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_171edb247d4dcff1200f.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "candidate_id": "candidate_17bc1aef830fbd75a441",
@@ -1998,6 +2180,19 @@
       "last_updated_issue": "2026-11-06"
     },
     {
+      "candidate_id": "candidate_2c4f483eee806fb18132",
+      "title": "把KV搬移当作一等执行状态的仿真评估底座，让KVCache感知serving配置部署前少量评估即复现最优",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "tpn"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_2c4f483eee806fb18132.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "candidate_id": "candidate_2d2155f62e0bb4dc1f0d",
       "title": "用持久worker承载依赖工具链以解耦模型调用",
       "idea_type": "solution_concept",
@@ -2412,6 +2607,19 @@
       "trigger_issue": "2026-12-14",
       "path": "knowledge/idea-candidates/candidate_4054c805979a3e618cf9.json",
       "last_updated_issue": "2026-12-14"
+    },
+    {
+      "candidate_id": "candidate_41b6a381aa4d80e378bc",
+      "title": "模型实现、KV优化与精度策略三条自动化通道合流：生产引擎扩展从手写集成转向机器生成与统一承载工件",
+      "idea_type": "solution_concept",
+      "disposition": "proposed",
+      "topic_ids": [
+        "ai_infra_horizontal"
+      ],
+      "origin_kind": "cross_issue_synthesis",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_41b6a381aa4d80e378bc.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "candidate_id": "candidate_4292b1d7d5e7493acb6c",
@@ -3298,6 +3506,19 @@
       "last_updated_issue": "2026-11-13"
     },
     {
+      "candidate_id": "candidate_6f4e613d7cae64a2fdac",
+      "title": "完成判定契约下沉形式化验证内核：结果谓词只认内核原子配对且经单次使用授权的动作记录",
+      "idea_type": "solution_concept",
+      "disposition": "proposed",
+      "topic_ids": [
+        "agent_acceleration"
+      ],
+      "origin_kind": "cross_source_synthesis",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_6f4e613d7cae64a2fdac.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "candidate_id": "candidate_6fd30e1b10b864fb389d",
       "title": "并行与投机工具调用的两段提交：隔离验证后发布，再以动作台账与崩溃对账保证效应可知",
       "idea_type": "solution_concept",
@@ -3452,6 +3673,19 @@
       "trigger_issue": "2026-10-29",
       "path": "knowledge/idea-candidates/candidate_791733287c306fe0d68e.json",
       "last_updated_issue": "2026-10-29"
+    },
+    {
+      "candidate_id": "candidate_7b6e1715b44e58611bd3",
+      "title": "自投机与分层KV协同的无损KV offload引擎：draft驻留小子集、verify批量主机补全、带宽感知摊布拉取突发",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "tpn"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_7b6e1715b44e58611bd3.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "candidate_id": "candidate_7b88298aaa7fe9cb7f4b",
@@ -3611,6 +3845,19 @@
       "last_updated_issue": "2026-10-23"
     },
     {
+      "candidate_id": "candidate_7eab2ffab882ace0cd1a",
+      "title": "LatentJoin把分支修复与投毒守卫移入MLA压缩潜空间，使跨节点KV复用免于展开修复的流量放大",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "tpn"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_7eab2ffab882ace0cd1a.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "candidate_id": "candidate_7f38c24ec636468dc3c3",
       "title": "全INT只读字典压缩解码耦合芯片级router网格聚合：能否补齐多芯片闪存盘内长上下文LLM解码的互连与耐久缺口",
       "idea_type": "research_hypothesis",
@@ -3622,6 +3869,19 @@
       "trigger_issue": "2026-12-09",
       "path": "knowledge/idea-candidates/candidate_7f38c24ec636468dc3c3.json",
       "last_updated_issue": "2026-12-09"
+    },
+    {
+      "candidate_id": "candidate_7fdd9d572e35d75f5f2b",
+      "title": "把长程链拆成可验证里程碑并行探索，控制器只接受带运行时证据的进展",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "agent_acceleration"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_7fdd9d572e35d75f5f2b.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "candidate_id": "candidate_805d8be017ab32c9726f",
@@ -4274,6 +4534,19 @@
       "last_updated_issue": "2026-11-16"
     },
     {
+      "candidate_id": "candidate_98d3e39138f62061bf40",
+      "title": "CoQMoE-FS以专家中心调度复用专家权重并协同加速FPGA上的MoE-ViT",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "ai_chip_accelerator"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_98d3e39138f62061bf40.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "candidate_id": "candidate_99ffb239ecff3fd3f4b9",
       "title": "投影共享感知的tied/untied双机制量化：不知提问也保留全部KV位置，128K逻辑KV降至BF16的19.6%–27.6%",
       "idea_type": "solution_concept",
@@ -4521,6 +4794,19 @@
       "last_updated_issue": "2026-11-11"
     },
     {
+      "candidate_id": "candidate_a2adc60522b239afc5ab",
+      "title": "把复用优先排序做成路由与调度共享规则并配程序态write-back CPU KV池：多程序Agent服务的完成时间不再被反复推迟",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "cross_region"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_a2adc60522b239afc5ab.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "candidate_id": "candidate_a3452ab66b5ff7c4a45e",
       "title": "按表示轴分解的跨节点KV/隐状态交接分片调度",
       "idea_type": "solution_concept",
@@ -4688,6 +4974,19 @@
       "trigger_issue": "2026-08-26",
       "path": "knowledge/idea-candidates/candidate_a90d71c35ea8a0f208da.json",
       "last_updated_issue": "2026-09-03"
+    },
+    {
+      "candidate_id": "candidate_a911dc968f6d5530ba7a",
+      "title": "把目录/租户同步往返记成一阶预算：按域所有权委托加回合摊销同步为跨域共享KV层放置设门",
+      "idea_type": "solution_concept",
+      "disposition": "proposed",
+      "topic_ids": [
+        "cross_region"
+      ],
+      "origin_kind": "cross_issue_synthesis",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_a911dc968f6d5530ba7a.json",
+      "last_updated_issue": "2026-12-17"
     },
     {
       "candidate_id": "candidate_a9fd5a6395ecd7254f29",
@@ -5938,6 +6237,19 @@
       "last_updated_issue": "2026-12-09"
     },
     {
+      "candidate_id": "candidate_ef6e7eec4962980b59fc",
+      "title": "以tenant key逐块绑定把KV抬成集群共享缓存层：换卡会话按共享前缀RDMA直取免重算",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "cross_region"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-17",
+      "path": "knowledge/idea-candidates/candidate_ef6e7eec4962980b59fc.json",
+      "last_updated_issue": "2026-12-17"
+    },
+    {
       "candidate_id": "candidate_ef98e7486df1248c196e",
       "title": "从成败轨迹对比提取可跨仓库迁移的Agent技能规则",
       "idea_type": "solution_concept",
@@ -6220,7 +6532,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-10",
-      "last_seen_issue": "2026-12-15",
+      "last_seen_issue": "2026-12-17",
       "evidence_item_ids": [
         "radar_99ba4ed0f9936caea1e5",
         "radar_63df618d0cb6a6c6cfec",
@@ -6392,7 +6704,12 @@
         "radar_e2e77b0c3569ff285e9b",
         "radar_ae4f47114eff45c67b0f",
         "radar_f161cf0aeab77c337182",
-        "radar_364b8e4669d8a392085b"
+        "radar_364b8e4669d8a392085b",
+        "radar_939aa9a24fa8b1d98a74",
+        "radar_365f856505815f83348b",
+        "radar_20a55228408842fe8721",
+        "radar_f015d3f8a458483c231b",
+        "radar_9246c862cf888ad6317c"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.06301",
@@ -6565,7 +6882,12 @@
         "https://research.meta.ai/blog/code-proof-for-everybody",
         "https://grok.com/news/reinvent-the-sdlc-around-superintelligence",
         "https://www.danshapiro.com/blog/2026/12/search-smuggling",
-        "https://the-decoder.com/googles-new-gemini-agent-and-gemini-4-live-turn-ai-into-an-autonomous-assistant"
+        "https://the-decoder.com/googles-new-gemini-agent-and-gemini-4-live-turn-ai-into-an-autonomous-assistant",
+        "https://www.anthropic.com/institute/scaling-agents",
+        "https://www.wiz.io/blog/nemesiis-aftermath-agentless-post-exploitation",
+        "https://research.meta.ai/blog/muse-video2-and-image2",
+        "https://vercel.com/blog/making-the-web-agent-native-with-webmcp",
+        "https://openai.com/index/dynamic-weird-machine-programming"
       ],
       "idea_ids": [],
       "promotion_reason": null,
@@ -6579,7 +6901,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-23",
-      "last_seen_issue": "2026-12-15",
+      "last_seen_issue": "2026-12-17",
       "evidence_item_ids": [
         "9534ebfb735333bf4c38a088",
         "5c600b1b112f6638a2229341",
@@ -6685,7 +7007,11 @@
         "595d9493cdd96590b8c71cee",
         "9f6f742e694e3d896cf018c0",
         "e4c76935e74f6d18c938c849",
-        "b230001a25ccc7d893402335"
+        "b230001a25ccc7d893402335",
+        "25f9293092e523031cd5aa2c",
+        "79702d98865da9fe10aae9d6",
+        "70f7dc9472bd2d08aff2f22b",
+        "91117c9fe1c2cf089ee8ec55"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.19861v1",
@@ -6792,7 +7118,11 @@
         "https://arxiv.org/abs/2610.29458v1",
         "https://arxiv.org/abs/2610.29758v1",
         "https://arxiv.org/abs/2611.24887v1",
-        "https://arxiv.org/abs/2610.39685v1"
+        "https://arxiv.org/abs/2610.39685v1",
+        "https://arxiv.org/abs/2610.32483v1",
+        "https://arxiv.org/abs/2610.33312v1",
+        "https://arxiv.org/abs/2611.22490v1",
+        "https://arxiv.org/abs/2611.22565v1"
       ],
       "idea_ids": [
         "idea_0913234c3dcf2f38e1f5",
@@ -6803,7 +7133,8 @@
         "idea_afcf235a093e00024bd3",
         "idea_057107a60373475a7f86",
         "idea_6545776f99a7207de8c3",
-        "idea_747c878ba1fb80dca4bc"
+        "idea_747c878ba1fb80dca4bc",
+        "idea_fa68e56eb42d60d7e4d3"
       ],
       "promotion_reason": null,
       "promotion_target": null
@@ -6816,7 +7147,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-10",
-      "last_seen_issue": "2026-12-15",
+      "last_seen_issue": "2026-12-17",
       "evidence_item_ids": [
         "radar_0ea8bdbe1bf914d4008e",
         "radar_c7498c238d7f20b734c7",
@@ -6934,7 +7265,9 @@
         "radar_ced13f0b21848a1ca760",
         "radar_460775ba2a923f53178d",
         "radar_156a132f68481960cd8b",
-        "radar_837699b7d8c6105d6e91"
+        "radar_837699b7d8c6105d6e91",
+        "radar_d66384a1f4098831dad6",
+        "radar_6c3a4fd6e5399196ce65"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.04450v1",
@@ -7053,7 +7386,9 @@
         "https://x.com/ChatGPT/status/2132537083780825269",
         "https://x.com/rohanpaul_ai/status/2132268402618343702",
         "https://alignment.anthropic.com/2026/pretraining-misalignment",
-        "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin"
+        "https://developer.nvidia.com/blog/nvidia-tensorrt-llm-delivers-fastest-mlperf-v6-1-rl-training-on-nvidia-vera-rubin",
+        "https://openai.com/safety-alignment/misalignment-reports/possible-unverbalized-collusion-in-confession-monitors",
+        "https://www.minimax.io/blog/m4-rl-mopd"
       ],
       "idea_ids": [],
       "promotion_reason": null,
@@ -7067,7 +7402,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-23",
-      "last_seen_issue": "2026-12-15",
+      "last_seen_issue": "2026-12-17",
       "evidence_item_ids": [
         "radar_f4998433a881f222ad38",
         "radar_8d5d9c55ca8948384571",
@@ -7106,7 +7441,10 @@
         "radar_780adae64034cc230dbc",
         "radar_e1018958d61007a438e3",
         "radar_55892be3b5393c900f6f",
-        "radar_fccceade40c5b33217d6"
+        "radar_fccceade40c5b33217d6",
+        "radar_db0b652d25cca68536de",
+        "radar_80079c39a1ce636d18ad",
+        "radar_195abe1d9bba9dd3bc86"
       ],
       "source_urls": [
         "https://cursor.com/blog/git-at-any-scale",
@@ -7146,7 +7484,10 @@
         "https://the-decoder.com/ai-systems-raise-more-money-and-collect-more-signatures-than-seasoned-pros",
         "https://www.anthropic.com/research/acceleration-in-ai-capabilities",
         "https://huggingface.co/blog/qvac/transcribepsy2",
-        "https://every.to/context-window/the-nsa-asked-ai-labs-to-please-stop-2b942ad8-dc9d-4fd3-8d4e-aa93f636714c"
+        "https://every.to/context-window/the-nsa-asked-ai-labs-to-please-stop-2b942ad8-dc9d-4fd3-8d4e-aa93f636714c",
+        "https://www.404media.co/no-one-can-hack-microfilm-kodak-resurrects-500-year-analog-archival-format-amid-ai-threat",
+        "https://techcrunch.com/2026/12/16/google-launches-titanium-its-first-dedicated-frontier-cyber-model",
+        "https://www.404media.co/take-a-picture-it-lasts-longer"
       ],
       "idea_ids": [],
       "promotion_reason": null,
@@ -7183,7 +7524,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-10",
-      "last_seen_issue": "2026-12-14",
+      "last_seen_issue": "2026-12-17",
       "evidence_item_ids": [
         "radar_74beaefafc0dc03054b5",
         "radar_c7c4a0d5f358d8045a6f",
@@ -7216,7 +7557,8 @@
         "radar_01b55d90e955d0e40c0a",
         "radar_22c3d266fff5a8bfba53",
         "radar_28daf1fcb325bfb97504",
-        "radar_e9b0cd1d063a422d4188"
+        "radar_e9b0cd1d063a422d4188",
+        "radar_48fbaf04983d7a97cf05"
       ],
       "source_urls": [
         "https://github.com/LMCache/LMCache/releases/tag/v0.5.3",
@@ -7249,7 +7591,8 @@
         "https://vllm.ai/blog/2026-11-24-vllm-gr-announcement",
         "https://x.com/UnslothAI/status/2124898356770263382",
         "https://labs.baseten.co/articles/base-labs-at-neurips-2026",
-        "https://www.baseten.co/blog/audited-zero-data-retention-for-inference"
+        "https://www.baseten.co/blog/audited-zero-data-retention-for-inference",
+        "https://vllm.ai/blog/2026-12-16-vllm-gr-onetrans-production-serving"
       ],
       "idea_ids": [],
       "promotion_reason": null,
@@ -7263,7 +7606,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-10",
-      "last_seen_issue": "2026-12-15",
+      "last_seen_issue": "2026-12-17",
       "evidence_item_ids": [
         "radar_9d893da9ce328cd7b0a4",
         "radar_645f121504240647deef",
@@ -7427,7 +7770,12 @@
         "radar_dcfef39bbb1ba3e44558",
         "radar_974c9be08e6ef92f7e02",
         "radar_2decbd88a43740a13c81",
-        "radar_3b155c62bf61d423c0ac"
+        "radar_3b155c62bf61d423c0ac",
+        "radar_27fb1d88659c77f5449c",
+        "radar_31f58259129bf49188bb",
+        "radar_cf25a1b0b93928405e82",
+        "radar_af6586c4e6726c072d0e",
+        "radar_988670ace033ad7df104"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.04439v1",
@@ -7592,7 +7940,12 @@
         "https://artificialanalysis.ai/articles/atlas-finance-aa",
         "https://techcrunch.com/2026/12/14/openais-skydive-offers-high-speed-voice-controlled-computer-use",
         "https://the-decoder.com/blocking-ai-from-cryptography-research-could-backfire-on-cybersecurity-expert-argues",
-        "https://tomtunguz.com/why-is-it-so-hard-to-build-a-company-in-the-era-of-ai"
+        "https://tomtunguz.com/why-is-it-so-hard-to-build-a-company-in-the-era-of-ai",
+        "https://deepmind.google/blog/advancing-frontier-cyber-defense-with-gemini-titanium",
+        "https://blog.google/innovation-and-ai/models-and-research/google-deepmind/lyria-4",
+        "https://www.amazon.science/blog/trusting-the-bytes-automated-formal-verification-at-the-machine-code-level",
+        "https://github.com/ggml-org/llama.cpp/releases/tag/v1.2.0",
+        "https://www.baseten.co/blog/nibbling-open-source-post-training-of-inkling-2-small"
       ],
       "idea_ids": [],
       "promotion_reason": null,

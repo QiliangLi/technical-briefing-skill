@@ -3,8 +3,8 @@
   "topic_id": "cross_region",
   "topic_name": "跨域传输",
   "evidence_scope": "published_archive_only",
-  "updated_by_issue": "2026-12-15",
-  "summary": "跨域传输的当前判断不变：收益边界仍止步单机、机架内或LAN而广域实测依旧为零（CoRE用全局目录把多实例KV当一个逻辑存储去重、Codex平均TTFT 24.73s→15.31s但仅单机LAN部署未测WAN，Trans-KV把128K逻辑KV压到BF16的19.6%-27.6%但传输削减72.4%-80.4%只是逻辑字节估算），本期真正的变化是'压缩后跨域传输何时划算'第一次有了可预先计算的判据——KVBytePack给出break-even带宽0.054/0.100 GB/s、Trans-KV给出链路带宽达理想FP8的38.9%/46.1%即不划算的回本线、端边云拆分计算综述把执行上下文的传输/重建成本形式化为单步委托与整轨迹迁移两类结构，因此现在应先按这些回本线预判广域传输方案、再叠加传输前的请求级违规门控，而任何一条链路上出现实测WAN RTT、传输字节与P95仍是把该判断升级为阶段结论的分界。",
+  "updated_by_issue": "2026-12-17",
+  "summary": "跨域传输的当前判断方向不变：收益边界仍止步单机、单集群或LAN而广域实测依旧为零，但本期把'共享缓存当一个逻辑存储'的机内成本结构补齐了——CoKV以页所有权汇集PCIe带宽把restore带宽提到HiCache最高6.38倍，却量化出目录同步每步37.61毫秒、并发128→160时前缀复用率下滑且p95 TTFT急升；Tandem证明复用优先排序加共享CPU KV池在单部署把最大程序完成时间降1.8-4.9倍；DDN的tenant键控全集群共享KV缓存层响应快近10倍但明确止步单集群；Sieve把按需物化的字节收益量化为整上下文转换的中位22%。因此现在应把跨域方案按三行账预判：是否值得传看KVBytePack break-even带宽（0.054/0.100 GB/s）与Trans-KV回本线，传多少按接收端读取并集而非上下文长度估算传输字节，能不能扛住看目录/租户同步往返对WAN RTT的一阶约束（CoKV的37.61毫秒/步在典型跨域RTT下即失效）；而任何一条链路上出现实测WAN RTT、传输字节与P95仍是把该判断升级为阶段结论的分界。",
   "view_mode": "evidence_timeline",
   "branches": [
     {
@@ -551,6 +551,38 @@
             "https://arxiv.org/abs/2612.14019v1"
           ],
           "reason": "2026-12-15 已发布日报收录：KVBytePack针对多轮Agent调用中时间戳、键序等字节漂移把提示词缓存命中率静默打到0并全额重算计费的问题，按7种break code审计请求序列并做语义保持重写（修复10轮demo后命中率0.00%→87.71%），KVZ1把KV张量拆成字节平面后交Zstd压缩且往返校验逐字节相等（BF16压缩比1.29×→1.60×、break-even带宽0.054/0.100 GB/s，可按链路带宽直接判定跨域压缩传输是否划算；压缩比取自历史语料50单元、阈值仅在128/512 token前缀实测、ROI不含传输与计算重叠）；按 Agent Cache 分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "360678584565c464b76e9226",
+          "issue_date": "2026-12-17",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.23532v1"
+          ],
+          "reason": "2026-12-17 已发布日报收录：CoKV针对DP注意力各rank私有管KVCache使前缀加载挤在单条PCIe、lockstep卡在最慢rank的问题，哈希为每页指派唯一owner汇集全部PCIe带宽、各owner并行加载后经NVLink分发并逐层流水只搬当前所需层、共享前缀只存一份，restore带宽达HiCache最高6.38倍、192并发p95 TTFT较其降45.1%、吞吐13.12 req/s（目录同步每步37.61毫秒、AgentX并发128→160时前缀复用率降且p95 TTFT急升，机内PCIe/NVLink机制、跨域推广需评估目录同步往返成本）；按 Agent Cache 分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "d76f57b1b171abe218b12c0f",
+          "issue_date": "2026-12-17",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.14344v1"
+          ],
+          "reason": "2026-12-17 已发布日报收录：Tandem针对高并发下路由、调度与缓存相互耦合、程序上下文争抢GPU内存致部分程序被反复推迟的问题，让路由器与实例调度器共享同一条排序规则（按未缓存prompt长度除以服务类权重）并用程序状态维护write-back CPU KV池、共享前缀只存一份，两块H100、C=80下最大程序完成时间降4.9倍、最老未完成程序年龄降7.7倍、较逐指标最优基线多完成3%-65%程序（结果限于H100与A100上的coding-agent负载、明确未涉及WAN或跨地域部署，复用优先排序与准入控制向跨域放置与预取优先级的迁移是项目相关性判断）；按 Agent Cache 分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "9558e3491c8b5ac0dca38977",
+          "issue_date": "2026-12-17",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.11674v1"
+          ],
+          "reason": "2026-12-17 已发布日报收录：Sieve针对Agentic负载prefill多为向长缓存上下文追加少量token、整上下文格式转换最多多做3至20倍工作的问题，按请求只在'索引器选中条目并集'与全上下文转换间二选一、转换在寄存器完成后写入定长ring buffer并以ordered claiming容忍块不常驻，单节点8卡重放agentic trace中append-only步骤快1.43倍、全部步骤平均1.32倍、每层转换字节为整上下文转换的中位22%（收益绑定FP8缓存与BF16计算组合、数字限于attention调用粒度、无端到端指标，跨域可传FP8条目由接收端按需物化属项目相关性推断）；按 Agent Cache 分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "ba5445021cec90dd484cc532",
+          "issue_date": "2026-12-17",
+          "source_urls": [
+            "https://www.ddn.com/blog/what-happens-to-your-data-path-when-tenants-pick-the-model"
+          ],
+          "reason": "2026-12-17 已发布日报收录：DDN博客针对NCP下轮对话常落在另一块GPU、节点绑定缓存跟不上的问题，在Infinia建全集群共享KV缓存层——prefill把KV块连同tenant key写入共享层、新GPU按共享前缀拉取已存块、数据面zero-copy RDMA绕过CPU，Nebul响应较无共享层快近10倍、较竞品最多快5倍（厂商工程博客口径、无工作负载与方法学、隔离是设计陈述无评测、内容限单集群未涉跨地域一致性，重启节点对比重建与共享层恢复p99 TTFT的自测法可迁移为跨域KV复用基线属项目相关性判断）；机制上属跨GPU共享KV缓存的Agent Cache形态，按 Agent Cache 分支记录，不据此改变阶段判断。"
         }
       ],
       "open_questions": [],
@@ -621,7 +653,11 @@
         "79141932b90067ebb4264a44",
         "46f49dc37f07e7aad2cb7394",
         "a46a68e9fe6808670406bb01",
-        "32514fad59868d580b713297"
+        "32514fad59868d580b713297",
+        "360678584565c464b76e9226",
+        "d76f57b1b171abe218b12c0f",
+        "9558e3491c8b5ac0dca38977",
+        "ba5445021cec90dd484cc532"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.03214v1",
@@ -689,7 +725,11 @@
         "https://arxiv.org/abs/2612.14394v1",
         "https://arxiv.org/abs/2612.16206v1",
         "https://arxiv.org/abs/2612.10434v1",
-        "https://arxiv.org/abs/2612.14019v1"
+        "https://arxiv.org/abs/2612.14019v1",
+        "https://arxiv.org/abs/2612.23532v1",
+        "https://arxiv.org/abs/2612.14344v1",
+        "https://arxiv.org/abs/2612.11674v1",
+        "https://www.ddn.com/blog/what-happens-to-your-data-path-when-tenants-pick-the-model"
       ]
     },
     {
@@ -1782,6 +1822,19 @@
         "46f49dc37f07e7aad2cb7394",
         "a46a68e9fe6808670406bb01",
         "e915a6cf98938849720d5cd7"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_18e5418bb86cc2447bd1",
+      "issue_date": "2026-12-17",
+      "change_type": "no_material_change",
+      "version": 1,
+      "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
+      "evidence_item_ids": [
+        "360678584565c464b76e9226",
+        "9558e3491c8b5ac0dca38977",
+        "ba5445021cec90dd484cc532",
+        "d76f57b1b171abe218b12c0f"
       ]
     }
   ]
