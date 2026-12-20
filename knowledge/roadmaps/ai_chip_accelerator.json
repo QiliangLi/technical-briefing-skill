@@ -3,8 +3,8 @@
   "topic_id": "ai_chip_accelerator",
   "topic_name": "AI芯片与加速器",
   "evidence_scope": "published_archive_only",
-  "updated_by_issue": "2026-12-17",
-  "summary": "AI芯片证据继续收敛于『可用算力由软件栈与执行资源映射决定、而非峰值规格表』的判断，本期四条新增证据把该判断推进到精度空缺、训练状态容量、KV缓存容量与片外专家取数四个位置，共同点是规格表上缺的资源正被软件与跨层协同兜住：其一，精度空缺——EmuSpMM把FP64拆成八个INT8切片在INT8矩阵引擎上零膨胀仿真，RTX 4090/5090上517个计算受限矩阵吞吐超过硬件FP64峰值、对四个原生库加速1.70–2.27倍，但需可复用稀疏结构摊销主机预处理且昇腾侧中位有效吞吐仅约为Cube天花板的2%（a2e36a67a2018886c9266b4b，https://arxiv.org/abs/2612.22735v1），与Ozaki 2.5的FP8模拟fp64路径工程（b454200ef7114520e8758338）和Arc Pro B60的INT8模拟FP64达原生12–28倍（e2a6a174f52647117cbf7ea9）构成『原生FP64被砍后由低精度引擎切片仿真补位』的复现模式；其二，训练状态容量——NexTron把主权重、梯度与优化器状态移入宿主RAM、HBM只留工作集并把搬运与计算重叠，8–224张H100上dense最高54.9% MFU、35B-A4B MoE 224卡97.5%扩展效率，说明大显存规格的优势可被宿主RAM加运行时绕开，但基线调优条件与每节点RAM/PCIe要求不可见（22dd81e750e857a0f224ecd3，https://arxiv.org/abs/2612.20313v1）；其三，KV缓存容量——MFlashKV把冷KV下沉SSD池并用训练期lookahead索引器把读集预测做成模型设计，3T量产模型上较Janus吞吐1.5–1.8倍、每输出token时延降48–52%，但收益绑定块粒度稀疏注意力且需重训索引器（60fb41b6418eb7e4385d485f，https://arxiv.org/abs/2612.09588v1）；其四，片外专家取数——CoQMoE-FS以专家中心调度加按专家INT4/INT2混合精度在FPGA上摊薄动态路由的片外专家取数，能效较GPU基线高1.54–3.25倍，但属实验平台且限ViT-B级小模型（4cb17ac3e536d9dfeaef8266，https://arxiv.org/abs/2612.19180v1）；据此（inferred）本期判断不变：选型仍先核查软件控制点——编译器后端与host发射路径（3e2f7a45a66bd466463e1c1e）、内核融合粒度（7c9bb7799210698a698e05ff）、执行资源分区与租户共享调度（467ef1c131bd3968e6eb8938）——并新增一条操作口径：把『容量或精度规格不够』先改写为『宿主RAM或SSD分层加读集预测、低精度切片仿真能兜住多少』再核算成本（22dd81e750e857a0f224ecd3、60fb41b6418eb7e4385d485f、a2e36a67a2018886c9266b4b）；既有建议不变（非CUDA平台按形状分档实测内核并预设回退：bc38a5a9fe31e353a5114eb8；显存不足用统一内存池加阶段化布局：60c8ba8630635de9b8152f26）；会改变判断的证据仍是机器码级编译收益在非SM80平台与严格数值门限下的保持率实测、单kernel融合在跨节点TP或专家并行上的收益复现，或存内计算路径出现真实AI负载的芯片实测。",
+  "updated_by_issue": "2026-12-19",
+  "summary": "AI芯片证据继续收敛于『可用算力由软件栈与执行资源映射决定、而非峰值规格表』的判断，本期四条新增证据把该判断推进到服务引擎编译、并行布局选择、片上专家驻留与SSD嵌套精度卸载四个位置：其一，服务引擎编译——TimelyRT在算子上引入显式逻辑时间t与按轴状态、编译器从t推导缓冲生命周期与最小同步事件并共生成交互单表宿主运行时与融合kernel，移植代码量减少23–55倍，host-bound的0.6B场景吞吐达vLLM的1.85倍、2×A100的1P1D下decode p95 TPOT为vLLM的1/7.6，但1.85倍限于host-bound小模型、常规场景仅0.98–1.22倍（a85beeda1501dbca8e10cd1a，https://arxiv.org/abs/2612.14413v1），把『编译器后端与host发射路径决定可用算力』的既有口径（3e2f7a45a66bd466463e1c1e）从内核层上移到服务引擎层；其二，并行布局——DualCol把MoE两投影沿输出维划分为单一TP布局并把all-to-all并入收尾kernel以NVLink组播隐藏，8卡Blackwell NVFP4下MoE层最高比EP快1.4倍、比classic TP快2.0倍、decode步时延平均降8.1%，但大token数下GEMM吞吐比EP低6至12%且路由偏斜未在真实负载测试（1fa4576d1c038d2665b173af，https://arxiv.org/abs/2612.16928v1），说明并行布局取舍由互联带宽、激活精度与负载均衡决定而非算力峰值；其三，片上专家驻留——ExpertFetch在GPU L2旁设自主缓存单元、约1MB神经预测器一次预测后续所有层专家选择并在线再训练，仿真中TTFT、TPOT、端到端时延最多分别降29.4%、40.2%、37.5%，但全部为Verilator与Ramulator仿真、无流片数据（2fa0e675e0b4b857214b1ac5，https://arxiv.org/abs/2612.27039v1），把上期『片外专家取数』的位置从FPGA调度（4cb17ac3e536d9dfeaef8266）扩展到GPU侧硬件预取路径；其四，SSD嵌套精度卸载——APRO-MoE让每个专家常驻可执行Q4基、精度升级才读SSD并复用Q4索引少读39.13%数据，Qwen3.5-122B与397B上prefill吞吐达最快基线的10.04至20.94倍、解码为llama.cpp的2.12至2.62倍、MMLU损失0.28个百分点，但限单节点单GPU且依赖Gen5级SSD带宽（12ad5ed87ea9f94202fc8e9c，https://arxiv.org/abs/2612.16084v1），与统一池分层（60c8ba8630635de9b8152f26）、SSD专家流水线（f356968039545b01ff980787）共同把『容量不够』改写为『分层加精度协同能兜住多少』；据此（inferred）本期判断不变：选型仍先核查软件控制点——编译器后端与host发射路径（3e2f7a45a66bd466463e1c1e）、内核融合粒度（7c9bb7799210698a698e05ff）、并行布局与通信隐藏阈值（1fa4576d1c038d2665b173af）、执行资源分区与租户共享调度（467ef1c131bd3968e6eb8938）——容量或精度规格不够时先核算宿主RAM/SSD分层加读集预测、低精度切片仿真能兜住多少再谈加卡（22dd81e750e857a0f224ecd3、60fb41b6418eb7e4385d485f、a2e36a67a2018886c9266b4b、12ad5ed87ea9f94202fc8e9c）；会改变判断的证据是：L2旁预测式专家缓存在真实GPU负载与非偏斜路由上的实测复现、逻辑时间联合编译在非host-bound常规场景的收益保持率、或嵌套精度卸载在集群多卡下的带宽与读放大实测。",
   "view_mode": "evidence_timeline",
   "branches": [
     {
@@ -895,6 +895,38 @@
             "https://arxiv.org/abs/2612.19180v1"
           ],
           "reason": "2026-12-17 已发布日报收录：动态路由迫使MoE-ViT频繁取片外专家权重，CoQMoE-FS以专家中心调度把同专家token分组批处理、专家权重一次加载跨token复用，配INT4/INT2按专家混合精度与置信感知动态路由完成FPGA全栈协同设计，能效最高29.8与38.639 GOPS/W、较GPU基线高1.54–3.25倍、较Edge-MoE高7.99倍，混合精度加动态路由再降负载约30%且精度损失小于5%（FPGA实验平台而非量产、面向ViT-B级小模型、GPU基线精度标注与正文有出入）；按加速器架构分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "a85beeda1501dbca8e10cd1a",
+          "issue_date": "2026-12-19",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.14413v1"
+          ],
+          "reason": "2026-12-19 已发布日报收录：通用服务框架的调度器与执行器边界带来移植负担与资源冲突，TimelyRT在算子上引入显式逻辑时间t与按轴状态、编译器从t推导缓冲生命周期与最小同步事件、共生成交互单表宿主运行时与融合kernel，移植代码量减少23–55倍，host-bound的0.6B场景吞吐达vLLM的1.85倍、2×A100的1P1D下decode p95 TPOT为vLLM的1/7.6（1.85倍限于host-bound小模型、常规场景为0.98–1.22倍、megakernel对比仅定性）；按加速器架构分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "1fa4576d1c038d2665b173af",
+          "issue_date": "2026-12-19",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.16928v1"
+          ],
+          "reason": "2026-12-19 已发布日报收录：MoE层现有TP与EP布局各有取舍，DualCol把两个投影沿输出维划分、收缩维保持完整，每卡承担相同份额实现精确负载均衡、通信放在可重叠位置并把all-to-all并入收尾kernel以NVLink组播隐藏，8卡Blackwell NVFP4下MoE层最高比EP快1.4倍、比classic TP快2.0倍、decode步时延平均降8.1%、吞吐最高增1.11倍（大token数下GEMM吞吐比EP低6至12%、收益依赖NVFP4紧凑激活、路由偏斜未在真实负载测试）；按加速器架构分支记录，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "2fa0e675e0b4b857214b1ac5",
+          "issue_date": "2026-12-19",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.27039v1"
+          ],
+          "reason": "2026-12-19 已发布日报收录：MoE专家权重远超片上存储、反复HBM取数成为推理瓶颈，ExpertFetch在GPU L2旁设自主缓存单元做预测式预取——约1MB神经预测器一次预测后续所有层专家选择并在线再训练、预取控制器按每通道信用配额限流、内核元数据保证权重驻留到用完，BurstGPT仿真中TTFT、TPOT、端到端时延最多分别降29.4%、40.2%、37.5%、预测器召回率82.5%、两层执行时间最多降17.5%（全部为Verilator与Ramulator仿真、无流片数据、14.7mm²为4nm投影且总功耗无数字）；按加速器架构分支记录为仿真口径证据，不据此改变阶段判断。"
+        },
+        {
+          "item_id": "12ad5ed87ea9f94202fc8e9c",
+          "issue_date": "2026-12-19",
+          "source_urls": [
+            "https://arxiv.org/abs/2612.16084v1"
+          ],
+          "reason": "2026-12-19 已发布日报收录：面向专家权重超过本机CPU与GPU内存的MoE本地服务，APRO-MoE用嵌套权重表示做自适应精度卸载——每个专家常驻可执行的Q4低精度基、精度升级才读SSD且复用Q4索引少读39.13%数据、按门控权重累积值选专家升精度、按频率定GPU或CPU放置，Qwen3.5-122B与397B上prefill吞吐达最快基线的10.04至20.94倍、解码为llama.cpp的2.12至2.62倍、MMLU损失控制在0.28个百分点（限单节点单GPU实测、收益依赖Gen5级SSD带宽、无集群数据）；按加速器架构分支记录，不据此改变阶段判断。"
         }
       ],
       "open_questions": [],
@@ -1008,7 +1040,11 @@
         "467ef1c131bd3968e6eb8938",
         "a2e36a67a2018886c9266b4b",
         "22dd81e750e857a0f224ecd3",
-        "4cb17ac3e536d9dfeaef8266"
+        "4cb17ac3e536d9dfeaef8266",
+        "a85beeda1501dbca8e10cd1a",
+        "1fa4576d1c038d2665b173af",
+        "2fa0e675e0b4b857214b1ac5",
+        "12ad5ed87ea9f94202fc8e9c"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.05033v1",
@@ -1119,7 +1155,11 @@
         "https://arxiv.org/abs/2612.07153v1",
         "https://arxiv.org/abs/2612.22735v1",
         "https://arxiv.org/abs/2612.20313v1",
-        "https://arxiv.org/abs/2612.19180v1"
+        "https://arxiv.org/abs/2612.19180v1",
+        "https://arxiv.org/abs/2612.14413v1",
+        "https://arxiv.org/abs/2612.16928v1",
+        "https://arxiv.org/abs/2612.27039v1",
+        "https://arxiv.org/abs/2612.16084v1"
       ]
     },
     {
@@ -1952,6 +1992,19 @@
         "4cb17ac3e536d9dfeaef8266",
         "60fb41b6418eb7e4385d485f",
         "a2e36a67a2018886c9266b4b"
+      ]
+    },
+    {
+      "event_id": "roadmap_change_a677f52d7efc4eea5d20",
+      "issue_date": "2026-12-19",
+      "change_type": "no_material_change",
+      "version": 2,
+      "summary": "本期新增了已发布证据，但没有改变当前外部技术判断。",
+      "evidence_item_ids": [
+        "12ad5ed87ea9f94202fc8e9c",
+        "1fa4576d1c038d2665b173af",
+        "2fa0e675e0b4b857214b1ac5",
+        "a85beeda1501dbca8e10cd1a"
       ]
     }
   ]

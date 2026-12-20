@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_2438714e6a519b59ce7d",
+  "identity": {
+    "problem_key": "hybrid_recurrent_state_precision_coupling_caps_concurrency",
+    "mechanism_key": "exact_fp32_running_state_with_int8_resident_checkpoints",
+    "target_key": "hybrid_radix_state_checkpoint_residency_concurrency"
+  },
+  "idea_type": "solution_concept",
+  "title": "StateTier把混合模型recurrent state的运行精度与驻留精度解耦：fp32运行态加int8驻留检查点挂入radix tree，同显存并发43升至145且精度不变",
+  "problem": "混合模型recurrent state稀缺：为保精确而预留fp32运行槽位直接限死并发（同显存仅43路），把运行态本身压低精度驻留又显著损精度（bf16运行态MATH-500降11.1±1.2），并发与精度被驻留表示绑死。",
+  "hypothesis": "把运行精度与驻留精度解耦——每请求独占精确fp32运行态，驻留副本写成逐value行带scale的int8检查点挂入radix tree——同显存可大幅提升并发与吞吐且任务精度不变。",
+  "mechanism": "每请求独占fp32运行态；驻留副本写成每value行一个scale的int8检查点并挂入radix tree；弹性池在运行态、检查点与KV之间划分显存；驱逐按值感知分数排序。",
+  "target": "混合模型radix tree循环状态检查点驻留缓存（服务并发与吞吐）",
+  "expected_effect": "同显存并发从43升至145；吞吐最高达SGLang最佳精确配置的2.2倍；MATH-500精度对fp32运行态仅-0.6±0.9（对照bf16运行态-11.1±1.2）。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "单条已发布记录同时给出问题（fp32槽位预留限并发、压运行态损精度的两难）、可解释机制（运行精确fp32与驻留int8检查点解耦加弹性池划分）、目标对象（混合模型radix tree状态检查点驻留缓存）与可检验效应（并发43升145、吞吐最高2.2倍、精度-0.6±0.9），支持成立单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "2acdbc37ff9e24a65c55fd9b",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.07603v2"
+      ],
+      "reason": "StateTier给出把混合模型recurrent state运行精度与驻留精度解耦的机制与对照结果：同显存并发43升至145、吞吐最高2.2倍于SGLang最佳精确配置、MATH-500精度仅-0.6±0.9（bf16运行态则-11.1±1.2），并给出仅单卡、检查点仅驻GPU内存、fp32运行态逐token搬运字节为16bit态两倍的边界。",
+      "independence_group": "arxiv:2612.07603"
+    }
+  ],
+  "evidence_item_ids": [
+    "2acdbc37ff9e24a65c55fd9b"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.07603v2"
+  ],
+  "independence_groups": [
+    "arxiv:2612.07603"
+  ],
+  "unknowns": [
+    "并发、吞吐与精度数字为作者自报，无独立工作线复现",
+    "仅单卡实现，检查点只在GPU内存；多卡与跨层级的驻留扩展未验证",
+    "fp32运行态每解码token搬运字节为16bit态两倍，长生成下运行带宽代价对吞吐的影响未展开",
+    "逐value行scale的int8检查点在不同混合骨干与任务分布上的精度边界未知（仅MATH-500）",
+    "值感知驱逐分数与既有驱逐评分信号的组合及冲突未比较"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在含循环层的混合模型serving上实现fp32运行态加逐value行scale的int8驻留检查点并挂入radix tree，在固定显存预算下与fp32精确驻留及压缩运行态配置对比并发、吞吐与精度。",
+    "inputs": [
+      "含循环层混合模型（如论文所用骨干）",
+      "多轮共享前缀或并发到达的请求负载",
+      "固定显存缓存预算",
+      "MATH-500类精度评测集"
+    ],
+    "baselines": [
+      "SGLang最佳精确fp32配置",
+      "bf16压缩运行态驻留",
+      "无状态检查点时全量重算"
+    ],
+    "metrics": [
+      "同显存可承载并发请求数",
+      "吞吐",
+      "MATH-500等任务精度差",
+      "检查点命中恢复时延",
+      "运行态逐token字节搬运量"
+    ],
+    "support_criteria": [
+      "同显存并发与吞吐显著提升且任务精度差落在噪声带内",
+      "检查点命中恢复开销不抵消并发收益"
+    ],
+    "reject_criteria": [
+      "任务精度差超出可接受带",
+      "int8检查点量化或恢复开销抵消并发与吞吐收益"
+    ],
+    "limitations": [
+      "原始结论限单卡实现且检查点仅在GPU内存",
+      "fp32运行态每解码token搬运字节为16bit态的两倍",
+      "单一预印本作者自报结果，无独立复现"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应齐备，且与既有混合模型检查点候选不同义：残差链（candidate_588ee5d991cddefb2ec2）压缩检查点对象本身、事后重放（candidate_64736eb7c2c176236f6e）以重放物化精确检查点，本条解耦运行与驻留精度，驻留副本用逐value行scale的int8检查点并配弹性池划分。但证据为单一独立来源组的作者自报预印本，仅单卡实现且检查点只驻GPU内存，先观察。",
+  "related_candidate_ids": [
+    "candidate_588ee5d991cddefb2ec2",
+    "candidate_64736eb7c2c176236f6e"
+  ],
+  "related_idea_ids": [
+    "idea_791733287c306fe0d68e"
+  ],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_4a6c68e07dd642bf74cb",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可检验效应齐备，且与既有混合模型检查点候选不同义：残差链（candidate_588ee5d991cddefb2ec2）压缩检查点对象本身、事后重放（candidate_64736eb7c2c176236f6e）以重放物化精确检查点，本条解耦运行与驻留精度，驻留副本用逐value行scale的int8检查点并配弹性池划分。但证据为单一独立来源组的作者自报预印本，仅单卡实现且检查点只驻GPU内存，先观察。",
+      "evidence_item_ids": [
+        "2acdbc37ff9e24a65c55fd9b"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

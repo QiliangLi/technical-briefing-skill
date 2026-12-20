@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_da36af0043ffb2715467",
+  "identity": {
+    "problem_key": "pd_disaggregation_kv_pool_fragmentation",
+    "mechanism_key": "unified_kv_pool_zero_copy_expert_preemption",
+    "target_key": "single_node_pd_colocated_moe_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "全局统一KV池加内核零修改专家抢占的PD共置，以单池单分配替代分离式KV容量割裂",
+  "problem": "P/D分离按角色割裂KV池并复制专家权重，长上下文Agent负载下有效KV容量成为吞吐瓶颈；1P1D部署还在prefill与decode两侧重复占用显存，KV无法跨轮、跨阶段复用。",
+  "hypothesis": "若KV池覆盖节点内全部GPU并单次分配统一管理，再在CUDA Graph边界以内核零修改方式抢占专家实现prefill/decode共置，则可在TTFT与TPOT约束下显著提升长上下文Agent吞吐且不产生可测精度损失，从而替代分离式部署的KV割裂与权重复制。",
+  "mechanism": "全局统一KV池覆盖全部GPU、单次分配，KV在HBM内零拷贝跨轮共享；调度器在CUDA Graph边界按阶段感知方式抢占MoE专家、动态改配计算角色，全程不修改TRT-LLM内核，避免分离部署的KV池割裂与专家权重复制。",
+  "target": "单台8-GPU节点上运行长上下文Agent负载的MoE大模型serving系统，替代1P1D分离部署的共置调度与统一KV池管理。",
+  "expected_effect": "TTFT≤10s、TPOT≤20ms约束下峰值吞吐达最强1P1D基线的1.73倍，对DP8最高3.63倍；饱和压力下精度无统计显著差异；边界为非KV-bound短上下文吞吐降29.3%。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "单条已发布证据同时给出问题、机制、目标与可测效应，作为共置替代分离路线的承载候选；单来源单证据组，先挂起待独立支持。"
+  },
+  "evidence": [
+    {
+      "item_id": "6744b16ba821974e7bcd7049",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.26609v1"
+      ],
+      "reason": "该记录直接给出问题（P/D分离复制专家权重并割裂KV池，长上下文Agent负载下有效KV容量成为吞吐瓶颈）、机制（全局统一KV池单次分配、HBM内零拷贝跨轮共享、CUDA Graph边界内核零修改抢占专家）与可测效应（TTFT≤10s、TPOT≤20ms约束下峰值吞吐1.73×最强1P1D基线、对DP8最高3.63×，精度无统计显著差异），四要素齐备。",
+      "independence_group": "arxiv:2612.26609"
+    }
+  ],
+  "evidence_item_ids": [
+    "6744b16ba821974e7bcd7049"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.26609v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.26609"
+  ],
+  "unknowns": [
+    "多节点扩展仅为解析外推，统一KV池与专家抢占在多机拓扑下是否保持收益未验证。",
+    "机制绑定TRT-LLM执行图边界，迁移到其他推理引擎或非MoE模型是否成立未知。",
+    "非KV-bound短上下文场景吞吐降29.3%，适用边界与切换判据未刻画。",
+    "CUDA Graph边界抢占的抢占粒度对TPOT尾延迟与在途请求的影响未量化。",
+    "饱和压力下精度无显著差异仅在单节点8-GPU负载上审计，更长周期与更重负载下待复核。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单台8-GPU节点上实现统一KV池单次分配加CUDA Graph边界专家抢占的最小serving原型，与最强1P1D基线及DP8复制基线在同一长上下文Agent trace集上对比。",
+    "inputs": [
+      "长上下文Agent负载trace（含多轮会话与工具交替）",
+      "GLM-5.3级MoE模型权重与KV配置",
+      "TTFT≤10s、TPOT≤20ms的SLA档位"
+    ],
+    "baselines": [
+      "最强1P1D分离部署基线",
+      "DP8全复制基线",
+      "跨相位冷KV池化方案（candidate_3e4006d8c960ad52ccea）作为池化侧对照"
+    ],
+    "metrics": [
+      "SLA约束下峰值吞吐",
+      "有效KV容量与KV池利用率",
+      "TPOT尾延迟分布",
+      "饱和压力前后精度审计统计显著性"
+    ],
+    "support_criteria": [
+      "SLA约束下峰值吞吐相对最强1P1D基线提升且精度无统计显著差异",
+      "KV池跨轮零拷贝复用可观测且有效KV容量高于分离基线"
+    ],
+    "reject_criteria": [
+      "长上下文场景吞吐增益消失或低于池化对照",
+      "短上下文非KV-bound场景损失显著超过29.3%的既有边界或精度出现显著下降"
+    ],
+    "limitations": [
+      "单节点8-GPU结论不外推多节点",
+      "依赖CUDA Graph边界可抢占性，其他内核栈需重验",
+      "结果对负载KV-bound程度敏感"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "单条证据、单一独立来源组（arXiv单源），缺独立支持；适用边界（非KV-bound短上下文损失、多节点外推）仅由原文自述，未获第二来源印证，故挂起待补独立证据与边界刻画。",
+  "related_candidate_ids": [
+    "candidate_3e4006d8c960ad52ccea",
+    "candidate_a51116b6406edd9d5f5f"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "evt_da36af0043ffb2715467_20261219_deferred",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发证据四要素齐备但仅单来源单证据组，缺少独立支持与边界刻画，按惯例挂起。",
+      "evidence_item_ids": [
+        "6744b16ba821974e7bcd7049"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

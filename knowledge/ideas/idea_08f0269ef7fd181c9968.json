@@ -112,6 +112,14 @@
         "https://arxiv.org/abs/2612.13607v1"
       ],
       "reason": "TraCT把跨节点KV交接与前缀缓存插入统一进机架级CXL共享内存池、一次发布同时完成两者，1P1D ShareGPT 100并发平均TTFT 422ms对LMCache（网络KV传输层）1086ms、agentic负载吞吐为各缓存基线的1.4倍——支持『分布式共享池承载前缀复用与交接』的放置路线并首次给出共享介质池对网络传输路径的TTFT对照；但池介质为无跨主机一致性的CXL（CPU侧带宽10.1GB/s、未测GPU-direct），热度复制相对共享介质池的增益边界与两者适用负载未知。"
+    },
+    {
+      "item_id": "4172649cc015d0d86deb61f8",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.26085v1"
+      ],
+      "reason": "EvoDP在decode实例内把前缀亲和与KV容量联合调度：controller在KV分配前按全冷启动足迹准入、亲和键至多绑定两个preferred rank、久等轮次超时后溢出到空闲rank，GLM-5.3与40块H200生产trace回放中逻辑KV流量较Token基线降45.6%、TTFT p99较SMG降44.6%——直接支持『路由与放置共享前缀状态、按前缀归并请求以提高复用』的机制前提，并补上热度必须受容量约束的调度形状：贪婪前缀亲和耗尽热门rank KV内存推高尾延迟，亲和预算须与复制预算一样成为一阶输入；但属实例内rank调度而非跨节点复制、仅验证单个16-rank实例、负载为私有trace样本、队头保护有锁死目标rank缺陷。"
     }
   ],
   "evidence_against": [],
@@ -121,7 +129,8 @@
     "突发负载下会话工作集超出缓存容量的亚稳态与会话准入、缓存出借、前缀复制的相互作用。",
     "在线到达、共享同一前缀的请求不预先已知时，按前缀热度归并或共置请求能拿到多少共享收益：Parallel Prompting较原生SGLang快3.7至6.0倍以共享文档请求预先已知的离线批量为前提。",
     "单机驱逐信号外推为跨节点复制触发输入的有效性无数据：Contexture按共享KV池压力与前缀驻留决定驱逐、SLO内吞吐较基线最优者高20-73%，但实验均为单GPU、无多节点或网络侧验证。",
-    "共享介质池（CXL）与热度驱动的网络复制在何种负载与规模下互优：TraCT的CXL池限于机架级且CPU侧带宽10.1GB/s，热度复制面向的跨机架与广域场景它不覆盖。"
+    "共享介质池（CXL）与热度驱动的网络复制在何种负载与规模下互优：TraCT的CXL池限于机架级且CPU侧带宽10.1GB/s，热度复制面向的跨机架与广域场景它不覆盖。",
+    "亲和键绑定数量上限（EvoDP至多两个preferred rank）与复制因子、复制预算的对应关系：实例内亲和上限外推为跨节点复制因子与放置预算输入的有效性无数据。"
   ],
   "validation_plan": {
     "mode": "simulation",
@@ -158,7 +167,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-08-10",
-  "last_updated_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-19",
   "decision_log": [
     {
       "event_id": "idea_decision_fd86a73915d0aa587361",
@@ -280,6 +289,17 @@
       "reason": "新增换介质共享内存池统一KV交接与前缀复用的对照证据（TraCT）：共享介质池在1P1D 100并发下平均TTFT 422ms对LMCache 1086ms，支持分布式共享池承载前缀复用与交接的放置方向；状态保持observing，热度复制相对共享介质池的增益边界与多节点、多租户下的表现仍无数据。",
       "evidence_item_ids": [
         "1b08a290f08121f2013d47e3"
+      ]
+    },
+    {
+      "event_id": "idea_decision_369d945e52343557cb16",
+      "issue_date": "2026-12-19",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增前缀亲和的容量约束实证（EvoDP：贪婪亲和耗尽热门rank KV内存推高尾延迟，按KV容量准入加至多两个preferred rank亲和加超时溢出使生产回放逻辑KV流量降45.6%、TTFT p99较SMG降44.6%）：支持路由与放置共享前缀状态的前提并给热度复制补上容量准入与溢出出口的调度形状；状态保持observing，跨节点复制、多节点放置与网络侧机制的收益仍无数据。",
+      "evidence_item_ids": [
+        "4172649cc015d0d86deb61f8"
       ]
     }
   ]

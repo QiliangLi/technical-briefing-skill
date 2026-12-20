@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_aeeab7e5405b287bcc29",
+  "identity": {
+    "problem_key": "duplex_voice_kv_grows_with_session_duration",
+    "mechanism_key": "backbone_joint_trained_gated_eviction",
+    "target_key": "fixed_session_budget_long_session_quality"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "全双工语音会话固定 KV 预算内联合训练门控驱逐的质量保持假设",
+  "problem": "全双工语音模型的 KV cache 随会话时长而非语音量增长，固定显存预算下长会话要么压并发、要么驱逐破坏生成质量；为文本长上下文设计的驱逐打分器未在音频流场景验证。",
+  "hypothesis": "与骨干联合训练的门控驱逐（配 LLM judge 微调）能在固定每会话 KV 预算下让长会话生成质量不降于 Full KV；若质量显著低于 Full KV、或收益依赖 LLM judge 口径而非人工听感，则该机制只适用单会话预算场景而无法推广。",
+  "mechanism": "L0-Gate 与骨干按每 KV 头预算 M 联合训练；推理时秩聚合 gate、attention 与 recency 打分；JET 用 LLM judge 微调 gate。",
+  "expected_effect": "固定预算下每会话 KV 恒为 18.8 MiB（Full KV 2.6 GiB）；FDB v1.0 judge 4.46/4.44 高于 Full KV 4.03/4.01；长会话 M=64 加 JET 4.19-4.48、基线降至 3.00。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "c181771517f8f7a72e3b9477",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.29415v1"
+      ],
+      "reason": "DuplexKV 首次给出全双工语音负载的驱逐设计点与量化结果：L0-Gate 与骨干按每 KV 头预算联合训练后固定预算下每会话 KV 恒 18.8 MiB（Full KV 2.6 GiB）、judge 得分反超 Full KV；其边界明示仅覆盖单会话预算内驱逐、无跨请求复用与分层、评测依赖 LLM judge——对应本假设的两个待检验面。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "跨请求/跨会话复用与 GPU/CPU/SSD 分层的组合",
+    "LLM judge 口径与人工听感的相关性",
+    "每头预算 M 与不同语音骨干的可迁移性",
+    "多会话并发下每会话预算与全局容量的联合调度"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "开源全双工/流式语音对话模型复现 L0-Gate 联合训练与 JET judge 微调",
+    "inputs": [
+      "每 KV 头预算 M 扫描（含 64 附近）",
+      "长会话与多会话并发负载",
+      "开/关 JET 对照"
+    ],
+    "baselines": [
+      "Full KV（无驱逐）",
+      "recency/LRU 逐出",
+      "通用文本驱逐打分器（注意力类）迁移口径"
+    ],
+    "metrics": [
+      "LLM judge 质量分与人工听感 MOS",
+      "每会话 KV 常驻字节",
+      "质量随会话时长曲线",
+      "并发会话数上限"
+    ],
+    "support_criteria": [
+      "固定预算下 judge 与人工听感均不低于 Full KV 可接受阈值",
+      "每会话 KV 恒为预算内常量",
+      "质量随会话时长无明显衰减"
+    ],
+    "reject_criteria": [
+      "judge 分显著低于 Full KV 且人工听感同向变差",
+      "质量随会话时长持续下滑",
+      "需逐会话手工调参才成立"
+    ],
+    "limitations": [
+      "评测依赖 LLM judge、人工听感未覆盖",
+      "证据限于单会话预算内驱逐、无跨请求复用与分层",
+      "单一模型族与 FDB v1.0 基准"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_98a1e4383d219f41d9cc",
+      "issue_date": "2026-12-19",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：全双工语音 KV 随会话时长增长且 LLM judge 口径下联合训练门控反超 Full KV，驱逐学习化从文本长上下文扩展到流式语音会话；单会话预算边界与 judge 评测口径留作待验证。",
+      "evidence_item_ids": [
+        "c181771517f8f7a72e3b9477"
+      ]
+    }
+  ]
+}

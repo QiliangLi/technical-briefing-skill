@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_20b8edc0065fbd9b2b6a",
+  "identity": {
+    "problem_key": "compaction_induced_livelock",
+    "mechanism_key": "consecutive_compaction_no_progress_governor",
+    "target_key": "coding_agent_harness_compaction_loop"
+  },
+  "idea_type": "solution_concept",
+  "title": "harness上下文压缩活锁的governor看门狗：按无进展压缩连击停转请求并标定误停边界",
+  "problem": "编码Agent harness的上下文压缩会把模型仍需要的文件逐出上下文，模型重读又再次触发压缩，形成自诱导活锁：六个开源harness可复现该活锁，脚本实验中pi在单任务上消耗51,982,256个prompt tokens且零写入，OpenClaw去掉成功回复重置后3次压缩即停，任务空转至数千万token而无产出。",
+  "hypothesis": "在harness侧挂载governor看门狗，把「连续多次压缩且无可检进展」识别为自诱导活锁信号并停止转发请求，可以在保持正常任务完成率的前提下截断压缩活锁，使循环token转发减少一个数量级以上；误停风险须由并行无守卫对照单独标定。",
+  "mechanism": "governor持续监测压缩事件，按新call id与新文本判定可见进展；连续多次压缩均无可见进展即判定为自诱导活锁并停止转发请求，同时给出五个检查维度供harness自检。报告显示该机制在held-out配置停住全部48个循环，循环token转发减少86.8–99.8%。",
+  "target": "长时程编码Agent harness中的上下文压缩管线与其下游请求转发层（六类开源harness通用）。",
+  "expected_effect": "活锁任务不再空转至数千万token：循环token转发减少86.8–99.8%，held-out配置循环全部停住（48/48）；配合并行无守卫对照量化误停率后，可作为长任务验收检查单与上线看门狗的依据。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "单条核心证据（2026-12-19，arxiv:2612.29384）同时给出问题、机制与量化效果：压缩逐出仍需文件引发「重读—再压缩」的自诱导活锁，governor按无进展压缩连击停转请求；六个开源harness复现活锁，held-out配置停住全部48个循环，循环token转发减少86.8–99.8%，并自承慢进展与真循环难区分、误停率不可测的边界。"
+  },
+  "evidence": [
+    {
+      "item_id": "0fd1a07211896df8ecd74b65",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.29384v1"
+      ],
+      "reason": "该记录给出活锁问题的可复现证据与governor机制定义：六个开源harness复现「压缩逐出仍需文件→重读再压缩」的自诱导活锁（pi单任务51,982,256 prompt tokens零写入），governor以新call id与新文本判定进展、连续多次压缩无进展即停转请求，held-out配置停住全部48个循环、循环token转发减少86.8–99.8%，并自承误停率不可测（低触发点10次停止对应无守卫运行6次成功）。",
+      "independence_group": "arxiv:2612.29384"
+    }
+  ],
+  "evidence_item_ids": [
+    "0fd1a07211896df8ecd74b65"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.29384v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.29384"
+  ],
+  "unknowns": [
+    "误停率不可测：慢进展与真循环对monitor难以区分，低触发点的10次停止对应无守卫运行的6次成功，误停率未量化。",
+    "「连续多次压缩」次数与进展签名（新call id、新文本）的阈值在不同压缩实现与任务类型间的泛化未验证。",
+    "停止转发后的恢复路径未定义：是人工介入还是自动回滚压缩/重置会话状态，报告未给出。",
+    "证据为单一arXiv来源（arxiv:2612.29384），尚无第二独立来源组复现。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "建议在任一可复现压缩活锁的开源harness（如报告中的pi或OpenClaw）上做双臂受控对照：无守卫基线对比启用governor（按新call id与新文本判进展、连续N次压缩无进展即停转请求），同一任务集与同一固定模型重跑，另设一批正常慢进展任务用于测量误停。",
+    "inputs": [
+      "可复现压缩活锁的开源harness及其触发配置（含held-out循环配置）",
+      "固定底座模型与固定压缩策略下的同一任务集",
+      "用于误停测量的正常慢进展任务集与并行保留的无守卫对照运行"
+    ],
+    "baselines": [
+      "无守卫默认运行（unguarded）",
+      "按固定步数/固定token预算朴素早停的看门狗（排除任意早停即得收益的解释）"
+    ],
+    "metrics": [
+      "循环token转发量（prompt tokens）",
+      "held-out活锁配置中被停住的比例",
+      "正常任务完成率与写入进度",
+      "误停率（无守卫本可成功而被守卫停止的比例）"
+    ],
+    "support_criteria": [
+      "held-out循环配置中守卫停住全部活锁且循环token转发减少量级与报告相当（86.8–99.8%）",
+      "正常慢进展任务集上误停率低于预设上限且完成率相对无守卫对照无显著下降"
+    ],
+    "reject_criteria": [
+      "守卫在正常慢进展任务上频繁误停，完成率显著低于无守卫对照",
+      "活锁未被停住或循环token转发量无显著下降"
+    ],
+    "limitations": [
+      "本验证方案仅为建议，尚未执行。",
+      "误停率标定要求生产环境并行保留无守卫对照组，成本约翻倍。",
+      "进展签名可能被恰好相似的合法重试误伤或被改写绕过，需按五个检查维度补充自检。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "完整满足问题、机制、目标、可测效果四要素，且与既有候选/ Idea身份含义不同；但Direct模式仅单一独立来源组（arxiv:2612.29384），无第二来源复现，且证据自承误停率不可测（慢进展与真循环难区分），按惯例记deferred，待独立复现或误停率标定后再议晋升。",
+  "related_candidate_ids": [
+    "candidate_925634cb24d4e9ed7e94",
+    "candidate_6c12a27f1bd22b05003a",
+    "candidate_94a4ef184e831e5cec4e"
+  ],
+  "related_idea_ids": [
+    "idea_8aa3d66177596baef1ac"
+  ],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_20b8edc0065fbd9b2b6a",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Direct单证据新候选：触发项0fd1a07211896df8ecd74b65（arxiv:2612.29384）给出具体问题（压缩逐出仍需文件引发重读—再压缩的自诱导活锁，六个开源harness复现、pi单任务51,982,256 prompt tokens零写入）、可解释机制（governor按新call id与新文本判进展、连续多次压缩无进展即停转请求，held-out停住48/48循环、循环token转发减少86.8–99.8%）、目标对象（编码Agent harness压缩管线与转发层）与可测效果；身份与既有候选compaction_cost_vs_long_horizon_state_loss、identity_receipt_reuse_loop_gate、self_mined_loop_break_action_pair_dpo含义均不同，故新建；因仅单一arXiv独立来源组且误停率不可测（低触发点10次停止对应无守卫6次成功），记deferred。",
+      "evidence_item_ids": [
+        "0fd1a07211896df8ecd74b65"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

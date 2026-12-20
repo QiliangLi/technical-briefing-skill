@@ -427,8 +427,9 @@ def test_renderer_adapter_style_tables_and_vendored_cytoscape():
 # Node/edge counts track the recent3 window: last changed by the
 # 2026-12-14 materialization (2026-11-18 and 2026-11-25 left the window,
 # 2026-12-09 and 2026-12-14 entered), re-verified unchanged by the
-# 2026-12-15 materialization (2026-12-07 left, 2026-12-15 entered) and by
-# the 2026-12-17 materialization (window 2026-12-14/15/17).
+# 2026-12-15 materialization (2026-12-07 left, 2026-12-15 entered), by the
+# 2026-12-17 materialization (window 2026-12-14/15/17) and by the
+# 2026-12-19 materialization (window 2026-12-15/17/19).
 LENS_REPRO = {
     "topic": "agent_acceleration",
     "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (20, 23)},
@@ -579,10 +580,12 @@ def test_lens_layout_is_deterministic_and_has_no_coordinate_voids():
                 // (at most 3200 tall, 1140 apart), so the edge grows whenever
                 // a topic's clusters pack into one more column — 3881 for
                 // agent_acceleration as of 2026-12-15, 4942 as of 2026-12-17
-                // with four packed columns. 6400 covers five packed columns
-                // (about 5890) while a leaked whole-graph row index would sit
-                // far above 10k units, so re-calibrate it with this reasoning
-                // if the packing grows again.
+                // with four packed columns, 3875 as of 2026-12-19 once the
+                // tool-execution-chain direction packed back into the second
+                // column (the count falls as well as grows). 6400 covers
+                // five packed columns (about 5890) while a leaked whole-graph
+                // row index would sit far above 10k units, so re-calibrate it
+                // with this reasoning if the packing grows again.
                 const semantic = ['has_item', 'published_in', 'supports_judgement'].includes(relation);
                 const violated = semantic
                   ? (nonzero.length >= 3 && p75 > 0 && row.max > p75 * 4)
@@ -603,11 +606,12 @@ def test_lens_layout_is_deterministic_and_has_no_coordinate_voids():
     # agent_acceleration with 159 timeline nodes already reaches 10240 as
     # of the 2026-11-13 materialization, 11520 as of 2026-12-07, 12160
     # as of 2026-12-14 (level with cross_region at range=all), 12480
-    # as of 2026-12-15 and 12800 as of 2026-12-17 (still level with
-    # cross_region); 13600 leaves headroom for about two more issues
-    # while still catching global-index leakage (a leaked whole-graph row
-    # index would sit far above 100k units), so re-calibrate the cap with
-    # its reasoning at the next materialization if it grows again.
+    # as of 2026-12-15, 12800 as of 2026-12-17 and 13120 as of 2026-12-19
+    # (still level with cross_region); 13600 leaves headroom for about one
+    # more issue at that pace (320 per issue) while still catching
+    # global-index leakage (a leaked whole-graph row index would sit far
+    # above 100k units), so re-calibrate the cap with its reasoning at the
+    # next materialization if it grows again.
     assert output["maxAbs"] < 13600, output["maxAbs"]
     assert output["violations"] == [], output["violations"]
 
@@ -648,6 +652,7 @@ def test_lens_layout_reports_honest_empty_states():
         ("dpu_inline", "judgements"),
         ("ai_infra_horizontal", "judgements"),
         ("storage_media", "judgements"),
+        ("dpu_inline", "evolution"),
     ]:
         assert rows[key]["empty"] is True, key
         assert rows[key]["viewport"] is False, key
@@ -667,23 +672,26 @@ def test_lens_layout_reports_honest_empty_states():
     # tpn's judgements lens is now empty although its evolution lens stays
     # populated. dpu_inline's only item (zram, 2026-09-30) had long left
     # the window, so both of its lenses were empty until the 2026-12-07
-    # issue published its S3-over-RDMA item: dpu_inline's evolution lens is
-    # populated again. The 2026-12-09 issue then cited a tpn item from its
-    # KV-state-readiness judgement and the 2026-12-14 issue cited tpn,
+    # issue published its S3-over-RDMA item, which populated dpu_inline's
+    # evolution lens again. The 2026-12-09 issue then cited a tpn item from
+    # its KV-state-readiness judgement and the 2026-12-14 issue cited tpn,
     # cross_region and memory_dsa items from its rack-level CXL judgement,
     # so tpn's judgements lens is populated again; that 2026-11-25 KV-cache
     # judgement has since left the window (2026-12-09/14/15 after the
     # 2026-12-15 materialization, 2026-12-14/15/17 after the 2026-12-17
     # materialization), and no judgement in it cites an
     # ai_infra_horizontal, dpu_inline or storage_media item, so those three
-    # judgements lenses are empty although their evolution lenses stay
-    # populated.
+    # judgements lenses are empty. The 2026-12-19 materialization moved the
+    # window to 2026-12-15/17/19, dropping the 2026-12-14 issue: it carried
+    # the latest dpu_inline item, so dpu_inline's evolution lens is empty
+    # again, while every judgement in the window cites a tpn item, so tpn's
+    # judgements lens stays populated; ai_infra_horizontal keeps its
+    # evolution lens through its 2026-12-15/17 items.
     for key in [
         ("agent_acceleration", "evolution"),
         ("kv_management", "evolution"),
         ("tpn", "evolution"),
         ("tpn", "judgements"),
-        ("dpu_inline", "evolution"),
         ("ai_infra_horizontal", "evolution"),
     ]:
         assert rows[key]["empty"] is False, key
