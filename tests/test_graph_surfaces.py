@@ -429,10 +429,14 @@ def test_renderer_adapter_style_tables_and_vendored_cytoscape():
 # 2026-12-09 and 2026-12-14 entered), re-verified unchanged by the
 # 2026-12-15 materialization (2026-12-07 left, 2026-12-15 entered), by the
 # 2026-12-17 materialization (window 2026-12-14/15/17) and by the
-# 2026-12-19 materialization (window 2026-12-15/17/19).
+# 2026-12-19 materialization (window 2026-12-15/17/19). The 2026-12-21
+# materialization (window 2026-12-17/19/21) swapped the 2026-12-15 issue,
+# whose judgements cite two agent_acceleration items, for the 2026-12-21
+# issue, whose three judgements cite three, so the judgements lens grew
+# from (20, 23) to (21, 24) while structure and evolution stayed put.
 LENS_REPRO = {
     "topic": "agent_acceleration",
-    "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (20, 23)},
+    "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (21, 24)},
 }
 
 
@@ -606,13 +610,13 @@ def test_lens_layout_is_deterministic_and_has_no_coordinate_voids():
     # agent_acceleration with 159 timeline nodes already reaches 10240 as
     # of the 2026-11-13 materialization, 11520 as of 2026-12-07, 12160
     # as of 2026-12-14 (level with cross_region at range=all), 12480
-    # as of 2026-12-15, 12800 as of 2026-12-17 and 13120 as of 2026-12-19
-    # (still level with cross_region); 13600 leaves headroom for about one
-    # more issue at that pace (320 per issue) while still catching
-    # global-index leakage (a leaked whole-graph row index would sit far
-    # above 100k units), so re-calibrate the cap with its reasoning at the
-    # next materialization if it grows again.
-    assert output["maxAbs"] < 13600, output["maxAbs"]
+    # as of 2026-12-15, 12800 as of 2026-12-17, 13120 as of 2026-12-19 and
+    # 13440 as of 2026-12-21 (still level with cross_region); 14400 leaves
+    # headroom for about three more issues at that pace (320 per issue)
+    # while still catching global-index leakage (a leaked whole-graph row
+    # index would sit far above 100k units), so re-calibrate the cap with
+    # its reasoning at the next materialization if it grows again.
+    assert output["maxAbs"] < 14400, output["maxAbs"]
     assert output["violations"] == [], output["violations"]
 
 
@@ -652,7 +656,6 @@ def test_lens_layout_reports_honest_empty_states():
         ("dpu_inline", "judgements"),
         ("ai_infra_horizontal", "judgements"),
         ("storage_media", "judgements"),
-        ("dpu_inline", "evolution"),
     ]:
         assert rows[key]["empty"] is True, key
         assert rows[key]["viewport"] is False, key
@@ -686,13 +689,22 @@ def test_lens_layout_reports_honest_empty_states():
     # the latest dpu_inline item, so dpu_inline's evolution lens is empty
     # again, while every judgement in the window cites a tpn item, so tpn's
     # judgements lens stays populated; ai_infra_horizontal keeps its
-    # evolution lens through its 2026-12-15/17 items.
+    # evolution lens through its 2026-12-15/17 items. The 2026-12-21
+    # materialization moved the window to 2026-12-17/19/21: the 2026-12-21
+    # issue published a dpu_inline item (CHORYS), so dpu_inline's evolution
+    # lens is populated again, the 2026-12-17/19 judgements that cite tpn
+    # items are still in the window (the 2026-12-21 judgements cite none),
+    # so tpn's judgements lens stays populated, and an ai_infra_horizontal
+    # item from 2026-12-17 is still in the window (optical_network, whose
+    # latest item is from 2026-12-15, is not probed here and lost its
+    # evolution lens at the same time).
     for key in [
         ("agent_acceleration", "evolution"),
         ("kv_management", "evolution"),
         ("tpn", "evolution"),
         ("tpn", "judgements"),
         ("ai_infra_horizontal", "evolution"),
+        ("dpu_inline", "evolution"),
     ]:
         assert rows[key]["empty"] is False, key
         assert rows[key]["viewport"] is True, key

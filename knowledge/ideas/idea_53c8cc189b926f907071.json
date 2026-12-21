@@ -40,6 +40,14 @@
         "https://arxiv.org/abs/2611.13188v1"
       ],
       "reason": "NVLinkOneSided证明小批量MoE专家并行的dispatch/combine固定开销可经单边远程写去除：源GPU不经元数据交换直接把token写入目标GPU按源秩划分的对称槽位、分组GEMM按槽索引原地计算，八卡B300往返较DeepEP快1.75至3.00倍（每秩不超128个token）、MoE层较DeepEP+DeepGEMM最高快2.37倍，并给出批量反转边界的首个数据点（仅限单一NVLink域、工作区显存随EP规模增长、大批量被融合的MegaMoE反超、未报告端到端吞吐与功耗）。"
+    },
+    {
+      "item_id": "5694abf4845a33d8f8178ac7",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.28329v1"
+      ],
+      "reason": "早期归约把单边直写加就绪标志的机理从GPU间NVLink域扩展到主机-设备方向：混合CPU-GPU的MoE张量并行解码中TP全归约需等待最慢的CPU专家，早期归约让GPU先完成TP全归约、主机代理把CPU专家输出与完成标志直接写入各GPU显存、GPU等标志后补加且解码仍录成单个设备图，Qwen3-235B-A22B FP8在四张Arc Pro B60上批次1每token时间较现行顺序降3.6%、收回92%的MoE全归约成本（仅Qwen3两模型、2至4张Intel卡验证，收益随批次增大缩减、服务p99时延反增3.8%且原因未明）；为固定开销主导与批量反转边界提供主机-设备方向的第二个数据点。"
     }
   ],
   "evidence_against": [],
@@ -47,7 +55,8 @@
     "收益随批量反转的临界点与形态（每秩128个token以内收益最大、大批量被MegaMoE反超，临界批量未系统扫描）",
     "跨互连域可迁移性：证据集中在单一NVLink域与ConnectX-7 RDMA，跨节点规模与PCIe层级未验证",
     "按源秩划分的对称工作区显存随EP规模增长的容量代价与多租户共存行为未刻画",
-    "端到端吞吐与功耗收益未量化（NVLinkOneSided未报告端到端，flash-comm的TPOT收益为1.7%至6.8%）"
+    "端到端吞吐与功耗收益未量化（NVLinkOneSided未报告端到端，flash-comm的TPOT收益为1.7%至6.8%）",
+    "主机-设备方向的收益随批次增大缩减且服务p99时延反增3.8%的机理未明（仅Qwen3两模型与2至4张Intel Arc卡验证）"
   ],
   "validation_plan": {
     "mode": "benchmark",
@@ -81,7 +90,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-10-18",
-  "last_updated_issue": "2026-11-13",
+  "last_updated_issue": "2026-12-21",
   "decision_log": [
     {
       "event_id": "idea_decision_394a38ef9573691ad2d2",
@@ -94,6 +103,17 @@
         "0f57e9c803a44b31a40aff39",
         "02d505da249588037229d17d",
         "52bf64e6777327522d956d96"
+      ]
+    },
+    {
+      "event_id": "idea_decision_1ca96b5c197f0bf16732",
+      "issue_date": "2026-12-21",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增早期归约证据：混合CPU-GPU MoE张量并行解码中TP全归约等待最慢CPU专家，主机代理直写显存加完成标志把同步移出热路径，批次1每token时间降3.6%、收回92%全归约成本，机理与单边NVLink写一致、扩展到主机-设备方向；状态保持observing，收益随批次缩减与p99反增3.8%原因未明，主机-设备方向的批量反转临界点形态未测。",
+      "evidence_item_ids": [
+        "5694abf4845a33d8f8178ac7"
       ]
     }
   ]

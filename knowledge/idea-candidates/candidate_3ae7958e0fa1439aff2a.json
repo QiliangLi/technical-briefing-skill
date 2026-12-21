@@ -1,0 +1,115 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_3ae7958e0fa1439aff2a",
+  "identity": {
+    "problem_key": "position_independent_kv_accuracy_regression",
+    "mechanism_key": "attention_guided_partial_recompute_mean_propagation",
+    "target_key": "reasoning_model_position_independent_kv_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "位置无关KV复用在推理模型上退化：固定文本编译、注意力Top行重算与均值传播的免训练修复",
+  "problem": "检索与agentic负载已把文档KV编译成位置无关形态复用，但复评显示已发表的八种位置无关方法在推理模型低重算设定下损失准确率（常规选择类掉分9–12格），损伤源于逐块编译的键值位移，直接复用或低比例重算都不知该修哪里。",
+  "hypothesis": "固定文本布局后编译、按注意力强度重算块内最高行（20%预算）并传播均值变化的三步免训练配方，可在推理模型上把位置无关KV复用恢复到完整prefill精度（40%重算零损失），同时服务期均时显著低于完整prefill。",
+  "mechanism": "先固定文本再编译消除逐块编译的键值位移；运行时按注意力强度选块内行做部分重算并传播均值变化，全程training-free，不改模型权重。",
+  "target": "推理模型服务的位置无关KV缓存复用与prefill修复路径。",
+  "expected_effect": "8方法×12格复评中，本配方40%重算相对完整prefill零格掉分；20%重算在服务低负载均时为完整prefill的0.31–0.49倍。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-21",
+    "rationale": "跨期合成：2026-09-28 SemPIC记录给出位置无关KV编译复用的对象与机制，2026-12-21触发记录复评八种该方法并给出退化定量与三步免训练修复配方；两记录单独都不陈述“编译形态在推理模型上退化、需注意力引导行级重算修复”这一路线级机制，合成后成立。"
+  },
+  "evidence": [
+    {
+      "item_id": "5eed420efde155b0ee118a32",
+      "issue_date": "2026-09-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2607.28069v2"
+      ],
+      "reason": "给出被复评的位置无关KV编译形态与链接机制（LoRA Writer离线编译、key重旋转链接），是本候选所修复对象的已发布基线。",
+      "independence_group": "arxiv:2607.28069"
+    },
+    {
+      "item_id": "07cf0d75501e751824aa799d",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.41720v2"
+      ],
+      "reason": "复评八种位置无关方法给出推理模型低重算退化（常规选择类掉分9–12格）与三步免训练修复配方及量化效应（40%重算零损失、20%重算均时为完整prefill的0.31–0.49倍）。",
+      "independence_group": "arxiv:2611.41720"
+    }
+  ],
+  "evidence_item_ids": [
+    "5eed420efde155b0ee118a32",
+    "07cf0d75501e751824aa799d"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2607.28069v2",
+    "https://arxiv.org/abs/2611.41720v2"
+  ],
+  "independence_groups": [
+    "arxiv:2607.28069",
+    "arxiv:2611.41720"
+  ],
+  "unknowns": [
+    "服务评测限于单卡H20与多跳QA，其他负载与多卡未测",
+    "收益依赖离线编译摊销（自第5次复用起低于完整prefill），低频复用不适用",
+    "配方对受评八种之外的新位置无关编译形态的迁移未测"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在单卡上把一种位置无关KV编译方法接入推理模型服务栈，实现固定文本编译、注意力Top行重算与均值传播三步配方，与完整prefill对照。",
+    "inputs": [
+      "位置无关KV编译缓存",
+      "推理模型多跳QA负载",
+      "注意力Top-20%行选择与均值传播修复",
+      "完整prefill对照路径"
+    ],
+    "baselines": [
+      "完整prefill",
+      "未修复的直接位置无关复用"
+    ],
+    "metrics": [
+      "相对完整prefill的逐题判定一致格数",
+      "准确率回退格数",
+      "服务期均时比",
+      "复用次数摊销平衡点"
+    ],
+    "support_criteria": [
+      "40%重算预算下相对完整prefill零格掉分，且20%预算均时不高于完整prefill"
+    ],
+    "reject_criteria": [
+      "修复后仍有接近未修复的准确率回退，或服务均时高于完整prefill"
+    ],
+    "limitations": [
+      "原始证据限单卡H20与多跳QA",
+      "结论向其他推理模型与负载迁移未测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制与效应完整，且与既有位置无关编译候选不同义：candidate_e224444277282cc28aed立“编译成位置无关形态”，本候选立“该形态在推理模型上退化及免训练行级修复配方”；但配方仅单一独立来源组支持，SemPIC记录是被复评对象而非独立确认，且服务边界限单卡H20与多跳QA，记deferred。",
+  "related_candidate_ids": [
+    "candidate_e224444277282cc28aed"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-09-28",
+  "last_updated_issue": "2026-12-21",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_16371c2128c9fa75f70d",
+      "issue_date": "2026-12-21",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制与效应完整，且与既有位置无关编译候选不同义：candidate_e224444277282cc28aed立“编译成位置无关形态”，本候选立“该形态在推理模型上退化及免训练行级修复配方”；但配方仅单一独立来源组支持，SemPIC记录是被复评对象而非独立确认，且服务边界限单卡H20与多跳QA，记deferred。",
+      "evidence_item_ids": [
+        "5eed420efde155b0ee118a32",
+        "07cf0d75501e751824aa799d"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

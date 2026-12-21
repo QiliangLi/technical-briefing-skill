@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_afef19b86ac859009fd9",
+  "identity": {
+    "problem_key": "sparse_attention_full_kv_hbm_concurrency_limit",
+    "mechanism_key": "disjoint_zero_redundancy_kv_pool_pause_gated_writeback",
+    "target_key": "single_node_dsa_sparse_attention_decode_kv_pool"
+  },
+  "idea_type": "solution_concept",
+  "title": "XPool以GPU与DRAM不相交零冗余主KV池扩容加pause gate保护共用上行，提升DSA稀疏注意力长上下文decode吞吐42%–63%",
+  "problem": "稀疏注意力服务仍须保留全量KV历史，长上下文decode阶段先耗尽HBM，饱和吞吐与并发被显存容量封顶。",
+  "hypothesis": "若把独立主KV容量扩为GPU HBM与主机DRAM不相交、零重复副本的统一池（C+G），令牌级驻留决策压进decode CUDA图执行，并以pause gate在D2H写回与RDMA共用上行时暂停写回，则饱和吞吐与活跃decode batch可在不复制KV副本的前提下随池容量扩展。",
+  "mechanism": "GPU与DRAM主KV不相交、零重复副本，独立主KV容量扩至C+G；令牌级管理把驻留决策压进decode CUDA图；pause gate在RDMA占用共用上行时保护性暂停D2H写回。",
+  "target": "单节点DSA稀疏注意力长上下文decode的GPU-DRAM主KV池与主机-设备上行写回路径",
+  "expected_effect": "对比GPU-only基线，四组合饱和吞吐+42.0%–62.6%、活跃decode batch 2.40–3.44倍；3P1D下pause gate再增14%吞吐。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-21",
+    "rationale": "单条已发布记录直接给出完整问题、机制、目标与可测效应，未做跨记录综合。"
+  },
+  "evidence": [
+    {
+      "item_id": "3d60f5452d9f07a9ab664b60",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.05921v1"
+      ],
+      "reason": "XPool记录直接陈述稀疏注意力全量KV历史致HBM耗尽的问题、不相交零冗余主KV池与pause gate机制及四组合吞吐收益，是本候选的唯一证据。",
+      "independence_group": "arxiv:2612.05921"
+    }
+  ],
+  "evidence_item_ids": [
+    "3d60f5452d9f07a9ab664b60"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.05921v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.05921"
+  ],
+  "unknowns": [
+    "收益限于HY4、DeepSeek-V3.2等DSA模型，非DSA稀疏或稠密注意力模型的适用边界未知",
+    "仅单节点验证，pause gate对D2H写回与RDMA共用上行的仲裁在多节点规模下的收益与开销未报告",
+    "未报告TTFT、TPOT与尾延迟，吞吐收益的时延代价未知",
+    "与HiSparse主机分层固定足迹、UlaCache统一逻辑寻址、FlashOffloading主机权威副本在同等内存预算下的对比缺失",
+    "仅单一arXiv独立组，无独立复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单节点GPU加主机DRAM环境运行一个DSA稀疏注意力模型（如DeepSeek-V3.2）的decode服务，实现不相交零冗余主KV池与pause gate原型。",
+    "inputs": [
+      "长上下文请求trace（含上下文长度与并发分布）",
+      "3P1D PD分离部署拓扑与RDMA上行占用时序",
+      "GPU-only与零冗余池两种内存配置"
+    ],
+    "baselines": [
+      "GPU-only全KV驻留基线",
+      "HiSparse主机分层固定GPU足迹",
+      "UlaCache统一逻辑寻址放置"
+    ],
+    "metrics": [
+      "饱和吞吐",
+      "活跃decode batch数",
+      "TTFT、TPOT与P99尾延迟",
+      "pause gate触发频率与写回暂停时长",
+      "D2H写回与RDMA的上行带宽占用时序"
+    ],
+    "support_criteria": [
+      "同等内存预算下饱和吞吐较GPU-only基线提升40%以上且TTFT/TPOT恶化不超过预设上限",
+      "3P1D下开启pause gate较关闭再增10%以上吞吐"
+    ],
+    "reject_criteria": [
+      "非DSA模型上吞吐收益低于10%",
+      "pause gate导致TPOT恶化超过预设上限且净吞吐为负"
+    ],
+    "limitations": [
+      "建议性验证计划，尚未执行",
+      "单节点结论外推到跨节点KVCache调度场景需另行评估"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可测效应完整，身份区别于既有候选与Idea（与XM-Sparse的scale-up池卸载让位DMA预取、HiSparse主机分层固定足迹、UlaCache统一逻辑寻址、FlashOffloading主机权威副本按阶段双向卸载均不同，核心增量是GPU-DRAM不相交零冗余主KV池加pause gate把主机-设备上行当显式调度资源），但证据仅单一arXiv独立组，收益限于DSA模型、仅单节点且未报告TTFT/TPOT与尾延迟，对TPN跨节点场景的适用边界未建立，故记deferred待独立支持。",
+  "related_candidate_ids": [
+    "candidate_9c17ba40debb80e00f87",
+    "candidate_b74aefcc6da4997763c0",
+    "candidate_dd166315cf32699a83fb",
+    "candidate_26fa5d23636135a24c51"
+  ],
+  "related_idea_ids": [
+    "idea_f7841984fcce6a274881"
+  ],
+  "first_seen_issue": "2026-12-21",
+  "last_updated_issue": "2026-12-21",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_33a7886176dbb3aa3921",
+      "issue_date": "2026-12-21",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：单条XPool已发布记录支撑完整问题、机制、目标与可测效应，身份区别于既有候选；因仅单一独立来源组且DSA模型、单节点、无尾延迟指标的适用边界未建立，记deferred。",
+      "evidence_item_ids": [
+        "3d60f5452d9f07a9ab664b60"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

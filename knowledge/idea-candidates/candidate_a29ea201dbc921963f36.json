@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_a29ea201dbc921963f36",
+  "identity": {
+    "problem_key": "queued_prefetch_stalls_on_full_destination_tier",
+    "mechanism_key": "capacity_release_event_driven_prefetch_wakeup",
+    "target_key": "tiered_kv_cache_prefetch_path"
+  },
+  "idea_type": "solution_concept",
+  "title": "分层KVCache预取与目标层容量联动：容量释放事件唤醒排队预取，消除L1满载时的预取挂起",
+  "problem": "L1/L2分层KVCache中预取请求以排队方式提交到目标层，当L1容量不足时排队预取不被唤醒而长期挂起：既无法兑现命中率收益，又持续占住预取队列资源。LMCache v0.5.9以缺陷修复形式确认了这一分层预取的通用活性缺口。",
+  "hypothesis": "把预取准入做成目标层容量事件驱动——容量释放即唤醒并重评排队预取——能消除满载目标层的预取挂起，使分层预取的命中率收益在不阻塞前台请求路径的前提下兑现。",
+  "mechanism": "预取请求入队时登记到目标层容量等待集合；块驱逐或容量回收事件触发唤醒与准入重评，按chunk哈希定位待取KV后重试搬运；gRPC传输路径的减少pad复制与重叠peer查找进一步缩短唤醒后的搬运时延。",
+  "target": "采用L1/L2分层KVCache的推理服务预取路径（如LMCache一类的分层放置实现）。",
+  "expected_effect": "在L1持续满载的分层部署中，排队预取在容量释放后有限时间内完成，不再无限挂起；命中时延与预取队列积压可测量下降。发布说明未给量化数据，收益幅度需项目自测。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-21",
+    "rationale": "由2026-12-21期LMCache v0.5.9发布记录（修复L1容量不足时排队预取不被唤醒）直接触发的单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "215f7a9f26f793db69178d5a",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://github.com/LMCache/LMCache/releases/tag/v0.5.9"
+      ],
+      "reason": "该期唯一触发记录：核心结论明确记载修复L1容量不足时排队预取不被唤醒的问题，并描述gRPC传输路径减少pad复制、重叠peer查找、按chunk哈希查找等预取路径机制，直接支撑容量联动唤醒假设。",
+      "independence_group": "github-release:lmcache/lmcache@v0.5.9"
+    }
+  ],
+  "evidence_item_ids": [
+    "215f7a9f26f793db69178d5a"
+  ],
+  "source_urls": [
+    "https://github.com/LMCache/LMCache/releases/tag/v0.5.9"
+  ],
+  "independence_groups": [
+    "github-release:lmcache/lmcache@v0.5.9"
+  ],
+  "unknowns": [
+    "发布说明仅定性描述，无命中率、TTFT或吞吐数据，唤醒收益幅度未知。",
+    "容量事件驱动唤醒语义移植到其他分层实现（专用线程、事件循环）的可行性未知。",
+    "容量反复抖动时唤醒重评是否放大为风暴、是否需要抑制策略未知。",
+    "分层收益边界未知（记录boundary自述）。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在带L1/L2分层KVCache的推理引擎（vLLM+LMCache或同构最小复现）上对比容量事件驱动唤醒与无唤醒基线的预取准入行为。",
+    "inputs": [
+      "L1容量受限、前缀复用工作集大于L1的多轮分层负载",
+      "预取请求流与容量释放事件日志",
+      "v0.5.9修复前后的实现切换点"
+    ],
+    "baselines": [
+      "修复前行为：L1满载时排队预取不被唤醒",
+      "轮询式容量重评",
+      "关闭预取、仅L1逐出"
+    ],
+    "metrics": [
+      "排队预取完成时延分布（唤醒到搬运完成）",
+      "预取队列积压长度",
+      "命中率（区分满块与unfull尾部命中）",
+      "TTFT"
+    ],
+    "support_criteria": [
+      "L1满载阶段排队预取在容量释放后有限时间内完成，无无限挂起样本",
+      "命中时延与队列积压相对无唤醒基线显著下降",
+      "预取不引入前台请求可感知的时延回退"
+    ],
+    "reject_criteria": [
+      "事件驱动唤醒与轮询基线在命中率或队列积压上无显著差异",
+      "容量抖动引发唤醒重评风暴，造成CPU或传输路径明显退化"
+    ],
+    "limitations": [
+      "单一定性发布说明，无官方量化数据可对照",
+      "收益依赖L1长期满载的工作负载形态",
+      "gRPC传输改造与预取修复同期发布，归因需隔离"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "直接模式单证据候选且仅单一独立来源组（LMCache发布说明）；记录全部为定性描述，无命中率或TTFT数据，分层收益边界未知，故记deferred，待独立来源或项目自测数据支持。",
+  "related_candidate_ids": [
+    "candidate_72af15691dc45ce846eb"
+  ],
+  "related_idea_ids": [
+    "idea_8a55b9423868ff60f46c"
+  ],
+  "first_seen_issue": "2026-12-21",
+  "last_updated_issue": "2026-12-21",
+  "decision_log": [
+    {
+      "event_id": "evt_deferred_215f7a9f26f793db69178d5a",
+      "issue_date": "2026-12-21",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：单条发布说明证据、单一独立来源组，定性描述无量化数据，按直接模式记deferred。",
+      "evidence_item_ids": [
+        "215f7a9f26f793db69178d5a"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

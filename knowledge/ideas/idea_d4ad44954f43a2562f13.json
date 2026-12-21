@@ -56,6 +56,14 @@
         "https://arxiv.org/abs/2612.08713v1"
       ],
       "reason": "query 耦合驱逐评分的另一设计点：QUILL 发现按 key 或 value 单通道挑保留对的驱逐跨模型不稳、信息通道随模型在两通道间迁移，改用高斯假设下经 query 协方差耦合 key 与 value 的 ridge leverage score（随机特征近似线性成本）后，LongBench 三骨干 AdaKV 均值 42.14/44.28、领先最强基线 2.58/1.13 分，RULER 同分配 25% 预算保留全缓存精度 96.4%；边界：25% 统一预算下 NIAH MultiKey 3 崩塌需配 AdaKV、吞吐比最快基线低 0.04-0.08×；跨条目推断(inferred)：与中深层选层、幂律标定同读，『默认驱逐评分有改进空间且信号需按模型标定、跨模型不稳』再添一条独立证据，支持本假设的标定前提；QUILL 评分依赖当前 query（query 耦合 readout），恰对位本假设的免问题信号缺口——前缀缓存场景需另行考察其免问题退化形式。"
+    },
+    {
+      "item_id": "6b068a3df227d4724f89c6c9",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.40486v1"
+      ],
+      "reason": "标定式免问题打分的又一设计点：FAS-KV 发现经 RoPE 边界校正后每 KV 头存在跨输入共享的未来注意力主方向，按模型离线校准每层/KV 头一条方向、运行时对缓存 token 做一次 key 空间投影打分，无需未来 query 或注意力矩阵且兼容 FlashAttention、与 GQA 对齐；Qwen3-8B 上 LongBench-V2 驱逐 70% 得 32.41%、与满缓存 33.40% 差距不足 1 点，加 SSP 升到 34.19% 为对比方法最高（需按模型用 oracle 未来注意力离线校准、AIME 上最佳压缩 35.6 远低于满缓存 73.3）；跨条目推断(inferred)：runtime 免问题打分+离线 oracle 校准恰是本假设『免问题代理信号』路线的另一种实现——把 query 信息离线烘进共享方向而非在线依赖当前 query，支持标定前提并补充信号族；其会话内 token 级驱逐不分层放置、AIME 推理任务压缩塌陷提示任务依赖，不直接触及中深层选层变量。"
     }
   ],
   "evidence_against": [],
@@ -67,7 +75,8 @@
     "打分开销相对 prefill 的占比及与逐层预算方法的叠加效果",
     "幂律年龄指数类标定在 7B-14B 模型与 5%-15% 预算区间的复测（原证据仅到 1.5B/2048 token，且保留率低于约 6% 时失效，与本假设预算低端重叠）",
     "query 耦合 readout 评分（QUILL）的免问题退化形式是否存在且保持增益",
-    "驱逐评分与头间/逐层预算分配的联合设计（QUILL 建议）与中深层选层的叠加或冲突"
+    "驱逐评分与头间/逐层预算分配的联合设计（QUILL 建议）与中深层选层的叠加或冲突",
+    "把 query 信息离线烘进运行时免问题信号（FAS-KV 每头一条共享方向形态）的 oracle 校准成本，及其增益能否达到中深层打分在 5%-15% 预算的量级"
   ],
   "validation_plan": {
     "mode": "benchmark",
@@ -83,7 +92,8 @@
       "默认层（被剪层自身注意力）打分",
       "统一逐层预算分配（MOSAIC 口径）与逐层搜索上界",
       "NoHairCache 口径的累计注意力×年龄^-α 统一评分（α 按层离线标定，仅比 H2O 多一次乘法）",
-      "query 耦合 readout 非典型性评分（QUILL 口径：经 query 协方差耦合 key 与 value 的 ridge leverage score，随机特征近似线性成本，需配 AdaKV）作有问题信号档对照"
+      "query 耦合 readout 非典型性评分（QUILL 口径：经 query 协方差耦合 key 与 value 的 ridge leverage score，随机特征近似线性成本，需配 AdaKV）作有问题信号档对照",
+      "FAS-KV 口径的共享方向投影评分（每层/KV 头一条 oracle 离线校准方向、运行时 key 空间单次投影、FlashAttention 兼容）作免问题标定信号档对照"
     ],
     "metrics": [
       "LongBench/RULER 任务分数",
@@ -110,7 +120,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-10-12",
-  "last_updated_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-21",
   "decision_log": [
     {
       "event_id": "idea_decision_d4ad31a9c74b52f06b1ce",
@@ -145,6 +155,17 @@
       "reason": "新增 query 耦合驱逐评分佐证：QUILL 显示按 key/value 单通道评分跨模型不稳、信息通道随模型迁移，改用 query 协方差耦合的 readout 非典型性评分后 LongBench 三骨干 AdaKV 领先最强基线 2.58/1.13 分，支持『默认驱逐评分有改进空间且信号需按模型标定』前提；其评分依赖当前 query、恰对位本假设的免问题信号缺口，且 25% 预算下需配 AdaKV、吞吐低 0.04-0.08×，已加入对照基线与未知项，状态维持 seed。",
       "evidence_item_ids": [
         "869775df17bda180e0e47904"
+      ]
+    },
+    {
+      "event_id": "idea_decision_6a69322b543ae047ea88",
+      "issue_date": "2026-12-21",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "新增标定式免问题打分佐证：FAS-KV 用离线校准的每 KV 头共享未来注意力方向实现运行时单次投影免 query 打分、驱逐 70% 与满缓存差距不足 1 点且兼容 FlashAttention/GQA，支持『离线标定少量参数即可改进默认驱逐评分』并把免问题信号族扩展到『离线烘进 query 信息』形态；边界为需 oracle 未来注意力逐模型校准、AIME 最佳压缩 35.6 远低于满缓存 73.3，已加入免问题标定档对照基线与校准成本未知项，状态维持 seed。",
+      "evidence_item_ids": [
+        "6b068a3df227d4724f89c6c9"
       ]
     }
   ]
