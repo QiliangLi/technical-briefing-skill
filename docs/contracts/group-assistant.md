@@ -73,7 +73,7 @@ Both switches default to on. A state directory that already holds a policy keeps
 | --- | --- | --- |
 | `refine` | a mention that retrieval could not answer confidently | 10 minutes |
 | `contribute` | a discussion is looked at | 15 minutes |
-| `alert` | a new issue is published and the first whitelisted group has discussed something, while the process runs or while it is down | 24 hours |
+| `alert` | a new issue is published, while the process runs or while it is down | 24 hours |
 | `card_copy` | a card is prepared and has no plain-language copy yet | 24 hours |
 
 A task is one directory under `<state>/tasks/<task_id>/` holding `input.json`, written by the process, and `output.json`, reserved for the host session. `assistant tasks wait` blocks until tasks are ready, holding them ten seconds to batch what arrived together and capping wake-ups per day, and returns read-only execution cards that end with the next step. `assistant tasks apply --task <id>` is the only writer.
@@ -95,11 +95,14 @@ Apply rejects, finally and silently, an output that:
 - puts a number in its framing that appears in no cited document and not in the discussion;
 - combines talk with a selection, `none_relevant` or a framing, or puts in talk a link, a mention tag, or a number that appears nowhere in what was said;
 - contains a link, or an internal field name in card copy;
-- names, as the nearest scope of a gap, a topic or direction that is not configured.
+- names, as the nearest scope of a gap, a topic or direction that is not configured;
+- in an alert, names a topic that is not the document's own, a second pick on one topic, a topic the previous alert covered, or a document told before.
 
 A rejected or expired refinement falls back to the low-confidence answer, marked as not refined; a rejected or expired look ends in silence.
 
 A `refine` input holds what was said and at most twenty candidates. The session ends it in one of three ways. A selection of at most three documents is answered with the session's framing and the documents' own published lines. `none_relevant` marks a question the library does not answer, which gets one fixed sentence. `talk` marks talk addressed to the assistant, a greeting, thanks, a summons or a joke, which is answered with what the session wrote, as a member of the group would answer it. Talk that nobody addresses to the assistant is looked at like any other message and ends in silence.
+
+An `alert` input carries the issue's items, judgements and the ideas first recorded in it, each with its topic and what it means for the team's work; the briefing's configured topics; the messages people wrote in the first whitelisted group since the previous alert was queued; the topics of the previous alert; and what earlier alerts cited. The session picks at most three, in this order: what bears on those messages, then what matters along the topics. A pick tied to a message quotes it. A pick by topic names the document's own topic, at most one per topic, never one the previous alert covered and never a document told before. Every issue is offered, whether or not the group has spoken; whether anything in it is worth a message is the session's to judge. An alert still waiting that was written in an older input format is rebuilt when the process starts, keeping its ID and its deadline.
 
 ## Replies
 
@@ -117,7 +120,7 @@ Five kinds of message may leave the machine, and only through the outbox:
 - The session writes only the framing, one or two sentences saying what in the discussion the reply answers, and for talk the whole reply, at most 120 characters. Titles, dates, numbers and links are the documents' own published text, taken from the index. A reply never introduces the assistant and never reports progress.
 - Length is counted in visible characters, links excluded: 700 for an answer, 600 for a contribution, 900 for an alert, 1500 for a report. Long leads are cut at a sentence end before anything is refused.
 - An answer is a reply to the message that asked for it. The answer to talk is typed into the chat instead, as a member would, unless the mention itself stood inside a thread, in which case it goes to that thread. Either way the door checks an answer against the message that asked, which the answer's ID names.
-- A contribution and a review go where the discussion was held. One held in a thread is answered in that thread: as a reply to its root when a person wrote it, otherwise to the last message a person wrote there, because the platform refuses to reply to some message types. Standalone messages in the main channel form a discussion too, and one of those is joined by typing into the channel, as its members did. An alert is one new message naming the issue, at most three picks, each with the session's sentence on what it means for the group. It goes to the first whitelisted group and is matched only against that group's own discussions; when that group has discussed nothing, the alert is settled as silent without a task.
+- A contribution and a review go where the discussion was held. One held in a thread is answered in that thread: as a reply to its root when a person wrote it, otherwise to the last message a person wrote there, because the platform refuses to reply to some message types. Standalone messages in the main channel form a discussion too, and one of those is joined by typing into the channel, as its members did. An alert is one new message naming the issue, at most three picks, each with the session's sentence on what it means for the group. It goes to the first whitelisted group. A message ties a pick to the group only until the next issue is offered, so a quiet group is not told about one old topic issue after issue; the rest is picked along the group's topics and labelled with the topic. When the message offers an idea, it ends by inviting 👍 and 👎.
 
 ## Reports to the owner
 

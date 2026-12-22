@@ -183,21 +183,34 @@ def compose_review(
 
 
 def compose_alert(issue_date: str, picks: list[dict[str, Any]]) -> str | None:
-    """A notice that a new issue holds something for this group.
+    """A notice of what a new issue holds for this group.
 
-    ``picks`` are ``{"why": str, "doc": document}``; the ``why`` is the
-    session's sentence tying the item to the group's own discussion.
+    ``picks`` are ``{"why": str, "doc": document, "topic": str}``: the
+    session's sentence on what the item means for the group, the document's
+    own published lines, and for a pick made along the group's directions the
+    topic it belongs to; a pick tied to a discussion carries no topic.
     """
+
+    def header(kept: list[dict[str, Any]]) -> str:
+        tied = [pick for pick in kept if not pick.get("topic")]
+        if len(tied) == len(kept):
+            return f"新一期日报（{issue_date}）里有 {len(kept)} 条和你们最近的讨论相关："
+        if tied:
+            return f"新一期日报（{issue_date}）里有 {len(kept)} 条值得看："
+        return f"新一期日报（{issue_date}）里，你们关注的方向上有 {len(kept)} 条值得看："
+
+    def build(kept: list[dict[str, Any]], limit: int) -> str:
+        lines = [header(kept)]
+        for pick in kept:
+            label = f"【{pick['topic']}】" if pick.get("topic") else ""
+            lines.append(f"• {label}{pick['why']}\n  {_line(pick['doc'], limit)[2:]}")
+        if any((pick["doc"] or {}).get("kind") == "idea" for pick in kept):
+            lines.append(FOOTER)  # an idea is offered for review, and a reaction is the group's verdict
+        return "\n".join(lines)
 
     kept = list(picks)
     while kept:
-        text = _fit(
-            lambda limit: "\n".join(
-                [f"新一期日报（{issue_date}）里有 {len(kept)} 条和你们最近的讨论相关："]
-                + [f"• {pick['why']}\n  {_line(pick['doc'], limit)[2:]}" for pick in kept]
-            ),
-            "alert",
-        )
+        text = _fit(lambda limit: build(kept, limit), "alert")
         if text is not None:
             return text
         kept = kept[:-1]

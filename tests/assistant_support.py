@@ -193,6 +193,21 @@ class World:
     def task_input(self, task: dict[str, Any]) -> dict[str, Any]:
         return json.loads(Path(task["input_path"]).read_text(encoding="utf-8"))
 
+    def publish(self, date: str) -> None:
+        """One more issue in the published corpus, as a briefing run leaves it, and the index up to date with it."""
+
+        index_path = self.root / "archive" / "index.json"
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        index["issues"].append({"date": date, "papers_file": f"issues/{date}/papers.json"})
+        write_json(index_path, index)
+        write_json(
+            self.root / "archive" / "issues" / date / "issue.json",
+            {"items": [_item("c" * 24, "新一期的一条", "新一期的结论。", ["新条目"])]},
+        )
+        write_json(self.root / "archive" / "issues" / date / "reader.json", {"headline": "新一期", "items": {}, "judgements": []})
+        self.index, _ = ensure_index(self.root, self.config, self.state)
+        self.engine.reindex(self.index)
+
     def outbox_rows(self) -> list[dict[str, Any]]:
         return self.store.fetchall("SELECT * FROM outbox ORDER BY created_at, id")
 

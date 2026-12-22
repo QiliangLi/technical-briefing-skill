@@ -17,6 +17,13 @@ DEBOUNCE_SECONDS = 10
 THREAD_MIN_INTERVAL_SECONDS = 30
 BREAKER_LIMIT = 30
 CONTRIBUTE_CANDIDATES = 5
+# A new issue is offered to the first group. Only what the group said since the previous issue was
+# offered may tie a pick to a message, so a quiet group is not told about one old topic for good;
+# before the first issue is offered, this many days count. An alert's input carries its format, and
+# one still waiting from an older format is rebuilt when the process starts.
+ALERT_LOOKBACK_DAYS = 14
+ALERT_DISCUSSION_MESSAGES = 40
+ALERT_INPUT_FORMAT = 2
 
 # Explicit answers.
 EXPLICIT_RATE_PER_MINUTE = 10

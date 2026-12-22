@@ -164,6 +164,7 @@ class Service:
         # The index was just built from the corpus and members are refreshed by the daily pass.
         self._next["index"] = self.clock() + INDEX_CHECK_INTERVAL_SECONDS
         # An issue published while the process was down is still news to the group.
+        self.engine.refresh_alerts()
         last = self.store.get_meta("index", {}).get("head_issue", "")
         current = head_issue(self.root)
         if last and last != current:

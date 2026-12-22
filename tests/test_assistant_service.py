@@ -3,6 +3,7 @@
 import json
 import os
 from collections import deque
+from pathlib import Path
 
 import pytest
 
@@ -10,10 +11,9 @@ from assistant_support import ALICE, BASE, BOT, CHAT, FakeTransport, World
 from briefing_skill.assistant import lark
 from briefing_skill.assistant import service as service_module
 from briefing_skill.assistant.constants import INDEX_RETRY_SECONDS, MEMBERS_REFRESH_SECONDS, TICK_FAILURE_LIMIT
-from briefing_skill.assistant.retrieval import LexicalIndex, ensure_index
+from briefing_skill.assistant.retrieval import LexicalIndex
 from briefing_skill.assistant.service import AlreadyRunning, Service, overview, request_stop, self_check
 from briefing_skill.assistant.timeutil import iso
-from briefing_skill.utils import write_json
 
 CONFIDENT = "KV cache 分层卸载怎么做"
 OTHER = "oc_" + "9" * 32
@@ -86,10 +86,6 @@ class FakeClient:
 
     def push(self, event_key: str, event: dict) -> None:
         self.queues[event_key].append(event)
-
-
-def _item(item_id: str, title: str, conclusion: str) -> dict:
-    return {"brief_item_id": item_id, "title": title, "core_conclusion": conclusion, "keywords": []}
 
 
 def message_event(message_id, created_ms, text, *, sender=ALICE, mention=False, chat=CHAT, chat_type="group"):
@@ -452,21 +448,7 @@ def test_status_reads_the_ledger_without_touching_the_process(world):
     assert report["self_check"]["ok"] and report["index"]["documents"] == world.index.n
 
 
-def publish_issue(world: World, date: str) -> None:
-    """One more issue in the published corpus, as a briefing run leaves it."""
-
-    index_path = world.root / "archive" / "index.json"
-    index = json.loads(index_path.read_text(encoding="utf-8"))
-    index["issues"].append({"date": date, "papers_file": f"issues/{date}/papers.json"})
-    write_json(index_path, index)
-    write_json(world.root / "archive" / "issues" / date / "issue.json", {"items": [_item("c" * 24, "新一期的一条", "新一期的结论。")]})
-    write_json(world.root / "archive" / "issues" / date / "reader.json", {"headline": "新一期", "items": {}, "judgements": []})
-
-
 def test_a_new_issue_is_offered_to_the_group_once_and_only_when_it_is_new(world):
-    def publish(date: str) -> None:
-        publish_issue(world, date)
-
     service = world.service
     service._open()
     try:
@@ -474,18 +456,43 @@ def test_a_new_issue_is_offered_to_the_group_once_and_only_when_it_is_new(world)
         service._refresh_index(world.now)
         assert world.tasks(kind="alert") == []
 
-        publish("2026-10-20")
+        world.publish("2026-10-20")
         service._refresh_index(world.now)
-        assert world.tasks(kind="alert") == []  # the group has discussed nothing: nothing to tie the issue to
-        assert world.store.fetchone("SELECT outcome FROM decisions WHERE kind='alert' AND thread_key='alert:2026-10-20'")["outcome"] == "silent"
+        # Offered to a quiet group too, along its directions, with nothing said to tie a pick to.
+        assert [task["thread_key"] for task in world.tasks(kind="alert")] == ["alert:2026-10-20"]
+        assert world.task_input(world.tasks(kind="alert")[0])["discussions"] == []
 
+        world.advance(60)
         world.discuss([(ALICE, "KV cache 卸载之后吞吐怎么样")])
-        publish("2026-10-27")
+        world.publish("2026-10-27")
         service._refresh_index(world.now + 60)
-        assert [task["thread_key"] for task in world.tasks(kind="alert")] == ["alert:2026-10-27"]
+        assert [task["thread_key"] for task in world.tasks(kind="alert")] == ["alert:2026-10-20", "alert:2026-10-27"]
+        second = world.task_input(world.tasks(kind="alert")[1])
+        assert [message["text"] for message in second["discussions"]] == ["KV cache 卸载之后吞吐怎么样"]
         service._refresh_index(world.now + 3600)
-        assert len(world.tasks(kind="alert")) == 1
+        assert len(world.tasks(kind="alert")) == 2
         assert world.store.get_meta("index")["head_issue"] == "2026-10-27"
+    finally:
+        service._shutdown()
+
+
+def test_an_alert_left_waiting_by_an_older_version_is_rebuilt_when_the_process_starts(world):
+    world.discuss([(ALICE, "KV cache 卸载之后吞吐怎么样")])
+    world.engine.queue_alert("2026-10-01", world.now)
+    task = world.tasks(kind="alert")[0]
+    Path(task["input_path"]).write_text(
+        json.dumps({"_task": world.task_input(task)["_task"], "discussions": [{"sender": "同事 A", "text": "an older input", "at": ""}]}),
+        encoding="utf-8",
+    )
+
+    service = world.service
+    service._open()
+    try:
+        payload = world.task_input(task)
+        assert payload["format"] == 2 and "ideas" in payload and "covered_topics" in payload
+        assert [message["text"] for message in payload["discussions"]] == ["KV cache 卸载之后吞吐怎么样"]
+        assert service.engine.refresh_alerts() == 0  # current already
+        assert world.tasks(kind="alert") == [task]  # the same ID and deadline
     finally:
         service._shutdown()
 
@@ -497,8 +504,7 @@ def test_an_issue_whose_snapshot_the_runbook_already_rebuilt_is_still_offered_to
     service = world.service
     service._open()
     try:
-        publish_issue(world, "2026-10-20")
-        ensure_index(world.root, world.config, world.state, created_at=iso(world.now))  # what `assistant index build` leaves behind
+        world.publish("2026-10-20")  # what `assistant index build` leaves behind
         service._refresh_index(world.now + 60)
         assert [task["thread_key"] for task in world.tasks(kind="alert")] == ["alert:2026-10-20"]
         assert service.engine.index.get("item:" + "c" * 24)["title"] == "新一期的一条"  # answering from the new issue, not the old one

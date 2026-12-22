@@ -27,6 +27,9 @@ from .constants import (
     CARD_REACTIONS,
     CLUSTER_MAX_GAP_SECONDS,
     CLUSTER_WINDOW_SECONDS,
+    ALERT_DISCUSSION_MESSAGES,
+    ALERT_INPUT_FORMAT,
+    ALERT_LOOKBACK_DAYS,
     CONTEXT_MAX_AGE_SECONDS,
     CONTEXT_NEIGHBOURS,
     CONTRIBUTE_CANDIDATES,
@@ -476,9 +479,8 @@ class Engine:
     def queue_alert(self, issue_date: str, now: float) -> bool:
         """A new issue is out: ask the session which of it matters to this group. At most once an issue.
 
-        The alert goes to the first whitelisted group and is matched against that group's own
-        discussions. When it has discussed nothing, every pick would lack the message it has to
-        quote, so the alert is settled as silent without waking a session.
+        The alert goes to the first whitelisted group. A quiet group is offered the issue along its
+        standing directions and the ideas new in it, so every issue is offered, discussed or not.
         """
 
         key = f"alert:{issue_date}"
@@ -490,44 +492,118 @@ class Engine:
             ).fetchone()
             if done:
                 return False
-            payload = self._alert_payload(issue_date, now)
-            if not payload["discussions"]:
-                self._record_decision(connection, "alert", None, key, policy, "silent", now, act="alert")
-                return False
             tasks.create(
-                connection, self.state_dir, kind="alert", thread_key=key, policy_version=policy.version, now=now, payload=payload
+                connection, self.state_dir, kind="alert", thread_key=key, policy_version=policy.version, now=now,
+                payload=self._alert_payload(issue_date, now),
             )
         return True
 
-    def _alert_payload(self, issue_date: str, now: float) -> dict[str, Any]:
-        """A new issue beside what the group has been discussing, so the session can tie them together.
+    def refresh_alerts(self) -> int:
+        """An alert still waiting, written in an older input format, is rebuilt with the current one.
 
-        Only the group the alert goes to: what was said in another group is not this group's to be told.
+        Its ID and deadline stay, so an issue offered just before an upgrade is judged by the rules
+        in force rather than left to expire.
         """
 
+        rebuilt = 0
+        for task in self.store.fetchall("SELECT * FROM tasks WHERE kind='alert' AND status='pending'"):
+            if read_json(Path(task["input_path"]), {}).get("format") == ALERT_INPUT_FORMAT:
+                continue
+            issue_date = task["thread_key"][len("alert:"):]
+            tasks.write_input(task, self._alert_payload(issue_date, self.clock(), except_task=task["task_id"]))
+            rebuilt += 1
+        return rebuilt
+
+    def _alert_payload(self, issue_date: str, now: float, *, except_task: str = "") -> dict[str, Any]:
+        """A new issue beside what the group has said since the previous issue was offered.
+
+        Only the group the alert goes to: what was said in another group is not this group's to be
+        told. A message ties a pick to the group only until the next issue is offered, so a quiet
+        group is not told about one old topic for good; the rest comes from the issue along the
+        briefing's own topics, never one the previous alert covered.
+        """
+
+        names = {topic["id"]: topic["name"] for topic in self._topics}
+
+        def scoped(doc: dict[str, Any]) -> dict[str, Any]:
+            topic = doc.get("topic_id") or ""
+            return {
+                **candidate(doc),
+                "project_relevance": (doc.get("project_relevance") or "")[:200],
+                "topic": topic,
+                "topic_name": names.get(topic, topic),
+                "direction": doc.get("direction_id") or "",
+            }
+
         issue = [doc for doc in self.index.docs if doc["kind"] in ("item", "judgement") and doc.get("issue_date") == issue_date]
-        discussions: list[dict[str, Any]] = []
-        threads = self.store.fetchall(
-            "SELECT thread_key FROM threads WHERE chat_id=? AND anchor_idea_id IS NULL ORDER BY last_activity_ms DESC LIMIT 12",
-            (self.config.chat_whitelist[0],),
-        )
-        for thread in threads:
-            discussions += self._discussion_window(thread["thread_key"])[0][-3:]
-        for message in discussions:
-            message["text"] = message["text"][:200]
+        drafts = self.store.get_meta("card_drafts", {})
+        ideas = []
+        for doc in self.index.docs:
+            if doc["kind"] == "idea" and doc.get("issue_date") == issue_date:
+                plain = drafts.get(doc["id"][len("idea:"):]) or {}
+                ideas.append({**scoped(doc), "plain": {key: plain.get(key, "") for key in ("headline", "summary")} if plain else None})
+        told = self._told_by_alerts()
+        latest = told[0]["alert"] if told else ""
+        covered: list[str] = []
+        for item in told:
+            if item["alert"] == latest and item["topic"] and item["topic"] not in covered:
+                covered.append(item["topic"])
         return {
+            "format": ALERT_INPUT_FORMAT,
             "issue": {"date": issue_date, "headline": self._issue_headline(issue_date)},
-            "items": [
-                {**candidate(doc), "project_relevance": (doc.get("project_relevance") or "")[:200]}
-                for doc in issue if doc["kind"] == "item"
+            "items": [scoped(doc) for doc in issue if doc["kind"] == "item"],
+            "judgements": [scoped(doc) for doc in issue if doc["kind"] == "judgement"],
+            "ideas": ideas,
+            "directions": [
+                {
+                    "id": topic["id"],
+                    "name": topic["name"],
+                    "directions": [{"id": direction["id"], "name": direction["name"]} for direction in topic["directions"]],
+                }
+                for topic in self._topics
             ],
-            "judgements": [candidate(doc) for doc in issue if doc["kind"] == "judgement"],
-            "discussions": discussions[-40:],
+            "discussions": self._fresh_discussions(now, except_task),
+            "covered_topics": [{"topic": topic, "alert": latest} for topic in covered],
+            "already_told": told[:30],
             "reported_gaps": self.store.fetchall(
                 "SELECT title FROM reports WHERE kind='gap' AND created_at >= ? ORDER BY created_at DESC LIMIT 10",
                 (iso(now - REPORT_LOOKBACK_DAYS * 86400),),
             ),
         }
+
+    def _told_by_alerts(self) -> list[dict[str, Any]]:
+        """What earlier alerts cited, newest alert first, each with its topic: none of it is told again."""
+
+        told: list[dict[str, Any]] = []
+        for row in self.store.fetchall(
+            "SELECT thread_key, doc_ids_json FROM decisions WHERE kind='alert' AND outcome='said' ORDER BY created_at DESC"
+        ):
+            for doc_id in json.loads(row["doc_ids_json"]):
+                doc = self.index.get(doc_id)
+                if doc is not None:
+                    told.append({
+                        "id": doc_id, "title": doc.get("headline") or doc["title"],
+                        "topic": doc.get("topic_id") or "", "alert": row["thread_key"][len("alert"):],
+                    })
+        return told
+
+    def _fresh_discussions(self, now: float, except_task: str = "") -> list[dict[str, Any]]:
+        """What people wrote in the first whitelisted group since the previous issue was offered."""
+
+        previous = self.store.fetchone("SELECT MAX(created_ms) AS ms FROM tasks WHERE kind='alert' AND task_id <> ?", (except_task,))
+        since = previous["ms"] if previous and previous["ms"] else (now - ALERT_LOOKBACK_DAYS * 86400) * 1000
+        rows = self.store.fetchall(
+            "SELECT e.* FROM events e JOIN threads t ON t.thread_key=e.thread_key "
+            "WHERE e.chat_id=? AND e.is_bot=0 AND e.created_ms > ? AND t.anchor_idea_id IS NULL "
+            "ORDER BY e.created_ms DESC LIMIT ?",
+            (self.config.chat_whitelist[0], since, ALERT_DISCUSSION_MESSAGES),
+        )[::-1]
+        aliases: dict[str, str] = {}
+        messages = []
+        for row in rows:
+            aliases.setdefault(row["sender_id"], f"同事 {chr(ord('A') + len(aliases))}")
+            messages.append({"sender": aliases[row["sender_id"]], "text": row["text"][:200], "at": iso(row["created_ms"] / 1000)})
+        return messages
 
     def _issue_headline(self, issue_date: str) -> str:
         reader = read_json(self.root / "archive" / "issues" / issue_date / "reader.json", {})
@@ -739,12 +815,33 @@ class Engine:
 
     def _alert_errors(self, output: dict[str, Any], payload: dict[str, Any]) -> list[str]:
         errors: list[str] = []
-        shown = {doc["id"] for doc in [*(payload.get("items") or []), *(payload.get("judgements") or [])]}
+        shown = {doc["id"] for doc in [*(payload.get("items") or []), *(payload.get("judgements") or []), *(payload.get("ideas") or [])]}
         texts = [message["text"] for message in payload.get("discussions") or []]
+        told = {item["id"] for item in payload.get("already_told") or []}
+        covered = {item["topic"] for item in payload.get("covered_topics") or []}
+        by_topic: set[str] = set()
         for pick in output["picks"]:
             if pick["doc_id"] not in shown:
                 errors.append(f"doc_id is not from this issue: {pick['doc_id']}")
-            errors += self._framing_errors(pick["why"], pick["quote"], [self.index.get(pick["doc_id"])], texts)
+            if pick["doc_id"] in told:
+                errors.append(f"already told to the group: {pick['doc_id']}")
+            doc = self.index.get(pick["doc_id"])
+            if pick.get("source", "discussion") == "direction":
+                topic = (doc or {}).get("topic_id") or ""
+                if not topic:
+                    errors.append(f"a pick by direction must be a document with a topic: {pick['doc_id']}")
+                elif pick.get("topic") != topic:
+                    errors.append(f"topic is not the document's own: {pick.get('topic')!r}")
+                if topic in covered:
+                    errors.append(f"topic was covered by the previous alert: {topic}")
+                if topic in by_topic:
+                    errors.append(f"topic already used by another pick: {topic}")
+                by_topic.add(topic)
+                if doc is not None:
+                    for number in sorted(_numbers(pick["why"]) - _numbers(_published(doc))):
+                        errors.append(f"a number in the pick appears in no cited document: {number}")
+            else:
+                errors += self._framing_errors(pick["why"], pick.get("quote") or "", [doc] if doc else [], texts)
         return errors
 
     def _reject(self, task: dict[str, Any], policy: Policy, now: float) -> None:
@@ -846,9 +943,13 @@ class Engine:
 
     def _apply_alert(self, connection: Any, task: dict[str, Any], output: dict[str, Any], policy: Policy, now: float) -> dict[str, Any]:
         issue_date = task["thread_key"][len("alert:"):]
-        draft = compose_alert(
-            issue_date, [{"why": pick["why"], "doc": self.index.get(pick["doc_id"])} for pick in output["picks"]]
-        ) if output["picks"] else None
+        names = {topic["id"]: topic["name"] for topic in self._topics}
+        picks = []
+        for pick in output["picks"]:
+            doc = self.index.get(pick["doc_id"])
+            topic = (doc or {}).get("topic_id") or "" if pick.get("source") == "direction" else ""
+            picks.append({"why": pick["why"], "doc": doc, "topic": names.get(topic, topic)})
+        draft = compose_alert(issue_date, picks) if output["picks"] else None
         outcome = "silent"
         if draft is not None:
             if policy.proactive == "observe":

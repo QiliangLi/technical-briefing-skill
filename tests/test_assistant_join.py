@@ -472,13 +472,94 @@ def test_nothing_relevant_in_a_new_issue_means_no_message(world):
     assert world.apply(task, quiet) == {"ok": True, "outcome": "silent", "picks": 0} and world.outbox_rows() == []
 
 
-def test_an_alert_for_a_group_that_has_discussed_nothing_is_settled_without_a_session(world):
-    """Every pick must quote a message of the group; with none, silence is the only valid output."""
+def test_an_alert_is_offered_even_when_the_group_has_discussed_nothing(world):
+    """A quiet group is offered the issue along its directions and the ideas new in it: every issue is offered."""
 
-    assert world.engine.queue_alert("2026-10-01", world.now) is False
-    assert world.tasks(kind="alert") == [] and world.outbox_rows() == []
-    assert world.store.fetchone("SELECT outcome, act FROM decisions WHERE kind='alert'") == {"outcome": "silent", "act": "alert"}
-    assert world.engine.queue_alert("2026-10-01", world.now) is False  # settled once an issue
+    assert world.engine.queue_alert("2026-10-01", world.now) is True
+    payload = world.task_input(world.tasks(kind="alert")[0])
+    assert payload["format"] == 2 and payload["discussions"] == []
+    assert payload["covered_topics"] == [] and payload["already_told"] == [] and payload["directions"] == []
+    assert [idea["id"] for idea in payload["ideas"]] == ["idea:idea_c"] and payload["ideas"][0]["plain"] is None
+    assert (payload["items"][0]["topic"], payload["items"][0]["topic_name"]) == ("tpn", "tpn")  # no configured name: the id stands
+    assert world.engine.queue_alert("2026-10-01", world.now) is False  # once an issue
+
+
+def test_an_alert_ties_a_pick_only_to_what_was_said_since_the_previous_alert(world):
+    """Nobody spoke between two issues: the second one is not tied to the old question again."""
+
+    world.discuss([(ALICE, "KV cache 卸载之后吞吐怎么样")])
+    world.engine.queue_alert("2026-10-01", world.now)
+    first = world.tasks(kind="alert")[0]
+    assert [message["text"] for message in world.task_input(first)["discussions"]] == ["KV cache 卸载之后吞吐怎么样"]
+
+    world.publish("2026-10-20")
+    world.engine.queue_alert("2026-10-20", world.now)
+    second = world.tasks(kind="alert")[1]
+    assert world.task_input(second)["discussions"] == []
+    task = {"task_id": second["task_id"], "kind": "alert"}
+    stale = {"schema_version": 1, "_task": task, "picks": [{"doc_id": "item:" + "c" * 24, "quote": "KV cache 卸载", "why": "又是对着旧问题。"}]}
+    assert world.apply(second, stale)["errors"] == ["quote is not verbatim: 'KV cache 卸载'"]
+
+    world.advance(60)
+    world.discuss([(BOB, "那 SSD 上放冷的这部分呢")])
+    world.publish("2026-10-27")
+    world.engine.queue_alert("2026-10-27", world.now)
+    third = world.tasks(kind="alert")[1]  # the second one was refused and is no longer waiting
+    assert [message["text"] for message in world.task_input(third)["discussions"]] == ["那 SSD 上放冷的这部分呢"]
+
+
+def test_a_pick_by_direction_is_labelled_with_its_topic_and_an_idea_asks_for_a_verdict(world):
+    world.engine.queue_alert("2026-10-01", world.now)
+    task = world.tasks(kind="alert")[0]
+    pick = {"doc_id": "idea:idea_c", "source": "direction", "topic": "storage", "why": "这个想法说 HBF 也许能替代 SSD，请大家看看靠不靠谱。"}
+    assert world.apply(task, {"schema_version": 1, "_task": {"task_id": task["task_id"], "kind": "alert"}, "picks": [pick]})["outcome"] == "said"
+    world.flush()
+    lines = world.transport.sent[-1]["text"].split("\n")
+    assert lines[0] == "新一期日报（2026-10-01）里，你们关注的方向上有 1 条值得看："
+    assert lines[1] == "• 【storage】这个想法说 HBF 也许能替代 SSD，请大家看看靠不靠谱。"
+    assert lines[2].startswith("  💡 **HBF 能否替代 SSD**") and lines[-1] == "觉得有用点 👍，不相关点 👎"
+
+
+def test_a_mixed_alert_names_the_topic_of_a_direction_pick_only(world):
+    world.discuss([(ALICE, "KV cache 卸载之后吞吐怎么样")])
+    world.engine.queue_alert("2026-10-01", world.now)
+    task = world.tasks(kind="alert")[0]
+    tied = {"doc_id": "item:" + "a" * 24, "quote": "KV cache 卸载", "why": "命中之后吞吐能提升。"}
+    along = {"doc_id": "item:" + "b" * 24, "source": "direction", "topic": "tpn", "why": "按整负载调度光交换机能降低尾延迟。"}
+    output = {"schema_version": 1, "_task": {"task_id": task["task_id"], "kind": "alert"}, "picks": [tied, along]}
+    assert world.apply(task, output)["outcome"] == "said"
+    world.flush()
+    lines = world.transport.sent[-1]["text"].split("\n")
+    assert lines[0] == "新一期日报（2026-10-01）里有 2 条值得看："
+    assert lines[1] == "• 命中之后吞吐能提升。" and lines[3] == "• 【tpn】按整负载调度光交换机能降低尾延迟。"
+    assert lines[-1].startswith("  📄 **")  # no idea in it, so no call for a verdict
+    assert world.store.fetchone("SELECT doc_ids_json FROM decisions WHERE kind='alert'")["doc_ids_json"] == json.dumps(
+        ["item:" + "a" * 24, "item:" + "b" * 24]
+    )
+
+
+def test_the_door_refuses_what_would_repeat_an_old_topic(world):
+    """Told before, a second pick on one topic, a topic the previous alert covered: each is refused."""
+
+    payload = {
+        "items": [{"id": "item:" + "a" * 24}, {"id": "item:" + "b" * 24}], "judgements": [], "ideas": [{"id": "idea:idea_c"}], "discussions": [],
+        "covered_topics": [{"topic": "storage", "alert": "2026-10-01"}],
+        "already_told": [{"id": "item:" + "b" * 24, "title": "", "topic": "tpn", "alert": "2026-10-01"}],
+    }
+
+    def pick(suffix: str, topic: str) -> dict[str, str]:
+        return {"doc_id": "item:" + suffix * 24, "source": "direction", "topic": topic, "why": "这条讲的是新做法。"}
+
+    repeats = {"picks": [pick("a", "tpn"), pick("b", "tpn"), {"doc_id": "idea:idea_c", "source": "direction", "topic": "storage", "why": "请大家看看。"}]}
+    assert world.engine._alert_errors(repeats, payload) == [
+        "already told to the group: item:" + "b" * 24,
+        "topic already used by another pick: tpn",
+        "topic was covered by the previous alert: storage",
+    ]
+    wrong_topic = {"picks": [pick("a", "storage")]}
+    assert world.engine._alert_errors(wrong_topic, payload) == ["topic is not the document's own: 'storage'"]
+    with_number = {"picks": [{"doc_id": "item:" + "a" * 24, "source": "direction", "topic": "tpn", "why": "吞吐提升了 3 倍。"}]}
+    assert world.engine._alert_errors(with_number, payload) == ["a number in the pick appears in no cited document: 3"]
 
 
 def test_an_alert_is_matched_against_its_own_groups_discussions_only(world):

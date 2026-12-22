@@ -66,3 +66,4 @@ These files define durable interfaces and quality rules. Prompt and schema detai
 - [Implemented talk addressed to the Feishu group assistant](history/designs/2026-12-14-group-assistant-talk-addressed-to-the-assistant.md)
 - [Implemented wordless messages and dated context for the Feishu group assistant](history/designs/2026-12-14-group-assistant-wordless-messages-and-dated-context.md)
 - [Implemented where the Feishu group assistant places a contribution](history/designs/2026-12-15-group-assistant-contribution-placement.md)
+- [Implemented where the Feishu group assistant's new-issue alert comes from](history/designs/2026-12-22-group-assistant-alert-sources.md)
