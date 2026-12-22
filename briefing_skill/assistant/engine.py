@@ -30,6 +30,7 @@ from .constants import (
     ALERT_DISCUSSION_MESSAGES,
     ALERT_INPUT_FORMAT,
     ALERT_LOOKBACK_DAYS,
+    ALERT_RECENT_COVERAGE,
     CONTEXT_MAX_AGE_SECONDS,
     CONTEXT_NEIGHBOURS,
     CONTRIBUTE_CANDIDATES,
@@ -515,12 +516,12 @@ class Engine:
         return rebuilt
 
     def _alert_payload(self, issue_date: str, now: float, *, except_task: str = "") -> dict[str, Any]:
-        """A new issue beside what the group has said since the previous issue was offered.
+        """A new issue beside what the group has said since the previous alert was queued.
 
         Only the group the alert goes to: what was said in another group is not this group's to be
-        told. A message ties a pick to the group only until the next issue is offered, so a quiet
+        told. A message ties a pick to the group only until the next alert is queued, so a quiet
         group is not told about one old topic for good; the rest comes from the issue along the
-        briefing's own topics, never one the previous alert covered.
+        briefing's own topics, never one a recent alert covered.
         """
 
         names = {topic["id"]: topic["name"] for topic in self._topics}
@@ -543,11 +544,6 @@ class Engine:
                 plain = drafts.get(doc["id"][len("idea:"):]) or {}
                 ideas.append({**scoped(doc), "plain": {key: plain.get(key, "") for key in ("headline", "summary")} if plain else None})
         told = self._told_by_alerts()
-        latest = told[0]["alert"] if told else ""
-        covered: list[str] = []
-        for item in told:
-            if item["alert"] == latest and item["topic"] and item["topic"] not in covered:
-                covered.append(item["topic"])
         return {
             "format": ALERT_INPUT_FORMAT,
             "issue": {"date": issue_date, "headline": self._issue_headline(issue_date)},
@@ -563,13 +559,32 @@ class Engine:
                 for topic in self._topics
             ],
             "discussions": self._fresh_discussions(now, except_task),
-            "covered_topics": [{"topic": topic, "alert": latest} for topic in covered],
+            "covered_topics": self._covered_topics(told),
             "already_told": told[:30],
             "reported_gaps": self.store.fetchall(
                 "SELECT title FROM reports WHERE kind='gap' AND created_at >= ? ORDER BY created_at DESC LIMIT 10",
                 (iso(now - REPORT_LOOKBACK_DAYS * 86400),),
             ),
         }
+
+    @staticmethod
+    def _covered_topics(told: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """The topics of the last two alerts, each with the alert that cited it.
+
+        One subject spreads over several topics, and one alert rarely covers all of them, so the
+        alerts before the previous one count too: only then does a quiet group see the subject change.
+        """
+
+        covered: list[dict[str, Any]] = []
+        alerts: list[str] = []
+        for item in told:
+            if item["alert"] not in alerts:
+                alerts.append(item["alert"])
+            if len(alerts) > ALERT_RECENT_COVERAGE or not item["topic"]:
+                continue
+            if item["topic"] not in {entry["topic"] for entry in covered}:
+                covered.append({"topic": item["topic"], "alert": item["alert"]})
+        return covered
 
     def _told_by_alerts(self) -> list[dict[str, Any]]:
         """What earlier alerts cited, newest alert first, each with its topic: none of it is told again."""
@@ -583,7 +598,7 @@ class Engine:
                 if doc is not None:
                     told.append({
                         "id": doc_id, "title": doc.get("headline") or doc["title"],
-                        "topic": doc.get("topic_id") or "", "alert": row["thread_key"][len("alert"):],
+                        "topic": doc.get("topic_id") or "", "alert": row["thread_key"][len("alert:"):],
                     })
         return told
 
@@ -833,7 +848,7 @@ class Engine:
                 elif pick.get("topic") != topic:
                     errors.append(f"topic is not the document's own: {pick.get('topic')!r}")
                 if topic in covered:
-                    errors.append(f"topic was covered by the previous alert: {topic}")
+                    errors.append(f"topic was covered by a recent alert: {topic}")
                 if topic in by_topic:
                     errors.append(f"topic already used by another pick: {topic}")
                 by_topic.add(topic)

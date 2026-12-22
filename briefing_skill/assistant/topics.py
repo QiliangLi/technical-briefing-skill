@@ -13,12 +13,16 @@ import yaml
 
 
 def load_topics(root: Path) -> list[dict[str, Any]]:
-    """Every topic with its one-line scope and its directions' search terms."""
+    """Every topic with its one-line scope and its directions' search terms.
+
+    A file either lists its topics under ``topics`` or holds one topic under ``topic``.
+    """
 
     topics: list[dict[str, Any]] = []
     for path in sorted((root / "config").glob("topics*.yaml")):
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-        for topic in data.get("topics") or []:
+        single = data.get("topic")
+        for topic in data.get("topics") or ([single] if isinstance(single, dict) else []):
             topics.append(
                 {
                     "id": str(topic.get("id") or ""),

@@ -10,7 +10,12 @@ import pytest
 from assistant_support import ALICE, BASE, BOT, CHAT, FakeTransport, World
 from briefing_skill.assistant import lark
 from briefing_skill.assistant import service as service_module
-from briefing_skill.assistant.constants import INDEX_RETRY_SECONDS, MEMBERS_REFRESH_SECONDS, TICK_FAILURE_LIMIT
+from briefing_skill.assistant.constants import (
+    ALERT_INPUT_FORMAT,
+    INDEX_RETRY_SECONDS,
+    MEMBERS_REFRESH_SECONDS,
+    TICK_FAILURE_LIMIT,
+)
 from briefing_skill.assistant.retrieval import LexicalIndex
 from briefing_skill.assistant.service import AlreadyRunning, Service, overview, request_stop, self_check
 from briefing_skill.assistant.timeutil import iso
@@ -489,7 +494,7 @@ def test_an_alert_left_waiting_by_an_older_version_is_rebuilt_when_the_process_s
     service._open()
     try:
         payload = world.task_input(task)
-        assert payload["format"] == 2 and "ideas" in payload and "covered_topics" in payload
+        assert payload["format"] == ALERT_INPUT_FORMAT and "ideas" in payload and "covered_topics" in payload
         assert [message["text"] for message in payload["discussions"]] == ["KV cache 卸载之后吞吐怎么样"]
         assert service.engine.refresh_alerts() == 0  # current already
         assert world.tasks(kind="alert") == [task]  # the same ID and deadline

@@ -12,6 +12,7 @@ from assistant_support import ALICE, BOB, BOT, CHAT, SITE, World
 from briefing_skill.assistant import feedback, outbox, tasks
 from briefing_skill.assistant.engine import Engine
 from briefing_skill.assistant.constants import (
+    ALERT_INPUT_FORMAT,
     BREAKER_LIMIT,
     CLUSTER_MAX_GAP_SECONDS,
     DEBOUNCE_SECONDS,
@@ -24,6 +25,7 @@ from briefing_skill.assistant.policy import Policy
 from briefing_skill.assistant.replies import compose_answer, within_limit
 from briefing_skill.assistant.store import Store
 from briefing_skill.assistant.timeutil import iso
+from briefing_skill.assistant.topics import load_topics
 
 KV = [(ALICE, "KV cache 卸载到内存的方案怎么做"), (BOB, "有没有人做过分层卸载"), (ALICE, "我记得有篇讲 CXL 内存池的")]
 SMALL_TALK = [(ALICE, "午饭吃什么"), (BOB, "楼下那家面馆"), (ALICE, "走吧")]
@@ -477,7 +479,7 @@ def test_an_alert_is_offered_even_when_the_group_has_discussed_nothing(world):
 
     assert world.engine.queue_alert("2026-10-01", world.now) is True
     payload = world.task_input(world.tasks(kind="alert")[0])
-    assert payload["format"] == 2 and payload["discussions"] == []
+    assert payload["format"] == ALERT_INPUT_FORMAT and payload["discussions"] == []
     assert payload["covered_topics"] == [] and payload["already_told"] == [] and payload["directions"] == []
     assert [idea["id"] for idea in payload["ideas"]] == ["idea:idea_c"] and payload["ideas"][0]["plain"] is None
     assert (payload["items"][0]["topic"], payload["items"][0]["topic_name"]) == ("tpn", "tpn")  # no configured name: the id stands
@@ -554,12 +556,41 @@ def test_the_door_refuses_what_would_repeat_an_old_topic(world):
     assert world.engine._alert_errors(repeats, payload) == [
         "already told to the group: item:" + "b" * 24,
         "topic already used by another pick: tpn",
-        "topic was covered by the previous alert: storage",
+        "topic was covered by a recent alert: storage",
     ]
     wrong_topic = {"picks": [pick("a", "storage")]}
     assert world.engine._alert_errors(wrong_topic, payload) == ["topic is not the document's own: 'storage'"]
     with_number = {"picks": [{"doc_id": "item:" + "a" * 24, "source": "direction", "topic": "tpn", "why": "吞吐提升了 3 倍。"}]}
     assert world.engine._alert_errors(with_number, payload) == ["a number in the pick appears in no cited document: 3"]
+
+
+def test_the_topics_of_the_last_two_alerts_are_left_alone():
+    """One subject spreads over several topics and one alert rarely covers all of them."""
+    told = [
+        {"id": "d1", "topic": "tpn", "alert": "2026-10-27"},
+        {"id": "d2", "topic": "kv", "alert": "2026-10-27"},
+        {"id": "d3", "topic": "tpn", "alert": "2026-10-20"},
+        {"id": "d4", "topic": "storage", "alert": "2026-10-20"},
+        {"id": "d5", "topic": "dpu", "alert": "2026-10-13"},
+    ]
+    assert Engine._covered_topics(told) == [
+        {"topic": "tpn", "alert": "2026-10-27"},
+        {"topic": "kv", "alert": "2026-10-27"},
+        {"topic": "storage", "alert": "2026-10-20"},
+    ]
+
+
+def test_every_configured_topic_is_read_whether_a_file_lists_topics_or_holds_one(tmp_path):
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config" / "topics.yaml").write_text(
+        "topics:\n  - id: tpn\n    name: 状态感知网络\n    directions:\n      - id: kv\n        name: KV 传输\n", encoding="utf-8"
+    )
+    (tmp_path / "config" / "topics-frontier.yaml").write_text(
+        "topic:\n  id: frontier_exploration\n  name: 边界探索\n  directions:\n  - id: systems\n    name: 系统机制迁移\n", encoding="utf-8"
+    )
+    topics = load_topics(tmp_path)
+    assert [(topic["id"], topic["name"]) for topic in topics] == [("frontier_exploration", "边界探索"), ("tpn", "状态感知网络")]
+    assert [direction["id"] for direction in topics[0]["directions"]] == ["systems"]
 
 
 def test_an_alert_is_matched_against_its_own_groups_discussions_only(world):
