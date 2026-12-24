@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_3d563edca904cbcaab23",
+  "identity": {
+    "problem_key": "recovery_comparison_score_rule_reversal",
+    "mechanism_key": "lambda_flip_sensitivity_audit",
+    "target_key": "agent_recovery_method_selection"
+  },
+  "idea_type": "solution_concept",
+  "title": "用scorer规则分类与λ*翻转点审计加固自研Agent恢复方法比较结论",
+  "problem": "Agent恢复方法的比较结论会被未声明的评分规则悄然决定：同一批运行把恢复调用计入或剔除成本即反转推荐，修复成功在按调用计分的规则下反被判错；比较前若不声明成功判定与成本交换率，方法选型实际上由scorer实现细节决定。",
+  "hypothesis": "对任一Agent恢复方法比较，只需读scorer源码对成功判定做α分类（是否计入恢复调用、成本交换率λ如何取值），并对已有结果表按两行直接计算λ*翻转点与凸包，就能在不重跑任何模型调用的情况下给出结论的翻转敏感区间，并预先标出哪些价格窗口内推荐不稳定。",
+  "mechanism": "评分干预式审计：任务与恢复动作的运行数据不变，仅切换评分口径（计入/剔除恢复调用、不同λ）重算结果表；λ*翻转点由结果表两行解析计算；比较报告必须附α分类与交换率声明，翻转面板以凸包标注。",
+  "expected_effect": "自研Agent评测的恢复方法结论可复核且口径显式；价格窗口内的不稳定推荐被提前标出而非事后发现；审计数天内完成、零额外模型调用成本。",
+  "topic_ids": [
+    "frontier_exploration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "3daaa1f259a00ddd5ce357c4",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.34839v1"
+      ],
+      "reason": "主证据：50,050 episodes上仅切换是否计入恢复调用这一评分干预，四种精度–成本权衡在16个面板中11个换推荐、修复成功在按调用计分下反被判错，且λ*翻转点可由结果表两行直接算出、无需重跑；清空一半工具返回使准确率从0.900跌至0.2625进一步说明结果表对判定口径高度敏感。boundary明示α=1实测仅建立在BFCL-HO一个基准族、其余规则靠读代码分类、交换率窗口引自已发表指标。"
+    },
+    {
+      "item_id": "25f9293092e523031cd5aa2c",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.32483v1"
+      ],
+      "reason": "问题面支持（inferred）：52168条轨迹、111个设置的模型×harness交叉评测证明换harness即可在同一基准反转模型排名，评测口径是被量化的一阶因素；该证据处在harness层而非评分规则层、未检验评分干预，但与本方案同属'比较结论依赖评测口径'的问题族，支撑把口径声明前置于方法比较。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "α=1的实测仅在BFCL-HO一个基准族验证，α分类在多基准、多scorer实现上的判定一致率未测",
+    "λ*交换率窗口引自已发表指标而非受控声明，自研场景的交换率取值依据未定",
+    "清空工具返回导致的准确率骤降（0.900→0.2625）与评分规则敏感性在同一结果表上如何区分归因未测"
+  ],
+  "validation_plan": {
+    "mode": "data_analysis",
+    "minimal_model": "取自有Agent评测的一批已有运行结果表与scorer源码，做α分类并计算λ*翻转点，全程不重跑模型调用。",
+    "inputs": [
+      "自有评测的scorer源码",
+      "同批运行的任务级成功/失败与成本记录",
+      "至少两套候选成功判定（计入/剔除恢复调用）与两档以上成本交换率"
+    ],
+    "baselines": [
+      "单一固定评分规则下的原始推荐结论",
+      "交换率在宽窗口均匀采样时的推荐分布"
+    ],
+    "metrics": [
+      "换推荐面板占比",
+      "λ*翻转点落入常用价格窗口的比例",
+      "α分类与scorer实际行为的一致率"
+    ],
+    "support_criteria": [
+      "至少一个常用价格窗口内推荐随口径翻转，且审计在比较前即标出该窗口"
+    ],
+    "reject_criteria": [
+      "全部面板对计入/剔除恢复调用不敏感，或α分类无法从scorer源码可靠判定"
+    ],
+    "limitations": [
+      "翻转实测证据限于单一基准族（BFCL-HO）",
+      "交换率窗口引自外部已发表指标"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "idea_3d563edca904cbcaab23_created_2026-12-23",
+      "issue_date": "2026-12-23",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "3daaa1f259a00ddd5ce357c4实测同一批运行仅切换评分口径即反转恢复方法推荐且λ*可由结果表离线计算，25f9293092e523031cd5aa2c从harness层佐证评测口径是被量化的一阶因素；两者均指向'比较前声明成功判定与交换率'，据此立此方案：以scorer规则分类与λ*翻转点审计加固自有恢复方法比较。",
+      "evidence_item_ids": [
+        "3daaa1f259a00ddd5ce357c4",
+        "25f9293092e523031cd5aa2c"
+      ]
+    }
+  ]
+}

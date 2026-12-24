@@ -472,6 +472,14 @@
         "https://arxiv.org/abs/2612.05921v1"
       ],
       "reason": "XPool把GPU与DRAM主KV做成不相交零冗余副本、令牌级管理压进decode CUDA图并用pause gate保护D2H写回与RDMA共用的上行：四组合活跃decode batch 2.40–3.44倍、饱和吞吐升42.0%–62.6%、3P1D下再增14%——把『传输与计算共链路时的带宽仲裁』做成显式调度资源的单节点实例，可作传输代价建模的上行链约束输入；收益限DSA模型、仅单节点、未报TTFT/TPOT与尾延迟。"
+    },
+    {
+      "item_id": "530b11a752cb64949cdc037d",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.31839v1"
+      ],
+      "reason": "Portix把运行时迁移的KV全量传完再接管解码（32K请求在Llama-3.3-70B上约16.7秒）改为按注意力加权覆盖率0.7选关键KV块先传、目的端到达即恢复解码、其余后台refill并增量释放源端内存：Qwen2.5-32B上handoff时延较Llumnix最多降6.89倍、迁移期KV占用降约30%——为必要KV优先传输分支补上运行时迁移场景的实例级量化，并把源端内存增量释放纳入迁移调度收益；收益依赖长上下文请求与TiDEX选请求、不用TiDEX强制迁移会致质量下降、在线仅迁1.0–1.2%请求。"
     }
   ],
   "evidence_against": [],
@@ -484,7 +492,8 @@
     "换介质路线（TraCT以CXL共享内存统一KV交接与前缀复用，1P1D 100并发平均TTFT 422ms对LMCache 1086ms）在多P多D、共享介质不可达或CPU侧带宽（10.1GB/s）饱和时相对网络传输的交叉点位置未知。",
     "BRACE的44.8 Gb/s传输-修复门限来自多智能体消息级KV复用的微基准或投影，在多租户、不同修复预算与真实跨节点链路下门限如何移动未验证。",
     "表征选择与投毒守卫作为传输-修复定价的新维度未验证：LatentJoin实测展开式修复放大流量8.89倍、压缩latent空间修复加谱守卫0.335Gbps两节点端到端快10.41倍且投毒成功率降到0，但限于16头单模型两节点、6K上下文触发分页、白盒投影攻击未测；表征选择如何移动BRACE的44.8 Gb/s门限、投毒守卫成本如何进入调度目标均无数据。",
-    "带宽解析上限（IBM：超过可缓存prefill体量不再改善延迟）与实测拷贝粒度/滞留成本（限于单节点域内）如何在跨节点RDMA与多租户并发下联合进入传输-重算定价未验证。"
+    "带宽解析上限（IBM：超过可缓存prefill体量不再改善延迟）与实测拷贝粒度/滞留成本（限于单节点域内）如何在跨节点RDMA与多租户并发下联合进入传输-重算定价未验证。",
+    "迁移请求选择与渐进恢复的质量边界：Portix收益依赖TiDEX选请求、强制迁移致质量下降，无TiDEX类选择器时渐进迁移的适用范围未量化。"
   ],
   "validation_plan": {
     "mode": "simulation",
@@ -520,7 +529,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-08-02",
-  "last_updated_issue": "2026-12-21",
+  "last_updated_issue": "2026-12-23",
   "decision_log": [
     {
       "event_id": "idea_decision_4f7da6ed9342bd9a8339",
@@ -847,6 +856,17 @@
         "77d66d17664767c810a1b117",
         "3e3505df84a631e2fed575a6",
         "3d60f5452d9f07a9ab664b60"
+      ]
+    },
+    {
+      "event_id": "idea_decision_2af183489d77d31decfd",
+      "issue_date": "2026-12-23",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增运行时迁移按覆盖率阈值先传关键KV子集、到达即恢复解码的实例级量化（Portix，handoff时延较Llumnix最多降6.89倍）：必要KV优先传输分支扩展到服务迁移场景；状态保持observing，无TiDEX类选择器时渐进迁移的质量边界未量化。",
+      "evidence_item_ids": [
+        "530b11a752cb64949cdc037d"
       ]
     }
   ]

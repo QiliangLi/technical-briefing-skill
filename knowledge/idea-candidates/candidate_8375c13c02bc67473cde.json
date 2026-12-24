@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_8375c13c02bc67473cde",
+  "identity": {
+    "problem_key": "cross_model_kv_migration_receiver_only_repair_sender_idle",
+    "mechanism_key": "per_layer_route_selection_compute_network_coscheduling",
+    "target_key": "cross_model_kv_migration_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "跨模型KV迁移按层在直接复用、发送端投影、接收端投影与接收端重算四路线中选择：发送端GPU、网络与接收端GPU统一协同调度替代接收端单侧修复降低受限带宽迁移时延",
+  "problem": "跨模型KV迁移现有方法只在接收端修复缓存：发送端GPU算力闲置，修复传输受带宽约束时TTFT甚至高于全量重算，带宽受限场景下迁移失去意义。",
+  "hypothesis": "若把发送端GPU、网络与接收端GPU纳入统一协同调度，并按层在直接复用、发送端投影、接收端投影与接收端重算四条执行路线中选择（离线规划经约2%任务分抽样验证后执行），则跨模型KV迁移时延在受限带宽下可稳定低于全量重算，且任务分损失可控。",
+  "mechanism": "迁移前按模型对离线规划每层的执行路线：KV可直接对齐则直传复用，否则按发送端与接收端算力、带宽与精度代价在发送端投影、接收端投影与接收端重算间选择；规划经小比例（约2%）任务分抽样验证后执行，运行时统一调度器协同发送端计算、网络传输与接收端计算/修复，使投影与传输重叠，替代接收端串行修复。",
+  "target": "跨模型KV迁移（异构模型对、多节点serving）的迁移规划与计算-网络协同执行层",
+  "expected_effect": "100Gbps下九个模型对的TTFT较全量重算降51.2%–86.7%，吞吐达2.1–7.6倍，任务分至多损失2.1%（两节点16卡A100、最高400Gbps测试床口径），带宽越受限收益越大。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-23",
+    "rationale": "单条已发布记录（Handoff，arXiv:2612.34363）同时给出问题（跨模型KV迁移接收端单侧修复浪费发送端算力且受限带宽下TTFT反超全量重算）、机制（按层四路线选择加发送端-网络-接收端协同调度）、目标（跨模型KV迁移执行层）与可检验效应（TTFT、吞吐、任务分），单证据Direct模式立案。"
+  },
+  "evidence": [
+    {
+      "item_id": "aa9b301b989ead71c497a547",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.34363v1"
+      ],
+      "reason": "Handoff把发送端GPU、网络与接收端GPU纳入跨模型KV迁移的统一协同调度，按层在直接复用、发送端投影、接收端投影与接收端重算四路线中选择，离线规划经约2%任务分验证后执行；100Gbps下九个模型对TTFT较全量重算降51.2%–86.7%、吞吐2.1–7.6倍、任务分损失至多2.1%，为本候选的问题、机制与预期效应提供已发布依据。",
+      "independence_group": "arxiv:2612.34363"
+    }
+  ],
+  "evidence_item_ids": [
+    "aa9b301b989ead71c497a547"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.34363v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.34363"
+  ],
+  "unknowns": [
+    "发送端投影与接收端投影（或重算）的代价权衡随带宽与模型对差异（层数、KV头数、头维度）如何翻转，证据只覆盖测试床九个模型对",
+    "新模型对需离线剖析（70B约20分钟），剖析与规划开销在模型频繁更换或在线多模型池场景下是否可摊薄未验证",
+    "任务分至多损失2.1%的口径来自其基准任务，长上下文与多轮会话下的质量边界未知",
+    "两节点16卡A100测试床之外的多节点并发迁移流争用下，统一协同调度收益是否保持"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在两节点GPU测试床（或带真实传输计时的仿真器）上选取至少两组异构模型对，实现按层四路线选择的离线规划器与发送端-网络-接收端协同调度，对照全量重算与接收端单侧修复基线测TTFT、吞吐与任务分。",
+    "inputs": [
+      "至少两组异构模型对及KV布局差异（层数、KV头数、头维度）",
+      "带宽扫描（如25–400Gbps）",
+      "长上下文请求与任务分评测集",
+      "离线剖析所得逐层路线代价表"
+    ],
+    "baselines": [
+      "接收端单侧修复（现有方法）",
+      "全量重算（不做迁移）",
+      "固定单一路线（始终发送端投影或始终接收端重算）"
+    ],
+    "metrics": [
+      "TTFT",
+      "吞吐",
+      "任务分/输出质量",
+      "离线剖析与规划开销"
+    ],
+    "support_criteria": [
+      "受限带宽档位下TTFT稳定低于全量重算，且任务分损失控制在约2%档",
+      "带宽越受限收益越大的趋势成立且跨模型对保持"
+    ],
+    "reject_criteria": [
+      "发送端投影计算或离线剖析规划开销吞没收益，TTFT不低于接收端单侧修复",
+      "任务分损失超过可接受阈值且随模型对差异放大"
+    ],
+    "limitations": [
+      "公开结果来自两节点16卡A100测试床，多节点并发迁移与真实集群调度器交互未覆盖",
+      "任务分口径依赖其基准任务，长会话质量漂移未测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct单证据候选：记录完整给出问题、机制、目标与可检验效应，但仅arXiv:2612.34363一个独立来源组，缺独立支持，且适用边界（离线剖析成本、模型对覆盖、多节点并发争用）未经第二来源印证，故deferred；身份与潜空间映射刷新调度（candidate_7d4c5b213d117cba4697/idea_7d4c5b213d117cba4697）、翻译KV步间预算传输（candidate_d0e759dc8b67519bcfab）、传输/重算/就地选择（idea_f7841984fcce6a274881）含义均不同。",
+  "related_candidate_ids": [
+    "candidate_d0e759dc8b67519bcfab",
+    "candidate_7d4c5b213d117cba4697"
+  ],
+  "related_idea_ids": [
+    "idea_7d4c5b213d117cba4697",
+    "idea_f7841984fcce6a274881"
+  ],
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_8375c13c02bc67473cde",
+      "issue_date": "2026-12-23",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Direct单证据候选：记录完整给出问题、机制、目标与可检验效应，但仅arXiv:2612.34363一个独立来源组，缺独立支持，且适用边界（离线剖析成本、模型对覆盖、多节点并发争用）未经第二来源印证，故deferred；身份与潜空间映射刷新调度（candidate_7d4c5b213d117cba4697/idea_7d4c5b213d117cba4697）、翻译KV步间预算传输（candidate_d0e759dc8b67519bcfab）、传输/重算/就地选择（idea_f7841984fcce6a274881）含义均不同。",
+      "evidence_item_ids": [
+        "aa9b301b989ead71c497a547"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

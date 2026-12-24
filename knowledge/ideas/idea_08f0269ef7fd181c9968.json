@@ -120,6 +120,14 @@
         "https://arxiv.org/abs/2612.26085v1"
       ],
       "reason": "EvoDP在decode实例内把前缀亲和与KV容量联合调度：controller在KV分配前按全冷启动足迹准入、亲和键至多绑定两个preferred rank、久等轮次超时后溢出到空闲rank，GLM-5.3与40块H200生产trace回放中逻辑KV流量较Token基线降45.6%、TTFT p99较SMG降44.6%——直接支持『路由与放置共享前缀状态、按前缀归并请求以提高复用』的机制前提，并补上热度必须受容量约束的调度形状：贪婪前缀亲和耗尽热门rank KV内存推高尾延迟，亲和预算须与复制预算一样成为一阶输入；但属实例内rank调度而非跨节点复制、仅验证单个16-rank实例、负载为私有trace样本、队头保护有锁死目标rank缺陷。"
+    },
+    {
+      "item_id": "c8cf662e483148412dbf5cf3",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.35240v1"
+      ],
+      "reason": "StarInfer把同模型多副本各自独立缓存改为机架级池化去重：中央目录记录跨副本KV与前缀位置供直接取回、按复用边界打分逐出、拷贝按截止时间分块并让all-reduce优先于大块传输，GB200机架NarrativeQA峰值吞吐达最优基线5.5–6.5×（GB300约2.5×）、prompt命中率96–99%——支持KV作为有目录的可寻址共享对象、路由读同一放置状态的机制前提，并把去重（而非复制）作为共享对象预算的另一形态；增益以工作集超出副本GPU加主机内存为前提且限机架内，跨机架目录一致性与拷贝成本无数据。"
     }
   ],
   "evidence_against": [],
@@ -130,7 +138,8 @@
     "在线到达、共享同一前缀的请求不预先已知时，按前缀热度归并或共置请求能拿到多少共享收益：Parallel Prompting较原生SGLang快3.7至6.0倍以共享文档请求预先已知的离线批量为前提。",
     "单机驱逐信号外推为跨节点复制触发输入的有效性无数据：Contexture按共享KV池压力与前缀驻留决定驱逐、SLO内吞吐较基线最优者高20-73%，但实验均为单GPU、无多节点或网络侧验证。",
     "共享介质池（CXL）与热度驱动的网络复制在何种负载与规模下互优：TraCT的CXL池限于机架级且CPU侧带宽10.1GB/s，热度复制面向的跨机架与广域场景它不覆盖。",
-    "亲和键绑定数量上限（EvoDP至多两个preferred rank）与复制因子、复制预算的对应关系：实例内亲和上限外推为跨节点复制因子与放置预算输入的有效性无数据。"
+    "亲和键绑定数量上限（EvoDP至多两个preferred rank）与复制因子、复制预算的对应关系：实例内亲和上限外推为跨节点复制因子与放置预算输入的有效性无数据。",
+    "机架内池化去重与中央目录（StarInfer）外推到跨机架多租户时的目录一致性与跨节点拷贝成本无数据。"
   ],
   "validation_plan": {
     "mode": "simulation",
@@ -167,7 +176,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-08-10",
-  "last_updated_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-23",
   "decision_log": [
     {
       "event_id": "idea_decision_fd86a73915d0aa587361",
@@ -300,6 +309,17 @@
       "reason": "新增前缀亲和的容量约束实证（EvoDP：贪婪亲和耗尽热门rank KV内存推高尾延迟，按KV容量准入加至多两个preferred rank亲和加超时溢出使生产回放逻辑KV流量降45.6%、TTFT p99较SMG降44.6%）：支持路由与放置共享前缀状态的前提并给热度复制补上容量准入与溢出出口的调度形状；状态保持observing，跨节点复制、多节点放置与网络侧机制的收益仍无数据。",
       "evidence_item_ids": [
         "4172649cc015d0d86deb61f8"
+      ]
+    },
+    {
+      "event_id": "idea_decision_1b8fc58294132c3961b2",
+      "issue_date": "2026-12-23",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增机架级跨副本KV池化去重与中央目录直接取回的实测（StarInfer，峰值吞吐达最优基线5.5–6.5×）：共享可寻址对象路线获得去重形态的机架级实例；状态保持observing，跨机架多租户下的目录一致性与拷贝成本仍无数据。",
+      "evidence_item_ids": [
+        "c8cf662e483148412dbf5cf3"
       ]
     }
   ]

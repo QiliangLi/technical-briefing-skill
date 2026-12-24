@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_3359e3a64cf67841030c",
+  "identity": {
+    "problem_key": "large_batch_kv_retrieval_on_decode_critical_path",
+    "mechanism_key": "batch_shared_fixed_stride_reuse",
+    "target_key": "large_batch_long_context_decode_speedup"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "大批次长上下文解码批内共享固定步长 KV 复用假设",
+  "problem": "检索式 KV 卸载在长上下文（60K 级）、同步大批次解码下逐步 KV 检索占解码临界路径 68.3%–77.1%；逐请求自适应复用因各请求纠正时机不对齐而失效，批次越大同步停顿越重，卸载收益被调度方式吃掉。",
+  "hypothesis": "让批内所有请求共享固定检索步长（每 s 步检索一次、默认 s=2，中间步全批复用 GPU 驻留工作集、跳过选择/传输/同步停顿），能否在自有大批次长上下文解码负载上获得同量级加速（参照对 ShadowKV 34.4%–66.0%、六配置全部为正）且精度代价控制在 1–2 分（参照 s=2 降 0.80/1.44 分）？若自有负载的 token 重要性漂移快于受测模型、s=2 精度损失超容忍，或吞吐瓶颈在注意力计算而非检索同步，则应回到逐请求自适应或更小步长并接受吞吐损失。",
+  "mechanism": "把『何时检索、检索什么』从逐请求决策改为批级决策：每 s 步一次全批检索刷新 GPU 驻留工作集，中间步注意力与 FFN 照常执行、全批复用同一工作集，选择、传输与同步停顿次数随步长缩减。",
+  "expected_effect": "同批次对检索式卸载基线提速 30%–60% 量级且配置全正；长上下文检索精度（RULER 128K 口径）保持全场最高水平（参照 86.05%）；步长翻倍引入约 1 分精度代价，批量越大相对收益越明显。",
+  "evidence_for": [
+    {
+      "item_id": "f1b7bd539ac8b18597813c26",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.35527v1"
+      ],
+      "reason": "直接证据：StrideKV 让批内请求共享固定检索步长（默认 s=2），中间步全批复用 GPU 驻留工作集，对 ShadowKV 同批次提速 34.4%–66.0%、六配置全部为正、128K RULER 86.05% 为全场最高；边界：s=2 在 GLM-4-9B-1M 与 Llama-3.1-8B 上分别降 0.80 与 1.44 个百分点，步长有精度代价。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "自有负载 token 重要性漂移速度与最优步长的关系",
+    "注意力算力为瓶颈的负载下固定步长收益缩水幅度",
+    "与时序预取通道（56b69243c1dcf4c051e4d398 口径）的叠加效果",
+    "批内请求上下文长度差异大时共享步长的公平性与精度方差",
+    "与稀疏检索命中率口径的交互（复用步内跳过的检索对精度的影响）"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单卡/单节点 GPU＋CPU 卸载分层，8B 级模型复现 60K/128K 长上下文解码口径",
+    "inputs": [
+      "上下文 32K/60K/128K 与批量 8/16/32 阶梯",
+      "检索步长 s∈{1,2,4} 扫描",
+      "自有长上下文负载轨迹"
+    ],
+    "baselines": [
+      "逐请求自适应检索复用",
+      "ShadowKV 口径检索式卸载",
+      "无复用逐步检索"
+    ],
+    "metrics": [
+      "每步解码时延与吞吐",
+      "同步停顿占解码时间比例",
+      "RULER/LongBench 任务分"
+    ],
+    "support_criteria": [
+      "同批次较检索式基线提速≥30%",
+      "精度下降≤1.5 分",
+      "同步停顿占比显著下降且配置全正"
+    ],
+    "reject_criteria": [
+      "精度下降>2 分",
+      "提速<10%",
+      "小批量与大批量收益无差异（说明瓶颈不在检索同步）"
+    ],
+    "limitations": [
+      "原证据限同步大批次与两模型口径",
+      "变长批内请求场景未覆盖",
+      "精度口径以 RULER 为主，逐字密集任务未测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_b238f552166029e541ed",
+      "issue_date": "2026-12-23",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：StrideKV 证实检索式卸载在大批次长上下文下检索占解码临界路径 68.3%–77.1%、逐请求自适应复用失效，批内共享固定步长六配置提速 34.4%–66.0% 且 128K RULER 86.05% 最高，大批次下复用调度本身成为收益决定项，值得在自有大批次负载验证步长-精度权衡。",
+      "evidence_item_ids": [
+        "f1b7bd539ac8b18597813c26"
+      ]
+    }
+  ]
+}

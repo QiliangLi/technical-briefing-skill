@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_1bf22057e44330b515cc",
+  "identity": {
+    "problem_key": "harness_vs_engine_throughput_gap",
+    "mechanism_key": "agent_propose_deterministic_gate_overlay",
+    "target_key": "agent_optimized_vllm_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "门控验收式智能体优化（智能体只提议、确定性代码按生产配置端到端配对A/B验收）能剔掉仅harness占优的候选并保住真实端到端收益，但单模型单GPU离线结论能否迁移到在线服务、自动循环能否脱离人工种子持续产出增益待复现",
+  "problem": "智能体生成的引擎优化产物多以harness或内核基准论优劣，而harness更快不等于引擎更快——本期产物中harness内核快1.10×的候选实测使vLLM端到端吞吐降55%；自动优化循环的增益还常与人工输入混杂（本期主要增益来自人工输入的MXFP8权重+60.1%，循环确认仅+13.3%），哪些候选该被接受、接受后如何逐项回滚缺少可信机制。",
+  "hypothesis": "(a)确定性代码按生产配置做端到端配对A/B验收（门槛0.25%）能可靠剔除仅harness占优的候选，保留项全部带来真实端到端收益且可逐项回滚；(b)RTX 5090单模型离线取得的1.92×吞吐（配对复合1.895）在换模型、换GPU与在线并发负载下保持同向收益；(c)自动循环能在人工种子优化（MXFP8权重+60.1%）之外持续确认新增益（本期循环到活动前7.9小时确认+13.3%）。若(b)(c)不成立，门控验收式智能体优化只是离线单卡调参辅助。",
+  "mechanism": "智能体无接受权、只负责提议；候选改动须在生产配置下过端到端配对A/B门槛0.25%的确定性验收；已接受项构成可逐项回滚的overlay栈，逐项叠加而非合并进引擎主干。",
+  "expected_effect": "若成立，智能体优化产物可用确定性端到端门控替代逐项人工评审，harness排名被端到端配对测量取代为验收标准，引擎吞吐在多模型多卡与在线负载上持续增长且每项可回滚；若不成立，自动循环收益依赖人工种子且不可迁移，验收仍须人工守门。",
+  "topic_ids": [
+    "ai_infra_horizontal"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "93b30c0b8ef43c7a5594c41c",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.31832v1"
+      ],
+      "reason": "Assay在RTX 5090上把Qwen3.5-4B离线吞吐由8,506升至16,366 tokens/s（1.92×为未配对中位数之比、配对复合1.895），并以智能体无接受权、生产配置端到端配对A/B门槛0.25%与可逐项回滚overlay栈给出验收机制；同一记录自述限单模型单GPU离线吞吐、活动仍在运行，且主要增益来自人工输入的MXFP8权重（+60.1%）、循环前7.9小时确认+13.3%，harness内核快1.10×的候选使端到端吞吐降55%——门控有效性与循环净贡献构成可证伪假设。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "1.92×为未配对中位数之比（配对复合1.895），活动仍在运行、最终复合收益未定型",
+    "仅单模型（Qwen3.5-4B）单GPU（RTX 5090）离线吞吐，在线并发负载与TTFT/P95 SLO未测",
+    "主要增益来自人工输入的MXFP8权重（+60.1%），自动循环净贡献（+13.3%）的持续性与增长率未知",
+    "0.25%门控阈值与overlay栈机制在其他引擎（SGLang等）与多卡张量并行服务上的适配未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "固定版本vLLM，在同一张RTX 5090级GPU上对1个非Qwen3.5-4B模型重放门控验收流程，再把已接受overlay栈迁到第二块GPU与在线并发负载复测",
+    "inputs": [
+      "已接受overlay项清单与其逐项收益记录",
+      "自有生产提示集与并发负载trace",
+      "固定版本vLLM与目标模型权重",
+      "harness内核基准与端到端吞吐的成对测量记录"
+    ],
+    "baselines": [
+      "未加overlay的开箱vLLM基线",
+      "仅人工种子优化（无自动循环）",
+      "仅harness排名验收（无端到端配对门控）"
+    ],
+    "metrics": [
+      "端到端吞吐配对比",
+      "harness收益与端到端收益之差",
+      "在线TTFT与P95时延",
+      "逐项回滚后收益消除率",
+      "自动循环单位时间确认增益"
+    ],
+    "support_criteria": [
+      "换模型与换GPU上端到端配对收益保持同向且不低于1.1倍",
+      "在线并发负载下P95不劣化且吞吐增益保留",
+      "剔除人工种子后循环仍能确认新增益"
+    ],
+    "reject_criteria": [
+      "出现harness占优而端到端负收益的候选被门控接受",
+      "overlay迁移到第二模型或在线负载后增益消失或劣化",
+      "剔除人工种子后自动循环长时间零确认"
+    ],
+    "limitations": [
+      "原始结论限单模型单GPU离线吞吐且活动仍在运行",
+      "1.92×为未配对中位数之比",
+      "未覆盖多卡张量并行与在线SLO约束",
+      "0.25%门槛的统计功效未给出"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_9a0f57bd1baabb096982",
+      "issue_date": "2026-12-23",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "Assay给出「智能体只提议、确定性代码端到端门控验收、可回滚overlay」这条第五条自动化通道的首个已发布结果（RTX 5090离线吞吐8,506→16,366 tokens/s、配对复合1.895），其harness内核快1.10×而端到端降55%的实测把评测harness纳入既有「收益须端到端重测」判断的怀疑范围；但结论限单模型单GPU离线且主要增益来自人工种子优化，迁移性与循环净贡献构成可证伪假设；其机制（智能体无接受权+确定性门控验收）与已建档的多智能体自动优化（RedRSI-Serve）、模型到引擎编译（InferGen）身份不同，按不同身份建档置为seed。",
+      "evidence_item_ids": [
+        "93b30c0b8ef43c7a5594c41c"
+      ]
+    }
+  ]
+}
