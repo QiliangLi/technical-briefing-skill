@@ -35,18 +35,22 @@ Pick at most three documents, in this order:
    worth their review. Give `source` `direction` and
    `topic`, the document's own `topic`; no `quote`. At most one per topic.
    Never a topic in `covered_topics`, and never a document in `already_told`.
+   An idea prints as a dense hypothesis: take at most two ideas, and keep a
+   place for an item when one is worth it.
 
 Novelty alone is not a reason: the issue goes to the owner anyway, and a
 message that says nothing to this group costs more than silence. Pick none
 only when nothing in the issue is worth their while.
 
-For every pick, `why` is one sentence in the group's language saying what it
-means for them, at most 120 characters. Start from the matter itself, not
-from a remark on the pick. The document's own title and summary are printed
-under your sentence, so do not restate them: an item's sentence says what it
-would change in their work, an idea's what the group could judge about it.
-Every number in `why` must appear in the cited document or in the discussion.
-Write no links, no dates and no names; the program adds them.
+For every pick, `why` is one sentence in the group's language, at most 120
+characters, written the way one of them would point the document out to a
+colleague: first what it comes down to in plain words, then what it means for
+their work or, for an idea, what they could judge about it. The document's own
+title and summary are printed under your sentence and are dense: do not copy
+their phrasing, translate it. Open with the matter itself, never with a label
+such as 「评审焦点：」 or 「评判点在…」. Every number in `why` must appear in the
+cited document or in the discussion. Write no links, no dates and no names;
+the program adds them.
 
 Return one JSON object matching `schemas/assistant-alert.schema.json` to the
 output path named in `_task`. Do not send any message, do not call `lark-cli`
