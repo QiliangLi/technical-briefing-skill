@@ -305,7 +305,7 @@ function renderHome() {
   $("#appMain").innerHTML = `<div class="page-stack">${pageHeader({ title: "首页", description: "把分散的证据转化为清晰的判断，驱动更好的技术决策。", home: true })}${metricStrip(metrics)}<div class="home-grid">${changes}${section("风险与异常", riskBody)}${ideaBody}${section("快速入口", quick)}</div></div>`;
 }
 
-const VIEW_MODE_LABELS = { evidence_timeline: "Signal Timeline", landscape: "Landscape", trajectory: "Trajectory" };
+const VIEW_MODE_LABELS = { roadmap: "Roadmap", evidence_timeline: "Signal Timeline", landscape: "Landscape", trajectory: "Trajectory" };
 
 function roadmapOverviewRows() {
   return (state.knowledge?.roadmaps || [])
