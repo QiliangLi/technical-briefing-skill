@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_64389ce7545c745e1e02",
+  "identity": {
+    "problem_key": "nvidia_sass_layer_closed_toolchain_gatekeeping",
+    "mechanism_key": "open_sass_codegen_plus_post_compile_cubin_rewrite",
+    "target_key": "nvidia_gpu_sass_native_code_layer"
+  },
+  "idea_type": "solution_concept",
+  "title": "绕过闭源工具链直接接管NVIDIA原生代码层：开源重建SASS代码生成与编译后cubin调度标记改写的互补路线",
+  "problem": "NVIDIA工具链把机器码层封闭在闭源后端之后：编译器止步PTX并把机器码生成委托给闭源ptxas，加速来源被掩盖；nvcc从不输出闭源库在用的SASS调度字段，用户程序用不上这类硬件调度优化。外部优化无论走生成还是改写路线都够不到原生代码层，闭源库与公开编译路径之间存在一整层不可编程的代码生成与调度控制点。",
+  "hypothesis": "若外部工具可以完整接管原生代码层——一条路线以黑盒指令记录与微基准标定恢复闭源后端语义并自生成调度SASS（配审计与CUDA图重放控制host开销），另一条路线逆向调度标记语义并在编译后直接改写cubin放置标记——则不经闭源工具链支持，用户程序即可在整模型训练与量产推理框架上同时兑现可测提速，且加速来源可审计。",
+  "mechanism": "两条互补路线共同接管同一原生SASS层：其一，OpenAssembler以13,800条指令记录与A100微基准黑盒恢复SM80后端，标定延迟与6类hazard后去除回退、自生成调度SASS，配SHA-256审计与CUDA图重放把24次发射的host开销从429µs降到52µs；其二，EXEMPT使被延迟barrier挡住的指令提前发射、START等标记在三级优先级间移动warp，优化器不改源码与编译器、在编译后改写cubin放置这些标记。前者证明生成路线可行，后者证明改写路线可行，二者共同指向：SASS调度层可被外部工具完整重建或直接编辑，闭源后端不再是原生代码优化的边界。",
+  "target": "NVIDIA GPU的原生SASS代码层：SM80/A100上的整模型训练与推理编译栈（OpenAssembler生成路线），以及量产推理框架vLLM中的MoE内核（H20/H100上的cubin改写路线）。",
+  "expected_effect": "生成路线：整模型训练较Inductor提速1.32–4.99倍、推理2.14–4.52倍（19/20配置获胜），CUDA图重放把24次发射host开销从429µs降到52µs；改写路线：相对未标记基线，vLLM MarlinMoE在H20提速最高5.4%，Qwen3-30B MoE端到端32路解码最高+3.6%（H100上+2.3%）。两条路线收益来源不同（前者主要来自host发射消除与图重放而非单kernel效率），收益不能相加。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-15",
+    "rationale": "Synthesis任务（ai_chip_accelerator，2026-12-15）在触发记录3e2f7a45a66bd466463e1c1e（OpenAssembler，2026-12-15）与已发布记录44b498ded86e1240b8c3d5f8（cubin调度标记改写，2026-11-25）之间查找跨记录联合机理：前者证明黑盒恢复后自生成调度SASS的生成路线可行，后者证明编译后改写cubin放置调度标记的改写路线可行，两篇独立arXiv论文跨两个发布期共同支持『闭源原生代码层可被外部工具接管』，该联合机理无任何单条记录陈述。与既有身份含义不同：candidate_82c22fab2eb94fd34468（同期Direct任务）与candidate_541a1a6092eb40015f0c各自只主张单条路线，本候选的身份是两条互补接管路线的组合，触发项的生成路线语义由前者承载，故不再重复单证据立项。"
+  },
+  "evidence": [
+    {
+      "item_id": "44b498ded86e1240b8c3d5f8",
+      "issue_date": "2026-11-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.24437v1"
+      ],
+      "reason": "《未公开SASS调度字段：编译后改写cubin提升内核速度》提供改写路线的证据：NVIDIA闭源库使用nvcc从不输出的SASS调度字段，论文逆向出EXEMPT（使被延迟barrier挡住的指令提前发射）与START（在三级优先级间移动warp）两类机制，优化器不改源码在编译后改写cubin放置标记，vLLM MarlinMoE在H20提速最高5.4%、Qwen3-30B MoE端到端32路解码最高+3.6%（H100上+2.3%）；边界为摘要的31.9%内核提速缺可见证据支撑、仅限NVIDIA、issue槽已满时EXEMPT未必缩短内核。单版本arXiv预印本，独立分组arxiv:2611.24437。",
+      "independence_group": "arxiv:2611.24437"
+    },
+    {
+      "item_id": "3e2f7a45a66bd466463e1c1e",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.18701v1"
+      ],
+      "reason": "《OpenAssembler开源SM80原生编译器，整模型训练最高提速4.99倍》提供生成路线的证据（本期触发项）：编译器止步PTX并把机器码生成委托闭源ptxas、掩盖加速来源，OpenAssembler以13,800条指令记录与A100微基准黑盒恢复SM80后端、标定延迟与6类hazard，去除回退、自生成调度SASS，整模型训练较Inductor提速1.32–4.99倍、推理2.14–4.52倍（19/20配置获胜），CUDA图重放把24次发射host开销从429µs降到52µs；边界为仅支持SM80/A100、整轨迹strict数值门限仅0/6通过、无分布式与功耗数据，收益主要来自host发射消除与图重放而非单kernel效率。单版本arXiv预印本，独立分组arxiv:2612.18701。",
+      "independence_group": "arxiv:2612.18701"
+    }
+  ],
+  "unknowns": [
+    "OpenAssembler整模型收益主要来自host发射消除与CUDA图重放而非单kernel SASS调度质量，自生成SASS本身的调度增益未拆解",
+    "整轨迹strict数值门限仅0/6通过：自生成SASS的数值一致性边界未确立",
+    "cubin改写依赖未公开字段：SASS编码或工具链版本变化后是否失效、如何维护未说明；issue槽已满时EXEMPT未必缩短内核",
+    "两条路线尚未在任何同一负载上叠加验证，生成与改写能否组合、组合后收益与正确性如何未测",
+    "两份均为单一arXiv v1预印本、各自仅一个独立分组且系逆向所得，缺独立复现",
+    "OpenAssembler仅支持SM80/A100且无分布式与功耗数据；cubin改写实测仅H20/H100，跨代际保持率未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在自有NVIDIA GPU上对同一组LLM内核与训练负载分别复现两条路线——OpenAssembler式自生成SASS编译（A100/SM80）与编译后cubin调度标记改写（自有代际的vLLM MoE内核），对照闭源ptxas/nvcc基线测量内核级与端到端时延、吞吐与数值一致性，并在一条共享负载上试探两条路线的叠加。",
+    "inputs": [
+      "OpenAssembler开源SM80编译器与Inductor整模型基线",
+      "逆向得到的EXEMPT/START调度标记编码与放置规则及vLLM MoE内核cubin",
+      "自有NVIDIA GPU环境（含SM80/A100与H20/H100档位）与LLM训练推理负载"
+    ],
+    "baselines": [
+      "闭源ptxas/nvcc默认编译的同一内核与整模型栈（Inductor）",
+      "仅CUDA图重放而不自生成SASS的对照（拆分host发射与代码生成贡献）",
+      "未放置调度标记的cubin基线（区分调度标记增量）"
+    ],
+    "metrics": [
+      "内核级与端到端时延、吞吐",
+      "host发射开销（图重放前后对比）",
+      "strict数值一致性通过率",
+      "调度标记收益与issue槽占用的关系",
+      "两条路线叠加的增量收益"
+    ],
+    "support_criteria": [
+      "两条路线在自有环境分别复现同量级提速且输出与基线一致",
+      "能在共享负载上给出叠加增量或明确的不叠加边界"
+    ],
+    "reject_criteria": [
+      "自生成SASS数值门限不可用或收益仅来自图重放",
+      "cubin改写在自有工具链版本失效或收益落在测量噪声内",
+      "叠加后正确性或性能劣化且无解释"
+    ],
+    "limitations": [
+      "本验证计划仅为建议，未执行任何测量",
+      "两条路线均依赖逆向语义，跨架构代际与工具链版本的外推未验证",
+      "首版覆盖SM80与H20/H100档位，不含分布式与功耗维度"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应齐备，两条路线分属两个独立arXiv分组、跨2026-11-25与2026-12-15两个发布期，身份三元组与既有候选含义不同：candidate_541a1a6092eb40015f0c只主张编译后cubin改写单路线（目标限于vLLM推理内核），candidate_82c22fab2eb94fd34468（同期Direct任务）只主张OpenAssembler开源重建单路线（目标限于SM80/A100整模型编译），本候选的机制是两条互补路线对同一原生代码层的外部接管、目标跨训练与推理编译栈。记deferred的原因：适用边界未探明——OpenAssembler整模型收益主要来自host发射消除与图重放而非SASS调度质量、strict数值门限仅0/6通过且仅SM80/A100；cubin改写依赖未公开字段、实测仅H20/H100且issue槽满时未必缩短内核；两条路线未在任何同一负载上叠加验证，与两个单路线候选的血缘归属需人工判定。",
+  "related_candidate_ids": [
+    "candidate_541a1a6092eb40015f0c",
+    "candidate_82c22fab2eb94fd34468"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-11-25",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_64389ce7545c745e1e02",
+      "issue_date": "2026-12-15",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Synthesis任务以两条独立记录联合成立：生成路线（OpenAssembler）与改写路线（cubin调度标记）共同支持『外部工具可接管闭源原生代码层』的跨记录机理，无单条记录陈述该联合；但收益归因、数值一致性与跨代际适用边界未探明，且与两个单路线既有候选存在血缘待判定，记deferred。",
+      "evidence_item_ids": [
+        "44b498ded86e1240b8c3d5f8",
+        "3e2f7a45a66bd466463e1c1e"
+      ],
+      "actor": "agent"
+    }
+  ],
+  "evidence_item_ids": [
+    "44b498ded86e1240b8c3d5f8",
+    "3e2f7a45a66bd466463e1c1e"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.24437v1",
+    "https://arxiv.org/abs/2612.18701v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.24437",
+    "arxiv:2612.18701"
+  ]
+}

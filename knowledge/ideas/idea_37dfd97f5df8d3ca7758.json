@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_37dfd97f5df8d3ca7758",
+  "identity": {
+    "problem_key": "multi_app_gpu_memory_oversubscription",
+    "mechanism_key": "step_boundary_unload_coordination",
+    "target_key": "shared_gpu_generative_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "共享GPU上多生成式应用的显存超订可由步骤边界卸载协调同时保住交互时延与后台吞吐",
+  "problem": "多个生成式AI应用同跑一块GPU时各自显存超订、运行时互不可见，换入换出各自为政，交互时延与后台吞吐互相踩踏，瓶颈常在显存容量与驱动换页而非算力。",
+  "hypothesis": "把各运行时的模型感知卸载统一为可动态重塑的执行策略、由中央核心按步骤边界（而非任意时刻）协调换入换出，能否在混合负载上同时显著改善交互时延与后台吞吐，且重配置开销不吞噬收益？",
+  "mechanism": "中央核心经内存区域与步骤边界组成的窄接口协调异构运行时；GPU按8MiB块、主机按2MiB块管理并保持映射与钉住，换入换出的传输在步骤执行时后台完成。",
+  "expected_effect": "若成立，共享GPU部署无需为保交互而牺牲后台吞吐：A40与RTX 4090的四个混合负载上相对Nixie(Priority)交互时延平均降至1/1.7、后台吞吐平均提升1.45倍；若不成立，步骤边界重配置开销或块粒度换页抵消收益。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "f1ef1f1c2197741369dba16e",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.27712v1"
+      ],
+      "reason": "Chigusa首次给出跨运行时的共享GPU协调口径：中央核心经内存区域与步骤边界窄接口统一各应用的模型感知卸载、传输在步骤执行时后台完成，A40与RTX 4090四个混合负载上交互时延平均降至Nixie(Priority)的1/1.7、后台吞吐平均升1.45倍（仅NVIDIA/CUDA 13、四个合成负载、重配置开销微基准未公开）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "仅覆盖NVIDIA GPU与CUDA 13的四个合成负载，真实混合负载与第三方运行时未测",
+    "单次重配置开销微基准未公开，步骤边界粒度的最优选择未知",
+    "无能耗数据，协调核心自身的资源占用未量化"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单张A40或RTX 4090上同时运行2至4个异构生成式应用（含交互型与后台批处理型），复现步骤边界协调的统一卸载，与按应用优先级的基线对照。",
+    "inputs": [
+      "混合生成式应用集与各自显存占用画像",
+      "步骤边界粒度与块粒度参数扫描",
+      "显存超订率扫描范围"
+    ],
+    "baselines": [
+      "Nixie(Priority)类单运行时优先级调度",
+      "各应用独立卸载互不协调",
+      "时间片轮转"
+    ],
+    "metrics": [
+      "交互应用p50/p99时延",
+      "后台吞吐",
+      "重配置次数与开销",
+      "能耗与协调核心资源占用"
+    ],
+    "support_criteria": [
+      "交互时延与后台吞吐同时优于全部基线且收益随超订率上升保持",
+      "真实（非合成）混合负载上方向一致"
+    ],
+    "reject_criteria": [
+      "收益仅在合成负载或单一交互/后台配比下成立",
+      "重配置开销随应用数量超线性增长抵消收益"
+    ],
+    "limitations": [
+      "现有证据限NVIDIA/CUDA 13单卡与四个合成负载",
+      "能耗与重配置开销未公开"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-21",
+  "last_updated_issue": "2026-12-21",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_8d60aec31634a5fc1f6c",
+      "issue_date": "2026-12-21",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "本期新增证据Chigusa首次给出跨运行时的共享GPU协调口径：中央核心经内存区域与步骤边界窄接口统一各应用的模型感知卸载，A40/RTX 4090四个混合负载上交互时延平均降至Nixie(Priority)的1/1.7、后台吞吐平均升1.45倍；按problem+mechanism+target身份新建为research_hypothesis并进入seed，真实混合负载与重配置开销留作验证目标。",
+      "evidence_item_ids": [
+        "f1ef1f1c2197741369dba16e"
+      ]
+    }
+  ]
+}

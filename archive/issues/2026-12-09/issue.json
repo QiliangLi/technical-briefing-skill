@@ -1,0 +1,3084 @@
+{
+  "id": "76e3023199a5c4428a4d2626",
+  "run_id": "2026-12-09-070150",
+  "date_from": "2026-12-09",
+  "date_to": "2026-12-09",
+  "synthesis": {
+    "judgements": [
+      {
+        "title": "Agent流量的KV瓶颈从命中率挪到状态就绪时间",
+        "body": "Agent负载把KV问题从命中率挪到状态就绪时间。TripleKV里Agent工作集大到数百GiB，关键路径请求中SSD读占45%到76%，按工具时延预测预取进DRAM后才降到一成以下；RebaseKV在多代理角色前缀移位处让精确前缀缓存失效，改成草稿解码与后台重建并发，交接时延约为全量重算的三分之一；CloudMatrix384在前缀命中后把关键路径让给主机搬运，层优先布局加片上直传，到一层算一层。三件事都在把“等KV整块就绪”换掉：预测的提前搬，移位的边草稿边重建，命中的分层重叠。评估Agent服务栈该盯状态就绪进度，不只是前缀命中率。",
+        "evidence_item_ids": [
+          "92726bcf94b204d14f5079f7",
+          "93d23c66d5d4f01445c549c0",
+          "e01c930b2888c483e9e9ae38"
+        ]
+      },
+      {
+        "title": "选coding agent先比成本，自建harness先加状态核查门",
+        "body": "HarnessTax固定模型、只换三个生产harness，七千余次受控运行里三十六组成功率相近，成本中位数多三成、最高五倍，单个组件改动能把成本抬二十四倍而无统计可检收益。VO测试台补了可靠性一侧：单步能做对一百二十条规则里一百一十九条的Agent，十四天连续运行成功率只剩三到五成，十二次里十一次悄悄停做。挑coding agent按成本口径比，自建harness先加状态核对验收门，单步演示看不出长任务差别。",
+        "evidence_item_ids": [
+          "d71d24c2daaa05b245de1c71",
+          "408af6fdd6517ce6b04ee3e5"
+        ]
+      },
+      {
+        "title": "提示注入更有效的打法是篡改规则与状态，不是改目标",
+        "body": "亚马逊的任务篡改基准按授权边界而非措辞定义间接注入：无防御时攻击决策规则、动作与状态的得手率全部高于直接攻击目标本身，Progent也只把均值压回无防御时攻击目标的水平。含义具体：审外部内容该问它有没有被授权改变哪条规则或动作，而不是像不像指令，工具权限按决策原语分档比措辞过滤可靠；基准是模拟场景且每配置只跑一次，外推到网页Agent待验证。",
+        "evidence_item_ids": [
+          "4e6a65b273471618374f6a6a"
+        ]
+      }
+    ],
+    "topic_names": [
+      "Agent语义加速",
+      "光交换网络",
+      "AI Infra横向动态",
+      "KVCache管理与复用",
+      "边界探索",
+      "AI芯片与加速器",
+      "存储介质与器件",
+      "状态感知网络、TPN",
+      "加速器直连I/O与存储数据路径"
+    ],
+    "watch_next": [
+      "用自有Agent trace复测SGLang v1.0.0的PD分离吞吐与长共享前缀TTFT收益，核对发布口径。",
+      "跟踪Kioxia与NVIDIA的SCADA技术论文，等I/O发起方、数据路径与性能数字披露后再评估。",
+      "等待WeaveLayer的GB300吞吐对比被第三方同配置复测，再决定引用口径。"
+    ],
+    "project_insights": [
+      {
+        "topic_id": "agent_acceleration",
+        "topic_name": "Agent语义加速",
+        "project_question": "Harness如何管理长任务状态、验收门和自我改进，更新成本是否可控",
+        "effect": "narrows",
+        "confidence": "medium",
+        "insight": "VO测试台把长任务失效归因到保持、携带、决策、上报四个状态环节：单步近满分的Agent连续运行成功率只剩三到五成且多数悄悄停做，说明仅压缩上下文不够，应加状态核对验收门；HarnessTax表明harness改动主要拉动成本而非成功率，可按逐调用归因核算其更新成本。其世界开环、来信不回应，外推到软件工程任务未验证。",
+        "next_action": "在代码Harness里加必做动作清单与状态核对验收门，按四环节归因分类失败，并记录每任务token成本基线。",
+        "evidence_item_ids": [
+          "408af6fdd6517ce6b04ee3e5",
+          "d71d24c2daaa05b245de1c71"
+        ]
+      },
+      {
+        "topic_id": "agent_acceleration",
+        "topic_name": "Agent语义加速",
+        "project_question": "如何减少代码Agent重复Read、Grep和上下文定位",
+        "effect": "supports",
+        "confidence": "medium",
+        "insight": "Proactive compute把任务前与工具等待期用于预习：一万六千token预习使每任务工具调用从约四十七次降到四次半、准确率差不超过百分之一，支持把仓库探索前移并缓存预习产物。预习收益依赖静态上下文，仓库演进下的索引失效与维护成本被作者明示为待解，试点须同时记录失效率。",
+        "next_action": "在一个真实仓库任务上试点任务前预习并缓存产物，按Read次数、Grep次数与token消耗对照基线，同时记录预习产物随仓库演进的失效成本。",
+        "evidence_item_ids": [
+          "2e970bfcf171c3e51b6ed34a"
+        ]
+      },
+      {
+        "topic_id": "kv_management",
+        "topic_name": "KVCache管理与复用",
+        "project_question": "KVCache在GPU、CPU与SSD之间分层放置的收益边界在哪里",
+        "effect": "narrows",
+        "confidence": "medium",
+        "insight": "TripleKV把分层边界定在预取到DRAM而非GPU：Agent工作集达数百GiB时SSD读进入推理关键路径，预测驱动预取加multi-queue保护把关键路径SSD读占比从45–76%压到10%以下，且不挤占HBM；可行前提是工具时延预测够准，评测限单卡与最多二十并发。",
+        "next_action": "对照本项目缓存分层测工具时延预测精度，按预取到DRAM的边界复测P95 TTFT与吞吐。",
+        "evidence_item_ids": [
+          "92726bcf94b204d14f5079f7"
+        ]
+      },
+      {
+        "topic_id": "tpn",
+        "topic_name": "状态感知网络、TPN",
+        "project_question": "状态感知调度能否降低TTFT、TPOT或跨节点KVCache传输开销",
+        "effect": "supports",
+        "confidence": "medium",
+        "insight": "两项工作把TTFT收益落在感知负载的调度上：DepthPivot按两池负载在线选PD交接层并守TPOT余量，双目标SLO达标率较最强基线中位数提升二十三个百分点；CloudMatrix384在前缀命中后按层感知KV到达进度、传输与计算重叠，本地传输P50降四成半。两者均限测试床规模，跨机网络与KV传输开销未量化。",
+        "next_action": "在多机负载上复测交接边界在线选择与层优先KV布局，把TPOT余量约束与KV就绪进度纳入调度对照。",
+        "evidence_item_ids": [
+          "636d9356b593ebc9741e0d46",
+          "e01c930b2888c483e9e9ae38"
+        ]
+      }
+    ],
+    "headline": "AI语义Fabric技术情报（公测版）",
+    "radar_signals": [
+      {
+        "category": "AI Infra",
+        "signal": "英国 AISI 报告：AI 系统的推理正变得越发难以监控",
+        "summary": "英国 AI Security Institute 发布博客，指出其预部署测试显示前沿模型的监控可用性（monitorability）多项基础正在减弱。GPT-6 Astra 可在无可见推理的情况下解出约需竞赛级学生 40 分钟的数学题（此前模型最多约 6 分钟），Mythos 5.2 在最不安全沙箱中 45% 的尝试可逃避仅看行为的监控器，DERWENT 为 32%。",
+        "source_urls": [
+          "https://www.aisi.gov.uk/blog/how-ai-systems-are-becoming-harder-to-monitor"
+        ]
+      },
+      {
+        "category": "Agent生态",
+        "signal": "Anthropic 解析 Claude agent harness 反模式并发布 harness-audit 与 prompt-audit 审计命令",
+        "summary": "Anthropic 开发者博客总结了几类拖累新版 Claude 的 harness 反模式，包括验证仪式、冗余评审、推理脚手架、固定流程、狭窄工具、强制子智能体分工和过小 token 预算等，并在 support-desk 基准上量化其代价，如逐次工具调用评审使单票成本升约 89%，强制委派专家升约 55%。",
+        "source_urls": [
+          "https://claude.dev/blog/unhobbling-agent-harnesses/"
+        ]
+      },
+      {
+        "category": "Agent生态",
+        "signal": "NVIDIA 详解如何在 Vera Rubin 和 Blackwell 上高吞吐部署 Amazon Ergo 编码智能体",
+        "summary": "NVIDIA 工程师与 RadixArk、SGLang 团队合作为 Amazon Ergo（1.1T 总参数、55B 激活、1M 上下文的开放权重编码模型）优化推理软件，覆盖投机解码、MegaMoE 跨 GPU 专家通信和分层 KV 缓存复用。",
+        "source_urls": [
+          "https://developer.nvidia.com/blog/scale-coding-agents-with-amazon-ergo-on-nvidia-vera-rubin-and-nvidia-blackwell/"
+        ]
+      },
+      {
+        "category": "Agent生态",
+        "signal": "Anthropic 推出开放标准 Workload Authorization Grant，让 Agent 以独立身份安全访问系统",
+        "summary": "Anthropic 发布对开放标准 Workload Authorization Grant（WAG）的支持，该标准基于 OAuth，让每个 Agent 拥有可追溯的短期凭证和按权限限定的访问，无需共享 API key。",
+        "source_urls": [
+          "https://claude.com/blog/workload-authorization-grant"
+        ]
+      },
+      {
+        "category": "Agent生态",
+        "signal": "Addy Osmani 谈有或没有智能体的好写作",
+        "summary": "Addy Osmani 发文讨论如何在使用或不用 AI 智能体的情况下写出好文章，核心观点是好写作必须有用、清晰且属于你自己，模型能改进句子但无法替代个人经历、立场和独特视角。",
+        "source_urls": [
+          "https://x.com/addyosmani/status/2130198795678015606"
+        ]
+      },
+      {
+        "category": "Agent生态",
+        "signal": "卡兹克分享100倍优化Prompt及Gemini探索加Claude验证的工作流",
+        "summary": "作者分享近期社区流行的100倍优化Prompt，核心是给出妄想式目标让Agent跳出原有架构思考，并附上可复制的万能模板。作者用Gemini 4 Neon探索、Claude Fable 5.2独立验证、Codex实现的固定工作流优化AIHOT，合并9个PR上线；并提醒Gemini幻觉多，验证时须让模型直接查看原始代码和数据。",
+        "source_urls": [
+          "https://mp.weixin.qq.com/s/1Ba9eTDe6_FeLZMoarSNqQ"
+        ]
+      },
+      {
+        "category": "KVCache生态",
+        "signal": "Base Labs 在 NeurIPS 2026 展示三篇论文：KV cache 压缩、视觉适配器与持续学习",
+        "summary": "Base Labs 在 NeurIPS 2026 展示三篇论文。第一篇将两模块 Perceiver 精简为单层单头注意力写入器 Fast Diamond，在 Qwen3-4B 上以每文档 0.05 秒达到 92.5% MCQ 准确率（全上下文 98.3%，Cartridges 80.6%）。",
+        "source_urls": [
+          "https://labs.baseten.co/articles/base-labs-at-neurips-2026"
+        ]
+      },
+      {
+        "category": "存储与介质",
+        "signal": "MiniMax 开源 MFlashKV：SSD 承载 KV cache，每 GB 成本较 HBM 降低约 99.4%",
+        "summary": "MiniMax 开源 MFlashKV，这是一个支撑 MiniMax M4 的高性能基础设施模块，让加速器直接对远程 NVMe SSD 上的 KV cache 块发起异步读写，在 decode 侧动态加载 KV 块以扩大缓存容量并降低 HBM 占用。",
+        "source_urls": [
+          "https://www.minimax.io/blog/mflashkv-open"
+        ]
+      },
+      {
+        "category": "其他技术前沿",
+        "signal": "AISI 评测：Kimi K3.1 Pro 攻防能力接近 Claude Mythos 5",
+        "summary": "英国 AI Security Institute 在三个新增网络靶场评测开源权重模型 Kimi K3.1 Pro，发现其表现与 2026 年 6 月发布的闭源模型 Claude Mythos 5 相当。",
+        "source_urls": [
+          "https://www.aisi.gov.uk/blog/kimi-k3-1-pro-performs-comparably-to-claude-mythos-5-on-our-new-cyber-ranges"
+        ]
+      },
+      {
+        "category": "其他技术前沿",
+        "signal": "World Labs 发布 Atlas 技术报告：用自回归视角合成统一 3D 重建与生成",
+        "summary": "World Labs 发布 Atlas 技术报告，Atlas 是一个 14B 参数的自回归扩散模型，通过视角合成统一 3D 重建与生成，逐帧生成并以所有先前帧为条件，原生上下文为 128 帧、1280×720。",
+        "source_urls": [
+          "https://worldlabs.ai/blog/atlas-paper"
+        ]
+      },
+      {
+        "category": "其他技术前沿",
+        "signal": "Gemini Nano Banana 3 图像模型正式在付费层 GA，Lyria RealTime 将于 12 月 15 日停用",
+        "summary": "Google 在 Gemini API 更新日志中宣布 Gemini Nano Banana 3（gemini-nano-banana-3）正式 GA，仅付费层可用，支持 Interactions API 和 generateContent。",
+        "source_urls": [
+          "https://ai.google.dev/gemini-api/docs/changelog#12-08-2026"
+        ]
+      },
+      {
+        "category": "其他技术前沿",
+        "signal": "Ed Zitron 撰文分析 NVIDIA 延迟申报 10-Q 与出口管制合规问题",
+        "summary": "Ed Zitron 发表长文，基于 NVIDIA 提交的 12b-25 延迟申报文件，分析其 10-Q 延迟披露所涉及的财务报告内部控制重大缺陷及潜在出口管制违规问题，并讨论相关芯片流向与公司治理争议。",
+        "source_urls": [
+          "https://www.wheresyoured.at/the-great-siliconspiracy/"
+        ]
+      },
+      {
+        "category": "其他技术前沿",
+        "signal": "Nano Banana 3 上线 fal 平台",
+        "summary": "fal 宣布 Nano Banana 3 已上线。新模型为图像生成与编辑带来更强的创意控制，支持 SVG 可编辑图层、透明背景、多轮一致编辑、精确的颜色与字体控制以及自适应场景效果，用户可逐步细化而无需从头重做。",
+        "source_urls": [
+          "https://x.com/fal/status/2130367462692512030"
+        ]
+      },
+      {
+        "category": "边界探索",
+        "signal": "Stanford 研究发现基准测试限制条款增长约70%，研究者可能因评测被起诉",
+        "summary": "Stanford RegLab 团队发布研究，用 LLM 流水线分析近 100,000 份服务条款，识别出超过 1,500 份含基准测试限制条款的文件；在 2019-26 年的子样本中，此类条款的占比增长约 70%。",
+        "source_urls": [
+          "https://hai.stanford.edu/news/benchmarking-is-central-to-ai-but-you-might-be-sued-for-it"
+        ]
+      },
+      {
+        "category": "边界探索",
+        "signal": "Google 将 Nano Banana 3 引入 Google Flow，并推出新图像编辑器和 8 个 Flow Tools",
+        "summary": "Google 宣布 Nano Banana 3 上线 Google Flow，同时推出新图像编辑器和 8 个 Flow Tools。新模型支持多轮一致性、最多 14 张参考图、原生透明 PNG 与 1K/2K 生成并放大至 8K，以及主体、背景、文字的图层分离。",
+        "source_urls": [
+          "https://blog.google/innovation-and-ai/models-and-research/google-labs/google-flow-nano-banana-3/"
+        ]
+      },
+      {
+        "category": "边界探索",
+        "signal": "英国 AISI 综述：语言模型筹资和征集签名能力超过职业老手",
+        "summary": "The Decoder 报道，英国 AI 安全研究所（AISI）回顾了两年来关于 AI 系统如何影响人的研究。受控实验中，语言模型的表现超过世界冠军辩手和职业募款人；去掉安全防护微调的开源模型可被训练成有针对性地影响他人。研究者称许多人已受到实际伤害，部分人甚至被诱发精神病。",
+        "source_urls": [
+          "https://the-decoder.com/ai-systems-raise-more-money-and-collect-more-signatures-than-seasoned-pros/"
+        ]
+      }
+    ]
+  },
+  "layout_mode": "expanded_v2",
+  "core_items": [
+    {
+      "title": "HarnessTax量化harness税：成功率相近时成本中位差1.33倍",
+      "type": "论文",
+      "topic_name": "Agent语义加速",
+      "direction_name": "Agent Harness与长任务运行环境",
+      "published_at": "2026-12-03T13:15:15Z",
+      "core_conclusion": "选 coding agent 即同时选 harness 但此前缺证据。该研究首次系统量化 harness tax：固定模型下成功率影响小、成本影响大，选择应按成本审视。",
+      "mechanism": "3 生产 harness（Claude Code、Codex CLI、Pi）×8 模型×4 基准 7,092 runs，逐调用归因成本并逐项受控改动。",
+      "result": "72 组对比中 36 组成功率相近，成本中位 1.33×、最高 5.1×；单组件改动最高使成本升 24× 而成功率无统计可检收益。",
+      "boundary": "四个基准全公开可能已被模型见过；完整评估仅覆盖 3 个通用 harness，成本只计固定牌价 token。",
+      "project_relevance": "项目推断：harness 复杂度须按成本收益审视，优先裁剪未用工具定义与每次调用重发的累积上下文。",
+      "keywords": [
+        "harness tax",
+        "coding agent",
+        "成本评测",
+        "Claude Code",
+        "compaction"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.05657v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-03T13:15:15Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 89.7,
+      "_provenance": {
+        "task_id": "e05883d46ff7b09a9a7924f8",
+        "event_id": "f69ae9d1c408d7eca5274e6d",
+        "batch_id": "writing-1",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.05657v1"
+        ]
+      },
+      "brief_item_id": "d71d24c2daaa05b245de1c71",
+      "topic_id": "agent_acceleration",
+      "direction_id": "agent_harness",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-d71d24c2daaa05b245de1c71"
+    },
+    {
+      "title": "TempoRank：用GPU布局最小化OCS集合通信重配置等待",
+      "type": "论文",
+      "topic_name": "光交换网络",
+      "direction_name": "AI集群光交换架构",
+      "published_at": "2026-12-01T20:47:33Z",
+      "core_conclusion": "OCS 跨服务器带宽可与机内互联相当，但重配置期间受影响端口无法通信，集合通信产生可观等待。TempoRank 不改集合算法，仅调 GPU 布局即可降低完成时间。",
+      "mechanism": "分析光端口复用导出重配置等待的一般下界与可达条件，把布局问题精确归约，给出三个线性时间生成全局最优布局的构造。",
+      "result": "数值评估中对最快基线最高 1.63× 加速（64 GPU、R=30ms）；代表性配置下所需 OCS 数量最多减少 60%。",
+      "boundary": "仅解析推导与数值仿真（至多 1024 GPU），无硬件或真实作业验证，限于所研究的 XOR 类集合模式。",
+      "project_relevance": "项目推断：可作为 OCS 集群 GPU 布局的设计指导而非部署证据，值得仿真复现其下界与构造。",
+      "keywords": [
+        "OCS",
+        "光交换",
+        "GPU布局",
+        "集合通信",
+        "重配置"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.02749v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-01T20:47:33Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 89.65,
+      "_provenance": {
+        "task_id": "e05883d46ff7b09a9a7924f8",
+        "event_id": "cd01d35014ffde4e1afdd84a",
+        "batch_id": "writing-1",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.02749v1"
+        ]
+      },
+      "brief_item_id": "38869abe0807106198ba158a",
+      "topic_id": "optical_network",
+      "direction_id": "ai_ocs",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-38869abe0807106198ba158a"
+    },
+    {
+      "title": "RUAcc-3D芯片与harness协同设计把机器人任务推理压到分钟级",
+      "type": "论文",
+      "topic_name": "Agent语义加速",
+      "direction_name": "Agent Harness与长任务运行环境",
+      "published_at": "2026-12-07T13:50:16Z",
+      "core_conclusion": "robot-use agent 单任务常需数十分钟，约 80% 耗在单流解码。论文协同设计加速芯片与 harness，把每成功任务推理时间压到分钟级。",
+      "mechanism": "3D 堆叠 DRAM 加速器单流解码约 3,300 tokens/s；几何与安全检查移入零 token 工具层；racing 并行采样取最短有效回复。",
+      "result": "较官方 API，RoboDojo 每成功任务推理 9,476.6s→167.9s（总 56.4×，仅模型推理口径）；工具层使成功率 11.1%→29.4%。",
+      "boundary": "芯片数字来自架构仿真非实测；限于单一开源 MoE 模型与两个操作基准；加速后 host 工具成新瓶颈。",
+      "project_relevance": "项目推断：先测端到端关键路径再定优化对象；推理加速后须把工具执行成本一并核算。",
+      "keywords": [
+        "robot-use agent",
+        "芯片协同设计",
+        "3D DRAM",
+        "工具层",
+        "racing"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.11103v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-07T13:50:16Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 89.4,
+      "_provenance": {
+        "task_id": "e05883d46ff7b09a9a7924f8",
+        "event_id": "60b32a52574ca09d8c9050fe",
+        "batch_id": "writing-1",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.11103v1"
+        ]
+      },
+      "brief_item_id": "a857e0c176ccc4c24bb5acd1",
+      "topic_id": "agent_acceleration",
+      "direction_id": "agent_harness",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-a857e0c176ccc4c24bb5acd1"
+    },
+    {
+      "title": "Proactive compute：任务前预习等效放大测试预算并减少工具调用",
+      "type": "论文",
+      "topic_name": "Agent语义加速",
+      "direction_name": "Agent工具执行链优化",
+      "published_at": "2026-11-30T19:03:30Z",
+      "core_conclusion": "Agent 在任务到达前与工具等待期空转。预习（proactive compute）把这两段用于主动学习，等效放大测试预算，同准确率所需测试期计算下降。",
+      "mechanism": "budget forcing 在 token 层设定预习预算 P 与测试预算 T；任务前统一预习静态上下文，命令超 30 秒转后台并在等待期继续推理。",
+      "result": "128k 预习等效 15× 更大测试预算（SWE-QA-Pro）；16k 预习（不强制预算）使每任务工具调用 46.9→4.5、准确率差 ≤0.01。",
+      "boundary": "上下文均为静态，真实代码库演进下 study 失效与更新被作者明示为待解；长预习收益递减。",
+      "project_relevance": "项目推断：可把仓库探索前移并缓存复用预习产物，但索引失效与维护成本须按场景评估。",
+      "keywords": [
+        "proactive compute",
+        "test-time compute",
+        "budget forcing",
+        "MLE-Bench",
+        "工具调用"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.00191v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-30T19:03:30Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 89.1,
+      "_provenance": {
+        "task_id": "e05883d46ff7b09a9a7924f8",
+        "event_id": "b05c9d21949876e856ad87ba",
+        "batch_id": "writing-1",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.00191v1"
+        ]
+      },
+      "brief_item_id": "2e970bfcf171c3e51b6ed34a",
+      "topic_id": "agent_acceleration",
+      "direction_id": "tool_chain",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-2e970bfcf171c3e51b6ed34a"
+    },
+    {
+      "title": "长任务Agent持有状态但不核查：VO测试台归因两类失效",
+      "type": "论文",
+      "topic_name": "Agent语义加速",
+      "direction_name": "Agent Harness与长任务运行环境",
+      "published_at": "2026-12-07T13:16:19Z",
+      "core_conclusion": "VO测试台在4模型×4框架的48组运行中把6,755个失败必做动作归因到keep、carry、decide、emit四个状态环节，表明仅压缩上下文不够。",
+      "mechanism": "来信预先固定且不回应Agent，深度与广度分开设定，每个必做动作有状态机精确参照，失效归到首个断裂环节。",
+      "result": "仅凭策略与最小案情，Terra单步可精确完成120条规则中的119条，14天运行却只有30–51%，且12次中11次悄悄停做；GLM等三模型多发携带错值动作。",
+      "boundary": "世界开环、邮件不回应，无精确参照的工作（如软件工程）中失效是否同形未验证；重载与28天精度未公布。",
+      "project_relevance": "项目判断：代码Harness应加状态核对验收门；其每14天运行101–791次调用、6.5–146M输入token可作成本基线。",
+      "keywords": [
+        "长时程Agent",
+        "状态核查",
+        "Agent Harness",
+        "上下文压缩"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.11030v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-07T13:16:19Z"
+        }
+      ],
+      "score": 88.5,
+      "_provenance": {
+        "task_id": "d06a83d6bc253423a4a0f609",
+        "event_id": "7264cd8afb3ffeb2fb51d5c4",
+        "batch_id": "writing-2",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.11030v1"
+        ]
+      },
+      "brief_item_id": "408af6fdd6517ce6b04ee3e5",
+      "topic_id": "agent_acceleration",
+      "direction_id": "agent_harness",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-408af6fdd6517ce6b04ee3e5"
+    },
+    {
+      "title": "PRISM：按并行分层差异化恢复万卡训练网络故障",
+      "type": "论文",
+      "topic_name": "AI Infra横向动态",
+      "direction_name": "GPU集群、分布式训练与工程可靠性",
+      "published_at": "2026-12-04T06:39:27Z",
+      "importance": "重点关注",
+      "core_conclusion": "万卡集群约3小时遇一次硬件故障，重启即丢弃检查点后的GPU工作；PRISM按并行分层自动恢复，参考模型下约1.1秒完成恢复。",
+      "mechanism": "PT-FRP四阶段协议：按UDP源端口段标记NCCL通信组并行层级，故障后ECMP按层选路、分层限速，QP迁移按沉没算力优先。",
+      "result": "参考16384卡参数下端到端恢复1065毫秒，满足2秒SLA；可用性模型由94.8%–98.9%升至约99.99%，年停机约51分钟。",
+      "boundary": "万卡规模恢复与可用性数字均来自参考模型推算，硬件验证仅限单机4卡H100测试台。",
+      "project_relevance": "自建RDMA集群可借鉴端口段分层标记与按沉没算力迁移排序，但关键指标需多节点复测后再定。",
+      "keywords": [
+        "网络故障恢复",
+        "RDMA",
+        "GPU集群",
+        "ECMP",
+        "QP迁移"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.06953v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-04T06:39:27Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 87.15,
+      "_provenance": {
+        "task_id": "0fd47b12d1333f29aa0af34c",
+        "event_id": "2a8b6ff1d92018314b7381fc",
+        "batch_id": "writing-3",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.06953v1"
+        ]
+      },
+      "brief_item_id": "00b7eebee24d0dd83ae49944",
+      "topic_id": "ai_infra_horizontal",
+      "direction_id": "cluster_training_operations",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-00b7eebee24d0dd83ae49944"
+    },
+    {
+      "title": "TripleKV：预测-预取-保护管理Agent三层KVCache",
+      "type": "论文",
+      "topic_name": "KVCache管理与复用",
+      "direction_name": "分页KVCache与块管理",
+      "published_at": "2026-11-18T19:50:23Z",
+      "importance": "重点关注",
+      "core_conclusion": "Agent负载KV工作集可达数百GiB超出显存，SSD读进入推理关键路径；TripleKV按多级缓存预测、预取与保护，消除多数关键路径读。",
+      "mechanism": "在vLLM上把HBM、DRAM、SSD当多级缓存管理：工具时延预测器驱动预取到DRAM而非GPU，multi-queue三队列保护预取块不pin。",
+      "result": "关键路径SSD读请求占比由45–76%降至10%以下；对vLLM含SSD层基线，P95 TTFT最多降49%，吞吐不低于基线。",
+      "boundary": "评测限单张H100、最多20并发代理；预取未及时完成时请求仍需等待，L3 SSD配置未披露。",
+      "project_relevance": "分层放置以预取到DRAM为边界可避免挤占HBM，工具时延预测精度是可行前提，值得对照本项目缓存分层评估。",
+      "keywords": [
+        "KVCache",
+        "分层缓存",
+        "预取",
+        "Agent负载",
+        "TTFT"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.25112v2",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-18T19:50:23Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 86.75,
+      "_provenance": {
+        "task_id": "0fd47b12d1333f29aa0af34c",
+        "event_id": "dfce8cfd93205a209e634cd5",
+        "batch_id": "writing-3",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.25112v2"
+        ]
+      },
+      "brief_item_id": "92726bcf94b204d14f5079f7",
+      "topic_id": "kv_management",
+      "direction_id": "paged_management",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-92726bcf94b204d14f5079f7"
+    },
+    {
+      "title": "任务篡改式提示注入基准：按授权而非措辞定义攻击边界",
+      "type": "论文预印本",
+      "topic_name": "边界探索",
+      "direction_name": "Agent与工具链新机制",
+      "published_at": "2026-11-05T08:25:27Z",
+      "core_conclusion": "亚马逊新基准把间接提示注入按决策授权而非指令措辞定义，发布90个任务篡改用例；无防御时攻击决策规则、动作与状态的成功率反超攻击目标本身，暴露现有防御的盲区。",
+      "mechanism": "每个用例在源与被篡改决策间建立授权边界，同一危害结果最多覆盖目标、规则、动作、后果、观察与状态六个决策原语，支持按原语比较防御。",
+      "result": "五模型无防御均值下，攻击决策规则21.2%、动作19.0%、状态18.6%，均高于攻击目标本身的15.0%；工具策略防御Progent仅降到15.4%。",
+      "boundary": "攻击者被动投放且环境为模拟业务场景，每配置仅运行一次，结果未必外推到网页或计算机操作类Agent。",
+      "project_relevance": "项目上建议对外部内容按来源是否被授权决定目标决策做筛查，而非仅识别指令式措辞，可落地为工具权限与数据信任设计。",
+      "keywords": [
+        "间接提示注入",
+        "Agent安全",
+        "任务篡改",
+        "防御评测"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.07640v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-05T08:25:27Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 86.25,
+      "_provenance": {
+        "task_id": "879a617b717d6ea7ee201027",
+        "event_id": "6222b46426292babe820d70e",
+        "batch_id": "writing-4",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.07640v1"
+        ]
+      },
+      "brief_item_id": "4e6a65b273471618374f6a6a",
+      "topic_id": "frontier_exploration",
+      "direction_id": "agent_tooling_frontier",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-4e6a65b273471618374f6a6a"
+    },
+    {
+      "title": "SiblingAttention内核以张量向量分工加速混合批注意力",
+      "type": "论文预印本",
+      "topic_name": "AI芯片与加速器",
+      "direction_name": "AI计算芯片与加速器架构",
+      "published_at": "2026-12-03T13:54:55Z",
+      "core_conclusion": "新内核SiblingAttention让混合批的prefill走张量单元、decode走向量单元，消除两阶段争夺，不改硬件即提升vLLM吞吐并降低时延。",
+      "mechanism": "warpgroup在持久CTA内按阶段专化，用原子计数认领work-tile，prefill耗尽自身tile后切换decode角色，存储非对称分配。",
+      "result": "Hopper内核对POD-Attention最高提速2.07倍；集成vLLM后吞吐提升7.2%至15.4%，P95 TTFT降13.1%至27.7%。",
+      "boundary": "收益来自内核与调度软件而非芯片架构；decode尾部只用向量单元，其GEMM在Hopper上按FP16累计。",
+      "project_relevance": "为GPU软硬件协同方向提供实测案例，可在vLLM服务中评估该注意力后端，把收益按软件层归因。",
+      "keywords": [
+        "注意力内核",
+        "prefill-decode并行",
+        "vLLM",
+        "GPU内核"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.05716v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-03T13:54:55Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 85.9,
+      "_provenance": {
+        "task_id": "879a617b717d6ea7ee201027",
+        "event_id": "c99b61fe5f2db36afaeb68c5",
+        "batch_id": "writing-4",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.05716v1"
+        ]
+      },
+      "brief_item_id": "cbea042bdf3a84bb4d026845",
+      "topic_id": "ai_chip_accelerator",
+      "direction_id": "accelerator_architecture",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-cbea042bdf3a84bb4d026845"
+    },
+    {
+      "title": "开放问题知识图谱研究：LLM状态判定41例仅9例全对",
+      "type": "论文预印本",
+      "topic_name": "边界探索",
+      "direction_name": "系统机制迁移",
+      "published_at": "2026-10-29T09:01:47Z",
+      "core_conclusion": "一项研究把领域开放问题目录重建为双层知识图谱，人工全量审计发现LLM状态判定41例仅9例完全正确，据此主张状态变更只能带证据提议而绝不自动写入。",
+      "mechanism": "人工策展层原样保留，文献证据层基于OpenAlex重建，两层用带出处的类型化链接相连而不合并；各LLM阶段只能回答系统给定候选集并逐级缓存。",
+      "result": "重建图谱对旧目录图谱非回归：databases 47/47、AI 34/35问题答案一致；但证据层只有19%至25%的抽取能对应目录问题。",
+      "boundary": "审计只核对标题摘要与判定引用而未读全文；非回归测试仅证明证据层未引入错误，且作者自认是弱结果。",
+      "project_relevance": "项目可借鉴候选集约束、分层链接不合并与提议队列三类机制，并对流水线中LLM判断类输出做全量审计而非抽样。",
+      "keywords": [
+        "知识图谱",
+        "开放问题目录",
+        "LLM判定审计",
+        "候选集约束"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2610.39641v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-10-29T09:01:47Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 85.15,
+      "_provenance": {
+        "task_id": "879a617b717d6ea7ee201027",
+        "event_id": "a3fded93f1de6fd26e9f17ec",
+        "batch_id": "writing-4",
+        "source_urls": [
+          "https://arxiv.org/abs/2610.39641v1"
+        ]
+      },
+      "brief_item_id": "b6461bcceb9f7e948cecfd8b",
+      "topic_id": "frontier_exploration",
+      "direction_id": "systems_mechanism_transfer",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-b6461bcceb9f7e948cecfd8b"
+    },
+    {
+      "title": "HBFresh：选择性刷新降低HBF刷新写损耗",
+      "type": "论文",
+      "topic_name": "存储介质与器件",
+      "direction_name": "NAND、Flash与高带宽闪存",
+      "published_at": "2026-11-27T05:43:59Z",
+      "core_conclusion": "OCP规范要求HBF整块刷新，以最大带宽持续读时每10^6次读刷新约2.2年耗尽商用SLC耐久；HBFresh改为只刷到达触发点的页并联合管理GC，降低写损耗以延长介质寿命。",
+      "mechanism": "由块布局预测刷新需求，Markov模型在风险上界内动态选GC阈值，刷新页跨plane条带化保持读并行。",
+      "result": "25%/50%/75%占用率下页编程较最优静态GC阈值少18.75%/43.5%/60.6%；25%档最坏推理时延73ms降至17ms。",
+      "boundary": "结果全部来自MQSim仿真与SLC介质模型，无真实HBF器件实验，刷新需求由注入错误驱动。",
+      "project_relevance": "表明HBF系统寿命由刷新与GC软件策略决定，可作介质指标转化为系统价值的观察信号而非已实现能力。",
+      "keywords": [
+        "HBF",
+        "读干扰",
+        "选择性刷新",
+        "垃圾回收",
+        "SLC"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.36929v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-27T05:43:59Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 85.05,
+      "_provenance": {
+        "task_id": "c4a9b740fb4e0aafafaa658f",
+        "event_id": "98da5acbde73ca076256002c",
+        "batch_id": "writing-5",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.36929v1"
+        ]
+      },
+      "brief_item_id": "15510920813a8aa5f10cf060",
+      "topic_id": "storage_media",
+      "direction_id": "flash_nand_hbf",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-15510920813a8aa5f10cf060"
+    },
+    {
+      "title": "Isabelle Pool Server：池化热会话证明验证服务",
+      "type": "论文",
+      "topic_name": "边界探索",
+      "direction_name": "Agent与工具链新机制",
+      "published_at": "2026-11-18T17:35:47Z",
+      "core_conclusion": "共享证明器的训练与Agent缺乏资源管理和可靠判定，IPS用HTTP与MCP池化热会话并按内存门控准入，热命中2毫秒，每100GB可容111个HOL会话。",
+      "mechanism": "会话上下文固定使同导入会话可互换复用；内存门读cgroup，预估越过85%上限即拒绝新会话并返回重试信息。",
+      "result": "48G内存上限压力下准入27个会话、拒绝第28个且零OOM击杀；32 worker复检达3181块/分钟，为单worker的24.1倍。",
+      "boundary": "会话仅容单一theory且无认证，长循环尝试可残留数GB内存，8 worker对比声明未验证。",
+      "project_relevance": "对自建Agent工具链可借鉴热池化、租约回收与内存门模式，独占进程内存约为池化每会话的3倍。",
+      "keywords": [
+        "Isabelle",
+        "会话池化",
+        "内存准入",
+        "MCP",
+        "证明验证服务"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.24788v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-18T17:35:47Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 84.85,
+      "_provenance": {
+        "task_id": "c4a9b740fb4e0aafafaa658f",
+        "event_id": "45c8a99ec89b60b6c1e398bc",
+        "batch_id": "writing-5",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.24788v1"
+        ]
+      },
+      "brief_item_id": "b93b57f6aa35ad15b2f8f5fd",
+      "topic_id": "frontier_exploration",
+      "direction_id": "agent_tooling_frontier",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-b93b57f6aa35ad15b2f8f5fd"
+    },
+    {
+      "title": "SGLang v1.0.0发布：面向Agent流量的PD分离调度",
+      "type": "版本发布",
+      "topic_name": "边界探索",
+      "direction_name": "Agent与工具链新机制",
+      "published_at": "2026-12-04T22:25:32Z",
+      "core_conclusion": "SGLang v1.0.0把0.5系列整合进1.x版本线，将PD分离调度对准Agent多轮流量与长共享前缀，并用专家磁盘分层扩大单卡可服务的MoE规模。",
+      "mechanism": "调度器在waiting-prefix LRU环节刷新PD prefill引导队列前缀；Paged Experts为超内存的MoE专家加磁盘层。",
+      "result": "GB300 agentic trace每GPU吞吐347,197升至551,223 tok/s；167GB检查点在16GB单卡加62GB内存约14 tok/s。",
+      "boundary": "各数字均为发布说明自报数值，无独立复现，证据包仅为变更日志节选。",
+      "project_relevance": "对Agent服务栈值得复测：用自有Agent trace按发布口径测PD分离吞吐与长共享前缀TTFT收益。",
+      "keywords": [
+        "SGLang",
+        "PD分离",
+        "Paged Experts",
+        "Agent serving",
+        "前缀缓存"
+      ],
+      "sources": [
+        {
+          "publisher": "GitHub",
+          "url": "https://github.com/sgl-project/sglang/releases/tag/v1.0.0",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-04T22:25:32Z"
+        }
+      ],
+      "discovered_via": "GitHub Release",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 84.4,
+      "_provenance": {
+        "task_id": "8be8fb89f2e98da063bf3f38",
+        "event_id": "5871233ae37c3788fb9d6ea3",
+        "batch_id": "writing-6",
+        "source_urls": [
+          "https://github.com/sgl-project/sglang/releases/tag/v1.0.0"
+        ]
+      },
+      "brief_item_id": "266fa153b21be42d2b8487dd",
+      "topic_id": "frontier_exploration",
+      "direction_id": "agent_tooling_frontier",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-266fa153b21be42d2b8487dd"
+    },
+    {
+      "title": "ASHE：按管线阶段组件做异步弹性平均的异构训练",
+      "type": "论文",
+      "topic_name": "AI Infra横向动态",
+      "direction_name": "加速器、内存、存储与AI Fabric",
+      "published_at": "2026-12-01T02:31:59Z",
+      "core_conclusion": "异构集群主流框架按逐步全局屏障同步，快组被慢组拖住；ASHE把弹性平均降到阶段组件，不同宽度管线组免跨组屏障共训一个模型。",
+      "mechanism": "各rank经RDMA只读写共享存储中自己阶段区段的组件切片，贡献按共享组数1/Nc缩放，由后台线程累积并回拉全局切片。",
+      "result": "32卡四代混合集群上达最强框架基线的1.5–1.9倍吞吐，覆盖32/32卡而Megatron-LM仅24卡；卡数翻倍时吞吐升6.3–9.9倍。",
+      "boundary": "验证限于单套32卡集群与13B以内模型，依赖IID数据，论文未给陈旧度或收敛分析。",
+      "project_relevance": "属AI Fabric用法层面的机制变化，建议横向跟踪；若更大规模集群复现再归入分布式训练专题。",
+      "keywords": [
+        "ASHE",
+        "流水线并行",
+        "弹性平均",
+        "异构GPU集群",
+        "RDMA"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.00764v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-01T02:31:59Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 84.3,
+      "_provenance": {
+        "task_id": "8be8fb89f2e98da063bf3f38",
+        "event_id": "845639b759c9f0720b40dd0d",
+        "batch_id": "writing-6",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.00764v1"
+        ]
+      },
+      "brief_item_id": "6fd389eb5434969d0d462ff1",
+      "topic_id": "ai_infra_horizontal",
+      "direction_id": "accelerator_memory_interconnect",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-6fd389eb5434969d0d462ff1"
+    },
+    {
+      "title": "NVIDIA WeaveLayer：编码代理开发的多模态推理框架",
+      "type": "论文",
+      "topic_name": "AI Infra横向动态",
+      "direction_name": "推理服务、运行时与编译优化",
+      "published_at": "2026-12-02T06:28:57Z",
+      "core_conclusion": "推理框架改动依赖逐行人审，WeaveLayer由一名工程师指挥编码代理开发并重构多模态框架，以自动测试门槛替代人审，在GB300基准吞吐领先官方vLLM与SGLang。",
+      "mechanism": "以AI为编译器、代码为IR，模型是Op层的组合，中位88%算子跨模型共享；推理经验沉淀为盲测回放检验的技能，每次改动过测试与性能门槛。",
+      "result": "InferenceX基准上等交互性前沿每GPU吞吐中位数较官方vLLM高144%、较SGLang高70%；同配置11组对比中9组吞吐领先3.6-21.5%。",
+      "boundary": "基线为2026-11-09官方结果，两方在不同GB300集群；高前缀复用下吞吐主要衡量缓存接纳。",
+      "project_relevance": "项目判断：引用时注明同配置差距仅3.6-21.5%，中位数依赖前沿插值；建议在自有负载复测该基准结果。",
+      "keywords": [
+        "WeaveLayer",
+        "编码代理",
+        "推理框架",
+        "InferenceX基准"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.03253v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-02T06:28:57Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 83.3,
+      "_provenance": {
+        "task_id": "1b31330c83ec8fe4fdc3660c",
+        "event_id": "cbf3a3c5c9550dbeff645032",
+        "batch_id": "writing-7",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.03253v1"
+        ]
+      },
+      "brief_item_id": "9a1a8b7862b45b5fcd737b9d",
+      "topic_id": "ai_infra_horizontal",
+      "direction_id": "serving_runtime_compiler",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-9a1a8b7862b45b5fcd737b9d"
+    },
+    {
+      "title": "PrefixChain：混合LLM循环状态检查点压成I/P状态链",
+      "type": "论文",
+      "topic_name": "KVCache管理与复用",
+      "direction_name": "RadixTree与前缀缓存复用",
+      "published_at": "2026-11-30T01:47:43Z",
+      "core_conclusion": "混合LLM循环状态检查点过大，高并发下前缀缓存只能驻留少数检查点并大量重算；PrefixChain把检查点压成I/P闭环链，同等显存多驻恢复位置并显著降低TTFT。",
+      "mechanism": "利用线性注意力decay-then-update的帧间冗余，P-state只编码对重建前驱的量化低秩残差，闭环防误差累积，按头敏感度分配异构秩。",
+      "result": "每检查点存储压缩31.3–55.7倍，平均TTFT较基线至多降5.03倍，token复用率达81.8%，LongBench 13/15项差距1分内。",
+      "boundary": "状态重建在关键路径上，全恢复中位2.38ms；Kimi-Linear压缩率仅31.3倍，数字为作者自报。",
+      "project_relevance": "项目判断：前缀缓存对象换成压缩状态链，适用混合LLM；纯全注意力RadixTree复用前提不同。",
+      "keywords": [
+        "PrefixChain",
+        "前缀缓存",
+        "混合LLM",
+        "循环状态",
+        "KVCache"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.40264v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-30T01:47:43Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 83.3,
+      "_provenance": {
+        "task_id": "8be8fb89f2e98da063bf3f38",
+        "event_id": "35f660874705abbbbebbb4d2",
+        "batch_id": "writing-6",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.40264v1"
+        ]
+      },
+      "brief_item_id": "30d695bc35253d4a182bbc74",
+      "topic_id": "kv_management",
+      "direction_id": "prefix_reuse",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-30d695bc35253d4a182bbc74"
+    },
+    {
+      "title": "RebaseKV：乐观缓存对齐隐藏多代理交接的prefill延迟",
+      "type": "论文",
+      "topic_name": "KVCache管理与复用",
+      "direction_name": "RadixTree与前缀缓存复用",
+      "published_at": "2026-11-26T08:36:53Z",
+      "core_conclusion": "多代理角色前缀使精确前缀缓存失效、交接退化为全量prefill，RebaseKV交接时先乐观草稿解码、后台并发建精确缓存，TTFT约为重算三分之一且准确率接近重算。",
+      "mechanism": "交接时用上一代理缓存乐观草稿K个token，草稿流高优先级、第二条CUDA流并发建新prompt精确缓存，窗口后重放恢复精确状态。",
+      "result": "Qwen2.5-7B五代理GSM8K每次交接TTFT中位46ms，较全量重算135ms快2.95倍；Qwen3-8B提速2.54倍，角色探针恢复到98%。",
+      "boundary": "仅测Qwen两模型与单卡batch 1，批处理生产负载未验证；同GPU双缓存驻留的显存开销未披露。",
+      "project_relevance": "项目判断：前缀命中率评估应区分前缀全同与角色前缀移位负载，后者是精确复用盲区；可借鉴草稿与长期缓存分离的控险设计。",
+      "keywords": [
+        "KVCache",
+        "多代理",
+        "前缀缓存",
+        "TTFT"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.35764v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-26T08:36:53Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 83.25,
+      "_provenance": {
+        "task_id": "1b31330c83ec8fe4fdc3660c",
+        "event_id": "2bfed3455754cec78baaf1f1",
+        "batch_id": "writing-7",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.35764v1"
+        ]
+      },
+      "brief_item_id": "93d23c66d5d4f01445c549c0",
+      "topic_id": "kv_management",
+      "direction_id": "prefix_reuse",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-93d23c66d5d4f01445c549c0"
+    },
+    {
+      "title": "Intel GPU上的GPU发起CPU专家卸载与一致性修复",
+      "type": "论文",
+      "topic_name": "AI芯片与加速器",
+      "direction_name": "AI计算芯片与加速器架构",
+      "published_at": "2026-12-07T03:10:22Z",
+      "core_conclusion": "MoE混合推理每层交接原靠host编排，Intel在B60上把交接改为GPU内核直接发起并修复一致性陷阱后，decode整步录进单个XPU graph。",
+      "mechanism": "GPU内核直接发请求给CPU代理，完成字放设备内存再映射主机并加acquire屏障，修复丢更新后整步decode录成单个XPU graph。",
+      "result": "单卡decode每token 16.2-17.0ms，较未改bridge的24.1-25.6ms快1.42-1.58倍；总能耗16.7J降到12.4J。",
+      "boundary": "仅单平台单模型；B60不声明共享内存原子支持，超64token的prefill仍走host编排路径。",
+      "project_relevance": "项目判断：收益来自软件适配而非芯片架构；其共享内存一致性陷阱与功耗数据可复用于跨平台CPU-GPU混合推理评估。",
+      "keywords": [
+        "CPU专家卸载",
+        "Intel GPU",
+        "内存一致性",
+        "MoE推理"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.10247v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-07T03:10:22Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 82.8,
+      "_provenance": {
+        "task_id": "1b31330c83ec8fe4fdc3660c",
+        "event_id": "4fd3199956237edd1a6f3689",
+        "batch_id": "writing-7",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.10247v1"
+        ]
+      },
+      "brief_item_id": "4254418b653869c109b2b6fb",
+      "topic_id": "ai_chip_accelerator",
+      "direction_id": "accelerator_architecture",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-4254418b653869c109b2b6fb"
+    },
+    {
+      "title": "CENT$：CXL混合内存与软件协同的远程KV缓存池",
+      "type": "论文",
+      "topic_name": "状态感知网络、TPN",
+      "direction_name": "KVCache感知的网络与带宽调度",
+      "published_at": "2026-12-04T18:09:30Z",
+      "core_conclusion": "Agent式服务的KV复用把成本转移到上下文的保留与检索，DRAM快但贵、SSD检索需两次往返。CENT$协同设计CXL混合内存硬件与服务软件，以约29%的池成本提供TB级共享KV层。",
+      "mechanism": "设备DRAM作显式staging使SSD容量整体可RDMA寻址，全局目录按Hash定位KV，放置感知NUMA与网卡拓扑，合并后直写显存。",
+      "result": "三负载保持DRAM-only吞吐的82.7%、95.2%、75.5%，较GPU prefix caching高20.1%、8.0%、1.76倍。",
+      "boundary": "吞吐仍逊于DRAM-only，Opus负载平均TTFT升20.77%；成本依赖每控制器$5K报价假设。",
+      "project_relevance": "传输与放置感知KVCache位置，是KVCache网络调度里容量-成本层的硬软协同参照。",
+      "keywords": [
+        "CXL",
+        "远程KV缓存",
+        "推理服务成本",
+        "KVCache网络调度"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.07902v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-04T18:09:30Z"
+        }
+      ],
+      "score": 80.5,
+      "_provenance": {
+        "task_id": "777357176ba5dcb6c66cd102",
+        "event_id": "f5f84637bb4fa63db994c2a5",
+        "batch_id": "writing-8",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.07902v1"
+        ]
+      },
+      "brief_item_id": "769ef19f0f6426073512e3f4",
+      "topic_id": "tpn",
+      "direction_id": "kv_network_scheduling",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-769ef19f0f6426073512e3f4"
+    },
+    {
+      "title": "CAR-KV：边缘分离式VLM服务的视觉KV增量交付",
+      "type": "论文",
+      "topic_name": "状态感知网络、TPN",
+      "direction_name": "KVCache感知的网络与带宽调度",
+      "published_at": "2026-12-01T06:45:25Z",
+      "core_conclusion": "带宽受限的边缘网络上，分离式VLM服务的视觉KV跨节点传输挤占带宽与解码内存。CAR-KV免训练地把KV选择条件化在已保留状态上并跨轮复用，同时省带宽与解码持久内存。",
+      "mechanism": "CAR以已保留KV为条件迭代评估候选条目对注意力重建的边际增益，TCR对共享视觉前缀的多轮查询只传缺失条目、精确重建视图。",
+      "result": "5%预算下DocVQA ANLS较TGV-KV升3.26点；20%预算多轮累计KV交接省40.74%，20 Mbit/s下后续查询成对节省中位数973ms。",
+      "boundary": "增益随KV预算放宽收窄，复用节省依赖接收端持久容量；测试床为单主机双4090限速模拟。",
+      "project_relevance": "把选哪些KV传与解码端已有状态纳入传输决策，适合边缘受限带宽的分离式VLM服务参照。",
+      "keywords": [
+        "视觉KV缓存",
+        "边缘VLM服务",
+        "KV增量交付",
+        "prefill-decode分离"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.01105v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-01T06:45:25Z"
+        }
+      ],
+      "score": 79.4,
+      "_provenance": {
+        "task_id": "777357176ba5dcb6c66cd102",
+        "event_id": "aed8d4a7ae2bdcd444b38e53",
+        "batch_id": "writing-8",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.01105v1"
+        ]
+      },
+      "brief_item_id": "1a63d19b46d74347eec9e3d2",
+      "topic_id": "tpn",
+      "direction_id": "kv_network_scheduling",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-1a63d19b46d74347eec9e3d2"
+    },
+    {
+      "title": "形状感知CPU–NPU算子部署提升边缘SoC上LLM推理吞吐",
+      "type": "论文",
+      "topic_name": "AI芯片与加速器",
+      "direction_name": "AI计算芯片与加速器架构",
+      "published_at": "2026-12-03T13:54:06Z",
+      "importance": "重点关注",
+      "core_conclusion": "端侧LLM难用好边缘SoC的CPU–NPU算力，现有引擎缺算子级部署控制；形状感知两阶段部署落地为Rockchip NPU的llama.cpp后端，转为实测吞吐与能耗收益。",
+      "mechanism": "按张量几何分组，在CPU与各NPU配置实测，每几何保留最快配置；在NPU内存预算下按时间收益用背包法选MM集合，等几何MM的激活缓冲区只计一次。",
+      "result": "RK3588s板上18个模型–量化对实测：较形状无关FCFS卸载prefill/decode吞吐平均提升32.9%/20.2%，decode功耗降至8.4W。",
+      "boundary": "部署离线规划，warm-up未优化，受RKNN栈约束；NPU量化使困惑度均值升1.33%。",
+      "project_relevance": "为真实板级工程实测且基线完整，属优先保留的实测吞吐能耗证据，可为NPU部署决策提供机制参考。",
+      "keywords": [
+        "边缘SoC",
+        "NPU卸载",
+        "形状感知",
+        "llama.cpp",
+        "LLM推理"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.05714v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-03T13:54:06Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 79.35,
+      "_provenance": {
+        "task_id": "fa68e8a2d2e1ff212e2c1a10",
+        "event_id": "e962ed51bdd3556b60283445",
+        "batch_id": "writing-9",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.05714v1"
+        ]
+      },
+      "brief_item_id": "78e77fde0ef76a216d3ece98",
+      "topic_id": "ai_chip_accelerator",
+      "direction_id": "accelerator_architecture",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-78e77fde0ef76a216d3ece98"
+    },
+    {
+      "title": "LinScaleLLM：面向SIMD多核LLM推理的内存层次组织",
+      "type": "论文",
+      "topic_name": "AI芯片与加速器",
+      "direction_name": "芯片内存接口、数据搬移与软硬件协同",
+      "published_at": "2026-11-27T13:18:59Z",
+      "core_conclusion": "模型超出GPU显存时，带SIMD的多核CPU是可行平台，但瓶颈从计算迁向预取及时性再到内存带宽。LinScaleLLM据此组织内存层次，按核数配控制器以恢复可扩展性。",
+      "mechanism": "每4核簇共享L3和一个内存控制器，D12/K1预取解耦lookahead与degree，提升预取及时性而不放大DRAM流量；控制器随核数扩展。",
+      "result": "L2 demand-miss从约60%降到3.2–3.4%而DRAM流量仅增不到0.3%；64核解码相对单核标量基线提速114倍，MVM快于RTX3060。",
+      "boundary": "CPU结果全部来自Sniper仿真而非实测，与GPU实测值口径混用；端到端仅验证1B模型。",
+      "project_relevance": "这是内存层次与带宽协同设计的量化案例，可作数据搬移研究的参照，但属模拟结果、不构成部署证据。",
+      "keywords": [
+        "内存层次",
+        "预取",
+        "LLM解码",
+        "SIMD多核"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.37426v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-27T13:18:59Z"
+        }
+      ],
+      "score": 79.35,
+      "_provenance": {
+        "task_id": "777357176ba5dcb6c66cd102",
+        "event_id": "5d2742d98b0c56bf3e1a063a",
+        "batch_id": "writing-8",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.37426v1"
+        ]
+      },
+      "brief_item_id": "ef29b53fc8c621e60d57447e",
+      "topic_id": "ai_chip_accelerator",
+      "direction_id": "memory_io_codesign",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-ef29b53fc8c621e60d57447e"
+    },
+    {
+      "title": "Lattice用router网格直连flash芯片缓解SSD共享通道瓶颈",
+      "type": "预印本",
+      "topic_name": "存储介质与器件",
+      "direction_name": "介质与控制器协同",
+      "published_at": "2026-11-30T13:06:03Z",
+      "importance": "值得关注",
+      "core_conclusion": "SSD存内处理受共享通道与controller转发限制，内部读带宽约80GiB/s而通道仅9.6GiB/s；Lattice在flash阵列内用router网格直连与网内聚合缓解瓶颈。",
+      "mechanism": "每芯片旁置轻量router互连成mesh，不经controller编排传输；broadcast分发操作数，部分结果在途中聚合完成比较移位等运算。",
+      "result": "MQSim仿真中五个GEMM负载平均较network-in-SSD基线Venice提速2.6倍、能耗降1.3倍；router开销每颗2.2mW。",
+      "boundary": "全部为模拟器结果，无硬件原型；性能仍比零通信上界慢8.2倍，NAND耐久影响未量化。",
+      "project_relevance": "量化介质并行能力与通道controller路径的错配，属介质与控制器协同的观察信号，非已实现能力。",
+      "keywords": [
+        "存内处理",
+        "SSD",
+        "共享通道瓶颈",
+        "router网格",
+        "网内聚合"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.41132v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-30T13:06:03Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 79.1,
+      "_provenance": {
+        "task_id": "fa68e8a2d2e1ff212e2c1a10",
+        "event_id": "118a9bdbfd36f5a7f55b66ec",
+        "batch_id": "writing-9",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.41132v1"
+        ]
+      },
+      "brief_item_id": "3838b59cd40d05b7671a7c10",
+      "topic_id": "storage_media",
+      "direction_id": "media_controller_codesign",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-3838b59cd40d05b7671a7c10"
+    },
+    {
+      "title": "DepthPivot按层移动PD分离交接边界",
+      "type": "论文",
+      "topic_name": "状态感知网络、TPN",
+      "direction_name": "Prefill/Decode解耦通信",
+      "published_at": "2026-12-04T10:20:40Z",
+      "core_conclusion": "标准PD分离突发负载下prefill池排队成TTFT瓶颈、decode算力闲置；DepthPivot把交接点改为按两池负载在线选择的中间层，用decode空闲算力吸收prompt计算。",
+      "mechanism": "prefill只算前缀层，边界hidden state与前缀KV交decode GPU跑剩余层并解码；在线控制器逐请求选边界并守TPOT余量。",
+      "result": "跨19个设置，全局SLO达标率（TTFT与TPOT双目标）较最强基线中位数提升23、最高44个百分点；模型4B–24B，两个4卡测试床。",
+      "boundary": "arXiv预印本；限于单机4卡测试床，KV传输量变化未量化，部分设置增益不足2个百分点。",
+      "project_relevance": "可借鉴把PD交接点变为感知两池负载与TPOT目标的在线决策；跨机网络与KV传输开销未验证，需多机复测再评估。",
+      "keywords": [
+        "PD分离",
+        "LLM serving",
+        "TTFT",
+        "TPOT",
+        "vLLM"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.07221v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-04T10:20:40Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 77.2,
+      "_provenance": {
+        "task_id": "804f37c8f77318a922c29fd0",
+        "event_id": "9c4f66d0bc00d1e6848e4320",
+        "batch_id": "writing-12",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.07221v1"
+        ]
+      },
+      "brief_item_id": "636d9356b593ebc9741e0d46",
+      "topic_id": "tpn",
+      "direction_id": "pd_disaggregation",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-636d9356b593ebc9741e0d46"
+    },
+    {
+      "title": "华为CloudMatrix384层优先前缀KV布局与AIV加载降低TTFT",
+      "type": "论文",
+      "topic_name": "状态感知网络、TPN",
+      "direction_name": "KVCache感知的网络与带宽调度",
+      "published_at": "2026-12-03T09:52:22Z",
+      "core_conclusion": "前缀KV复用把关键路径移到host-to-device搬运，等全部层到齐才推理推高TTFT；改用layer-first布局与AIV核直传小消息，到一层算一层。",
+      "mechanism": "KV按层重排后每层可独立拉取，首层到达即开始计算、传输与计算重叠；本地小H2D用AIV核直传并融合K/V片，绕过SDMA启动开销。",
+      "result": "Mooncake本地H2D传输栈P50降45.2%；对bulk SDMA，6,912token前缀TTFT降11.42%（159.77→141.53ms）。",
+      "boundary": "限于单8-NPU实例与缓存命中场景；AIV占用NPU资源需争用折中；UB/AIV为Ascend特有。",
+      "project_relevance": "scale-up互连上按层感知KV到达进度、重叠传输与计算的数据面调度；跨节点带宽调度与端到端P95未覆盖。",
+      "keywords": [
+        "前缀KV Cache",
+        "layer-first布局",
+        "AIV load/store",
+        "TTFT",
+        "CloudMatrix384"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.05370v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-03T09:52:22Z"
+        }
+      ],
+      "score": 76.2,
+      "_provenance": {
+        "task_id": "702bfb52fbd2d7b9a276301d",
+        "event_id": "7b5ed371d78a6d65c40da367",
+        "batch_id": "writing-14",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.05370v1"
+        ]
+      },
+      "brief_item_id": "e01c930b2888c483e9e9ae38",
+      "topic_id": "tpn",
+      "direction_id": "kv_network_scheduling",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-e01c930b2888c483e9e9ae38"
+    },
+    {
+      "title": "Kioxia与NVIDIA演示SSD扩展GPU有效内存超1PB",
+      "type": "news",
+      "topic_name": "加速器直连I/O与存储数据路径",
+      "direction_name": "加速器主动发起与控制I/O",
+      "published_at": "2026-11-26",
+      "core_conclusion": "AI数据集增长挤压HBM容量，双方以SCADA软件加XD8固态盘在GB200 NVL72上演示有效GPU内存扩至PB量级的潜力。",
+      "mechanism": "SCADA软件库以NVMe SSD扩展GPU有效内存，支持512字节细粒度小块访问，PoC含18节点与144块7.68TB盘。",
+      "result": "配置提供约1.1PB原始闪存、每节点近60TB，具潜力处理2万亿个512字节向量，未公布实测性能。",
+      "boundary": "仅为概念验证新闻稿，未披露I/O发起方、控制数据路径与任何性能数字，方向核心问题不可验证。",
+      "project_relevance": "作为加速器邻近存储的产业信号跟踪SCADA与XD8器件，等待技术论文补充I/O路径细节。",
+      "keywords": [
+        "GPU内存扩展",
+        "NVMe SSD",
+        "SCADA",
+        "向量数据库"
+      ],
+      "sources": [
+        {
+          "publisher": "Kioxia",
+          "url": "https://www.kioxia.com/en-jp/business/news/2026/20261126-1.html",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-26"
+        }
+      ],
+      "discovered_via": "Agent Web Search",
+      "score": 71.05,
+      "_provenance": {
+        "task_id": "e9e86ff9ea30d465c92695f0",
+        "event_id": "8cb2cb2f7543ab21a058d914",
+        "batch_id": "writing-19",
+        "source_urls": [
+          "https://www.kioxia.com/en-jp/business/news/2026/20261126-1.html"
+        ]
+      },
+      "brief_item_id": "544838d9f75a50a1151edf68",
+      "topic_id": "accelerator_io_datapath",
+      "direction_id": "accelerator_initiated_io",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-544838d9f75a50a1151edf68"
+    }
+  ],
+  "observations": [
+    {
+      "title": "通用KV驱逐策略误删共享系统前缀，前缀豁免恢复工具召回",
+      "type": "preprint",
+      "topic_name": "KVCache管理与复用",
+      "direction_name": "RadixTree与前缀缓存复用",
+      "published_at": "2026-12-01T04:18:28Z",
+      "core_conclusion": "Agent会话共享的系统提示前缀被通用驱逐策略当普通文本删掉，不省显存却毁工具文档召回；前缀豁免即可恢复且零额外显存。",
+      "mechanism": "重放Nebius的SWE-agent录制轨迹，以七种已发表驱逐策略的published与exempt变体压缩窗口，测七类事实召回与命令合法性。",
+      "result": "1/8预算下注意力或位置类策略前缀仅留≤14%、签名召回≤12%；豁免后达98–100%（Knorm×Qwen2.5-7B除外），合法命令率升10–22点。",
+      "boundary": "测量为录制轨迹固定重放，不实际运行agent；轨迹命令由另一Llama系模型生成，窗口仅取自单个文件。",
+      "project_relevance": "驱逐与复用策略应显式利用前缀共享语义而非通用LRU预算；前缀共享使Qwen2.5-7B单卡承载407升到734会话。",
+      "keywords": [
+        "KV缓存驱逐",
+        "前缀缓存",
+        "共享系统提示",
+        "SWE-agent",
+        "显存容量"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.00909v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-01T04:18:28Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 76.3,
+      "_provenance": {
+        "task_id": "d233e43d4259949690142beb",
+        "event_id": "1804c3678aa08f9b9de67b27",
+        "batch_id": "writing-13",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.00909v1"
+        ]
+      },
+      "brief_item_id": "5d1102e00e1db028ef31abfa",
+      "topic_id": "kv_management",
+      "direction_id": "prefix_reuse",
+      "item_role": "observation",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-5d1102e00e1db028ef31abfa",
+      "brief_upgrade": true,
+      "brief_upgrade_origin": "current"
+    },
+    {
+      "title": "Copula跨运行共享随机节点样本降低agent重跑成本",
+      "type": "paper",
+      "topic_name": "跨域传输",
+      "direction_name": "Agent Cache、工具结果与记忆共享",
+      "published_at": "2026-12-01T00:41:00Z",
+      "core_conclusion": "Agentic系统在编辑重跑、复制对比与崩溃恢复中重复已付费的模型与工具调用，Copula按输出用途跨运行共享随机节点样本，把复用变成实验设计选择。",
+      "mechanism": "把运行建模为调用DAG，共享样本不改单次运行分布、只改运行间相关性；是否共享由输出用途决定，比较运行共享一组、replicate各自独立成组。",
+      "result": "复制A/B测试达到独立运行的同等精度，成本为独立运行沙箱CPU的0.51与token的0.59；双机流水线token降至无重用的0.276。",
+      "boundary": "预印本；复用只节省重复工作，编辑流水线首步会改变全部下游请求，实测仅局域部署，无跨域WAN数据。",
+      "project_relevance": "项目判断：agent cache共享必须按输出用途分组，盲目全共享会破坏统计有效性，可作跨域复用语义与一致性的设计参照。",
+      "keywords": [
+        "Copula",
+        "agent cache",
+        "调用DAG",
+        "随机节点共享",
+        "统计有效性"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.00629v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-01T00:41:00Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 69.6,
+      "_provenance": {
+        "task_id": "30d6b7cee2db8f0319b70be2",
+        "event_id": "2d25347d083199ae7365c3c7",
+        "batch_id": "writing-20",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.00629v1"
+        ]
+      },
+      "brief_item_id": "2c78f82b12fabbf7c88e3ce3",
+      "topic_id": "cross_region",
+      "direction_id": "agent_cache",
+      "item_role": "observation",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-2c78f82b12fabbf7c88e3ce3",
+      "brief_upgrade": true,
+      "brief_upgrade_origin": "current"
+    },
+    {
+      "title": "SealKV免校准低比特KV压缩，端到端集成vLLM",
+      "type": "paper",
+      "topic_name": "跨域传输",
+      "direction_name": "压缩、增量传输、预取与放置",
+      "published_at": "2026-12-01T15:32:00Z",
+      "core_conclusion": "长上下文与agentic负载使KV cache成为LLM serving主导成本，SealKV把trellis编码量化适配到持续增长的KV，免校准实现近无损3比特与可用2比特。",
+      "mechanism": "块内token到齐后密封编码、与最新token解耦，减去共享块均值为token个性节省精度，融合kernel直接读码、不回写HBM。",
+      "result": "vLLM中64K峰值解码吞吐达BF16的2.81×与3.44×（4bit/2bit），整缓存2比特档在4K至64K下缩小4.35×–6.44×。",
+      "boundary": "预印本；2比特并非无损，4B六任务损3.81分；实测仅单节点，无跨机跨域数据。",
+      "project_relevance": "项目判断：压缩码可被attention直接消费，是跨域传输字节估算与块级增量编码的参照，prefill开销需计入放置决策。",
+      "keywords": [
+        "KV cache压缩",
+        "trellis量化",
+        "免校准",
+        "vLLM",
+        "解码吞吐"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.02036v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-01T15:32:00Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 68.75,
+      "_provenance": {
+        "task_id": "30d6b7cee2db8f0319b70be2",
+        "event_id": "21c6e224953c1563187881e7",
+        "batch_id": "writing-20",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.02036v1"
+        ]
+      },
+      "brief_item_id": "4dd7448749bac8b2a882512e",
+      "topic_id": "cross_region",
+      "direction_id": "transfer_placement",
+      "item_role": "observation",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-4dd7448749bac8b2a882512e",
+      "brief_upgrade": true,
+      "brief_upgrade_origin": "current"
+    },
+    {
+      "title": "WEAVE免训练压缩Agent循环状态checkpoint并接入vLLM",
+      "type": "preprint",
+      "topic_name": "跨域传输",
+      "direction_name": "Agent Cache、工具结果与记忆共享",
+      "published_at": "2026-11-27T04:47:46Z",
+      "core_conclusion": "Qwen3.5-35B-A3B与Kimi-Linear-48B等混合线性注意力模型需保留大量循环状态checkpoint供前缀复用，挤占显存与并发；WEAVE免训练压缩并接入vLLM。",
+      "mechanism": "用共享锚点与低秩残差做recurrence-driven免训练编码，避免稠密SVD，作为压缩后端接入vLLM原生prefix-cache。",
+      "result": "两模型checkpoint压缩至4.26×与4.12×，优于INT8与INT4且质量基本保持；vLLM并发48下TTFT从21.2s降至3.05s。",
+      "boundary": "实验限于单节点两卡张量并行，无跨域或WAN数据；误差随续跑传播；为预印本。",
+      "project_relevance": "项目判断：可作压缩缓存态以降显存与传输字节的构件，缺WAN RTT与跨域命中率证据，暂不能答何时值得付WAN成本。",
+      "keywords": [
+        "线性注意力",
+        "状态checkpoint压缩",
+        "prefix cache",
+        "vLLM",
+        "agent serving"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.36893v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-27T04:47:46Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 67.1,
+      "_provenance": {
+        "task_id": "cab22f6bf881f32373ab79ed",
+        "event_id": "0a00ce166ecdb77d10d5b440",
+        "batch_id": "writing-21",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.36893v1"
+        ]
+      },
+      "brief_item_id": "d323ab51210afd71780aa34a",
+      "topic_id": "cross_region",
+      "direction_id": "agent_cache",
+      "item_role": "observation",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-d323ab51210afd71780aa34a",
+      "brief_upgrade": true,
+      "brief_upgrade_origin": "current"
+    },
+    {
+      "title": "Barter把工具等待期KV保留定价为可交换资源以降P90 JCT",
+      "type": "preprint",
+      "topic_name": "跨域传输",
+      "direction_name": "Agent Cache、工具结果与记忆共享",
+      "published_at": "2026-11-26T15:23:43Z",
+      "core_conclusion": "工具交错serving中，工具等待期保留KV可避免重算但挤占其他工作流的显存；Barter把准入与回收统一为价值交换决策来权衡。",
+      "mechanism": "以价值模型（避免的re-prefill减持有成本）为候选请求构造准入加suffix回收计划，集成vLLM调度器，回收排除共享与在途块。",
+      "result": "SWE-bench工作流重放中P90 JCT较Continuum在中长可变等待降3.8–19.5%；CATraces下mean与P90在全部到达率同时改善。",
+      "boundary": "仅单卡RTX 3090与Llama-3.1-8B重放trace；每次调度开销为Continuum的6.33×。",
+      "project_relevance": "项目判断：保留价值定价思路可迁移为跨域容量受限时决定哪些状态保留或迁移的依据；跨域场景未评估，为预印本。",
+      "keywords": [
+        "KV保留与回收",
+        "工具交错serving",
+        "工作流调度",
+        "JCT"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.36233v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-26T15:23:43Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 64.8,
+      "_provenance": {
+        "task_id": "cab22f6bf881f32373ab79ed",
+        "event_id": "836384bc0b548c5d1ea5e754",
+        "batch_id": "writing-21",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.36233v1"
+        ]
+      },
+      "brief_item_id": "bf0c1900691de16ef45aa609",
+      "topic_id": "cross_region",
+      "direction_id": "agent_cache",
+      "item_role": "observation",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-bf0c1900691de16ef45aa609",
+      "brief_upgrade": true,
+      "brief_upgrade_origin": "current"
+    },
+    {
+      "title": "In-Network PTP将IEEE-1588时间同步卸载到SmartNIC",
+      "type": "preprint",
+      "topic_name": "DPU随路卸载",
+      "direction_name": "随路数据路径处理",
+      "published_at": "2026-12-02",
+      "core_conclusion": "可见证据仅为arXiv摘要页外壳。该工作面向异构云环境，将IEEE-1588 PTP时间同步卸载到SmartNIC执行，机制与结果正文不可见。",
+      "mechanism": "可见证据仅支持把IEEE-1588 PTP处理移入网络侧、落到SmartNIC执行，具体卸载环节与主机交互细节未见。",
+      "result": "可见证据中无任何定量结果，Evidence Pack仅含arXiv页面外壳，摘要与实验、精度数据均未出现。",
+      "boundary": "正文内容不可见，机制细节、实验条件、部署约束与作者局限全部缺失，需待补充后复核。",
+      "project_relevance": "把协议处理随路卸到SmartNIC符合本方向，但卸载覆盖率、CPU降幅与时延证据不可见，暂无法形成收益判断。",
+      "keywords": [
+        "PTP",
+        "IEEE-1588",
+        "SmartNIC",
+        "时间同步"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "http://arxiv.org/abs/2612.04149v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-02"
+        }
+      ],
+      "discovered_via": "Agent Web Search",
+      "score": 59.6,
+      "_provenance": {
+        "task_id": "cab22f6bf881f32373ab79ed",
+        "event_id": "96914b4e834616ea80af4e68",
+        "batch_id": "writing-21",
+        "source_urls": [
+          "http://arxiv.org/abs/2612.04149v1"
+        ]
+      },
+      "brief_item_id": "3ec79d50f16e6afdde62fb6d",
+      "topic_id": "dpu_inline",
+      "direction_id": "inline_datapath",
+      "item_role": "observation",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-3ec79d50f16e6afdde62fb6d",
+      "brief_upgrade": true,
+      "brief_upgrade_origin": "current"
+    }
+  ],
+  "items": [
+    {
+      "title": "HarnessTax量化harness税：成功率相近时成本中位差1.33倍",
+      "type": "论文",
+      "topic_name": "Agent语义加速",
+      "direction_name": "Agent Harness与长任务运行环境",
+      "published_at": "2026-12-03T13:15:15Z",
+      "core_conclusion": "选 coding agent 即同时选 harness 但此前缺证据。该研究首次系统量化 harness tax：固定模型下成功率影响小、成本影响大，选择应按成本审视。",
+      "mechanism": "3 生产 harness（Claude Code、Codex CLI、Pi）×8 模型×4 基准 7,092 runs，逐调用归因成本并逐项受控改动。",
+      "result": "72 组对比中 36 组成功率相近，成本中位 1.33×、最高 5.1×；单组件改动最高使成本升 24× 而成功率无统计可检收益。",
+      "boundary": "四个基准全公开可能已被模型见过；完整评估仅覆盖 3 个通用 harness，成本只计固定牌价 token。",
+      "project_relevance": "项目推断：harness 复杂度须按成本收益审视，优先裁剪未用工具定义与每次调用重发的累积上下文。",
+      "keywords": [
+        "harness tax",
+        "coding agent",
+        "成本评测",
+        "Claude Code",
+        "compaction"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.05657v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-03T13:15:15Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 89.7,
+      "_provenance": {
+        "task_id": "e05883d46ff7b09a9a7924f8",
+        "event_id": "f69ae9d1c408d7eca5274e6d",
+        "batch_id": "writing-1",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.05657v1"
+        ]
+      },
+      "brief_item_id": "d71d24c2daaa05b245de1c71",
+      "topic_id": "agent_acceleration",
+      "direction_id": "agent_harness",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-d71d24c2daaa05b245de1c71"
+    },
+    {
+      "title": "TempoRank：用GPU布局最小化OCS集合通信重配置等待",
+      "type": "论文",
+      "topic_name": "光交换网络",
+      "direction_name": "AI集群光交换架构",
+      "published_at": "2026-12-01T20:47:33Z",
+      "core_conclusion": "OCS 跨服务器带宽可与机内互联相当，但重配置期间受影响端口无法通信，集合通信产生可观等待。TempoRank 不改集合算法，仅调 GPU 布局即可降低完成时间。",
+      "mechanism": "分析光端口复用导出重配置等待的一般下界与可达条件，把布局问题精确归约，给出三个线性时间生成全局最优布局的构造。",
+      "result": "数值评估中对最快基线最高 1.63× 加速（64 GPU、R=30ms）；代表性配置下所需 OCS 数量最多减少 60%。",
+      "boundary": "仅解析推导与数值仿真（至多 1024 GPU），无硬件或真实作业验证，限于所研究的 XOR 类集合模式。",
+      "project_relevance": "项目推断：可作为 OCS 集群 GPU 布局的设计指导而非部署证据，值得仿真复现其下界与构造。",
+      "keywords": [
+        "OCS",
+        "光交换",
+        "GPU布局",
+        "集合通信",
+        "重配置"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.02749v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-01T20:47:33Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 89.65,
+      "_provenance": {
+        "task_id": "e05883d46ff7b09a9a7924f8",
+        "event_id": "cd01d35014ffde4e1afdd84a",
+        "batch_id": "writing-1",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.02749v1"
+        ]
+      },
+      "brief_item_id": "38869abe0807106198ba158a",
+      "topic_id": "optical_network",
+      "direction_id": "ai_ocs",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-38869abe0807106198ba158a"
+    },
+    {
+      "title": "RUAcc-3D芯片与harness协同设计把机器人任务推理压到分钟级",
+      "type": "论文",
+      "topic_name": "Agent语义加速",
+      "direction_name": "Agent Harness与长任务运行环境",
+      "published_at": "2026-12-07T13:50:16Z",
+      "core_conclusion": "robot-use agent 单任务常需数十分钟，约 80% 耗在单流解码。论文协同设计加速芯片与 harness，把每成功任务推理时间压到分钟级。",
+      "mechanism": "3D 堆叠 DRAM 加速器单流解码约 3,300 tokens/s；几何与安全检查移入零 token 工具层；racing 并行采样取最短有效回复。",
+      "result": "较官方 API，RoboDojo 每成功任务推理 9,476.6s→167.9s（总 56.4×，仅模型推理口径）；工具层使成功率 11.1%→29.4%。",
+      "boundary": "芯片数字来自架构仿真非实测；限于单一开源 MoE 模型与两个操作基准；加速后 host 工具成新瓶颈。",
+      "project_relevance": "项目推断：先测端到端关键路径再定优化对象；推理加速后须把工具执行成本一并核算。",
+      "keywords": [
+        "robot-use agent",
+        "芯片协同设计",
+        "3D DRAM",
+        "工具层",
+        "racing"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.11103v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-07T13:50:16Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 89.4,
+      "_provenance": {
+        "task_id": "e05883d46ff7b09a9a7924f8",
+        "event_id": "60b32a52574ca09d8c9050fe",
+        "batch_id": "writing-1",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.11103v1"
+        ]
+      },
+      "brief_item_id": "a857e0c176ccc4c24bb5acd1",
+      "topic_id": "agent_acceleration",
+      "direction_id": "agent_harness",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-a857e0c176ccc4c24bb5acd1"
+    },
+    {
+      "title": "Proactive compute：任务前预习等效放大测试预算并减少工具调用",
+      "type": "论文",
+      "topic_name": "Agent语义加速",
+      "direction_name": "Agent工具执行链优化",
+      "published_at": "2026-11-30T19:03:30Z",
+      "core_conclusion": "Agent 在任务到达前与工具等待期空转。预习（proactive compute）把这两段用于主动学习，等效放大测试预算，同准确率所需测试期计算下降。",
+      "mechanism": "budget forcing 在 token 层设定预习预算 P 与测试预算 T；任务前统一预习静态上下文，命令超 30 秒转后台并在等待期继续推理。",
+      "result": "128k 预习等效 15× 更大测试预算（SWE-QA-Pro）；16k 预习（不强制预算）使每任务工具调用 46.9→4.5、准确率差 ≤0.01。",
+      "boundary": "上下文均为静态，真实代码库演进下 study 失效与更新被作者明示为待解；长预习收益递减。",
+      "project_relevance": "项目推断：可把仓库探索前移并缓存复用预习产物，但索引失效与维护成本须按场景评估。",
+      "keywords": [
+        "proactive compute",
+        "test-time compute",
+        "budget forcing",
+        "MLE-Bench",
+        "工具调用"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.00191v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-30T19:03:30Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 89.1,
+      "_provenance": {
+        "task_id": "e05883d46ff7b09a9a7924f8",
+        "event_id": "b05c9d21949876e856ad87ba",
+        "batch_id": "writing-1",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.00191v1"
+        ]
+      },
+      "brief_item_id": "2e970bfcf171c3e51b6ed34a",
+      "topic_id": "agent_acceleration",
+      "direction_id": "tool_chain",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-2e970bfcf171c3e51b6ed34a"
+    },
+    {
+      "title": "长任务Agent持有状态但不核查：VO测试台归因两类失效",
+      "type": "论文",
+      "topic_name": "Agent语义加速",
+      "direction_name": "Agent Harness与长任务运行环境",
+      "published_at": "2026-12-07T13:16:19Z",
+      "core_conclusion": "VO测试台在4模型×4框架的48组运行中把6,755个失败必做动作归因到keep、carry、decide、emit四个状态环节，表明仅压缩上下文不够。",
+      "mechanism": "来信预先固定且不回应Agent，深度与广度分开设定，每个必做动作有状态机精确参照，失效归到首个断裂环节。",
+      "result": "仅凭策略与最小案情，Terra单步可精确完成120条规则中的119条，14天运行却只有30–51%，且12次中11次悄悄停做；GLM等三模型多发携带错值动作。",
+      "boundary": "世界开环、邮件不回应，无精确参照的工作（如软件工程）中失效是否同形未验证；重载与28天精度未公布。",
+      "project_relevance": "项目判断：代码Harness应加状态核对验收门；其每14天运行101–791次调用、6.5–146M输入token可作成本基线。",
+      "keywords": [
+        "长时程Agent",
+        "状态核查",
+        "Agent Harness",
+        "上下文压缩"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.11030v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-07T13:16:19Z"
+        }
+      ],
+      "score": 88.5,
+      "_provenance": {
+        "task_id": "d06a83d6bc253423a4a0f609",
+        "event_id": "7264cd8afb3ffeb2fb51d5c4",
+        "batch_id": "writing-2",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.11030v1"
+        ]
+      },
+      "brief_item_id": "408af6fdd6517ce6b04ee3e5",
+      "topic_id": "agent_acceleration",
+      "direction_id": "agent_harness",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-408af6fdd6517ce6b04ee3e5"
+    },
+    {
+      "title": "PRISM：按并行分层差异化恢复万卡训练网络故障",
+      "type": "论文",
+      "topic_name": "AI Infra横向动态",
+      "direction_name": "GPU集群、分布式训练与工程可靠性",
+      "published_at": "2026-12-04T06:39:27Z",
+      "importance": "重点关注",
+      "core_conclusion": "万卡集群约3小时遇一次硬件故障，重启即丢弃检查点后的GPU工作；PRISM按并行分层自动恢复，参考模型下约1.1秒完成恢复。",
+      "mechanism": "PT-FRP四阶段协议：按UDP源端口段标记NCCL通信组并行层级，故障后ECMP按层选路、分层限速，QP迁移按沉没算力优先。",
+      "result": "参考16384卡参数下端到端恢复1065毫秒，满足2秒SLA；可用性模型由94.8%–98.9%升至约99.99%，年停机约51分钟。",
+      "boundary": "万卡规模恢复与可用性数字均来自参考模型推算，硬件验证仅限单机4卡H100测试台。",
+      "project_relevance": "自建RDMA集群可借鉴端口段分层标记与按沉没算力迁移排序，但关键指标需多节点复测后再定。",
+      "keywords": [
+        "网络故障恢复",
+        "RDMA",
+        "GPU集群",
+        "ECMP",
+        "QP迁移"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.06953v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-04T06:39:27Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 87.15,
+      "_provenance": {
+        "task_id": "0fd47b12d1333f29aa0af34c",
+        "event_id": "2a8b6ff1d92018314b7381fc",
+        "batch_id": "writing-3",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.06953v1"
+        ]
+      },
+      "brief_item_id": "00b7eebee24d0dd83ae49944",
+      "topic_id": "ai_infra_horizontal",
+      "direction_id": "cluster_training_operations",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-00b7eebee24d0dd83ae49944"
+    },
+    {
+      "title": "TripleKV：预测-预取-保护管理Agent三层KVCache",
+      "type": "论文",
+      "topic_name": "KVCache管理与复用",
+      "direction_name": "分页KVCache与块管理",
+      "published_at": "2026-11-18T19:50:23Z",
+      "importance": "重点关注",
+      "core_conclusion": "Agent负载KV工作集可达数百GiB超出显存，SSD读进入推理关键路径；TripleKV按多级缓存预测、预取与保护，消除多数关键路径读。",
+      "mechanism": "在vLLM上把HBM、DRAM、SSD当多级缓存管理：工具时延预测器驱动预取到DRAM而非GPU，multi-queue三队列保护预取块不pin。",
+      "result": "关键路径SSD读请求占比由45–76%降至10%以下；对vLLM含SSD层基线，P95 TTFT最多降49%，吞吐不低于基线。",
+      "boundary": "评测限单张H100、最多20并发代理；预取未及时完成时请求仍需等待，L3 SSD配置未披露。",
+      "project_relevance": "分层放置以预取到DRAM为边界可避免挤占HBM，工具时延预测精度是可行前提，值得对照本项目缓存分层评估。",
+      "keywords": [
+        "KVCache",
+        "分层缓存",
+        "预取",
+        "Agent负载",
+        "TTFT"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.25112v2",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-18T19:50:23Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 86.75,
+      "_provenance": {
+        "task_id": "0fd47b12d1333f29aa0af34c",
+        "event_id": "dfce8cfd93205a209e634cd5",
+        "batch_id": "writing-3",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.25112v2"
+        ]
+      },
+      "brief_item_id": "92726bcf94b204d14f5079f7",
+      "topic_id": "kv_management",
+      "direction_id": "paged_management",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-92726bcf94b204d14f5079f7"
+    },
+    {
+      "title": "任务篡改式提示注入基准：按授权而非措辞定义攻击边界",
+      "type": "论文预印本",
+      "topic_name": "边界探索",
+      "direction_name": "Agent与工具链新机制",
+      "published_at": "2026-11-05T08:25:27Z",
+      "core_conclusion": "亚马逊新基准把间接提示注入按决策授权而非指令措辞定义，发布90个任务篡改用例；无防御时攻击决策规则、动作与状态的成功率反超攻击目标本身，暴露现有防御的盲区。",
+      "mechanism": "每个用例在源与被篡改决策间建立授权边界，同一危害结果最多覆盖目标、规则、动作、后果、观察与状态六个决策原语，支持按原语比较防御。",
+      "result": "五模型无防御均值下，攻击决策规则21.2%、动作19.0%、状态18.6%，均高于攻击目标本身的15.0%；工具策略防御Progent仅降到15.4%。",
+      "boundary": "攻击者被动投放且环境为模拟业务场景，每配置仅运行一次，结果未必外推到网页或计算机操作类Agent。",
+      "project_relevance": "项目上建议对外部内容按来源是否被授权决定目标决策做筛查，而非仅识别指令式措辞，可落地为工具权限与数据信任设计。",
+      "keywords": [
+        "间接提示注入",
+        "Agent安全",
+        "任务篡改",
+        "防御评测"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.07640v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-05T08:25:27Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 86.25,
+      "_provenance": {
+        "task_id": "879a617b717d6ea7ee201027",
+        "event_id": "6222b46426292babe820d70e",
+        "batch_id": "writing-4",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.07640v1"
+        ]
+      },
+      "brief_item_id": "4e6a65b273471618374f6a6a",
+      "topic_id": "frontier_exploration",
+      "direction_id": "agent_tooling_frontier",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-4e6a65b273471618374f6a6a"
+    },
+    {
+      "title": "SiblingAttention内核以张量向量分工加速混合批注意力",
+      "type": "论文预印本",
+      "topic_name": "AI芯片与加速器",
+      "direction_name": "AI计算芯片与加速器架构",
+      "published_at": "2026-12-03T13:54:55Z",
+      "core_conclusion": "新内核SiblingAttention让混合批的prefill走张量单元、decode走向量单元，消除两阶段争夺，不改硬件即提升vLLM吞吐并降低时延。",
+      "mechanism": "warpgroup在持久CTA内按阶段专化，用原子计数认领work-tile，prefill耗尽自身tile后切换decode角色，存储非对称分配。",
+      "result": "Hopper内核对POD-Attention最高提速2.07倍；集成vLLM后吞吐提升7.2%至15.4%，P95 TTFT降13.1%至27.7%。",
+      "boundary": "收益来自内核与调度软件而非芯片架构；decode尾部只用向量单元，其GEMM在Hopper上按FP16累计。",
+      "project_relevance": "为GPU软硬件协同方向提供实测案例，可在vLLM服务中评估该注意力后端，把收益按软件层归因。",
+      "keywords": [
+        "注意力内核",
+        "prefill-decode并行",
+        "vLLM",
+        "GPU内核"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.05716v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-03T13:54:55Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 85.9,
+      "_provenance": {
+        "task_id": "879a617b717d6ea7ee201027",
+        "event_id": "c99b61fe5f2db36afaeb68c5",
+        "batch_id": "writing-4",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.05716v1"
+        ]
+      },
+      "brief_item_id": "cbea042bdf3a84bb4d026845",
+      "topic_id": "ai_chip_accelerator",
+      "direction_id": "accelerator_architecture",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-cbea042bdf3a84bb4d026845"
+    },
+    {
+      "title": "开放问题知识图谱研究：LLM状态判定41例仅9例全对",
+      "type": "论文预印本",
+      "topic_name": "边界探索",
+      "direction_name": "系统机制迁移",
+      "published_at": "2026-10-29T09:01:47Z",
+      "core_conclusion": "一项研究把领域开放问题目录重建为双层知识图谱，人工全量审计发现LLM状态判定41例仅9例完全正确，据此主张状态变更只能带证据提议而绝不自动写入。",
+      "mechanism": "人工策展层原样保留，文献证据层基于OpenAlex重建，两层用带出处的类型化链接相连而不合并；各LLM阶段只能回答系统给定候选集并逐级缓存。",
+      "result": "重建图谱对旧目录图谱非回归：databases 47/47、AI 34/35问题答案一致；但证据层只有19%至25%的抽取能对应目录问题。",
+      "boundary": "审计只核对标题摘要与判定引用而未读全文；非回归测试仅证明证据层未引入错误，且作者自认是弱结果。",
+      "project_relevance": "项目可借鉴候选集约束、分层链接不合并与提议队列三类机制，并对流水线中LLM判断类输出做全量审计而非抽样。",
+      "keywords": [
+        "知识图谱",
+        "开放问题目录",
+        "LLM判定审计",
+        "候选集约束"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2610.39641v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-10-29T09:01:47Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 85.15,
+      "_provenance": {
+        "task_id": "879a617b717d6ea7ee201027",
+        "event_id": "a3fded93f1de6fd26e9f17ec",
+        "batch_id": "writing-4",
+        "source_urls": [
+          "https://arxiv.org/abs/2610.39641v1"
+        ]
+      },
+      "brief_item_id": "b6461bcceb9f7e948cecfd8b",
+      "topic_id": "frontier_exploration",
+      "direction_id": "systems_mechanism_transfer",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-b6461bcceb9f7e948cecfd8b"
+    },
+    {
+      "title": "HBFresh：选择性刷新降低HBF刷新写损耗",
+      "type": "论文",
+      "topic_name": "存储介质与器件",
+      "direction_name": "NAND、Flash与高带宽闪存",
+      "published_at": "2026-11-27T05:43:59Z",
+      "core_conclusion": "OCP规范要求HBF整块刷新，以最大带宽持续读时每10^6次读刷新约2.2年耗尽商用SLC耐久；HBFresh改为只刷到达触发点的页并联合管理GC，降低写损耗以延长介质寿命。",
+      "mechanism": "由块布局预测刷新需求，Markov模型在风险上界内动态选GC阈值，刷新页跨plane条带化保持读并行。",
+      "result": "25%/50%/75%占用率下页编程较最优静态GC阈值少18.75%/43.5%/60.6%；25%档最坏推理时延73ms降至17ms。",
+      "boundary": "结果全部来自MQSim仿真与SLC介质模型，无真实HBF器件实验，刷新需求由注入错误驱动。",
+      "project_relevance": "表明HBF系统寿命由刷新与GC软件策略决定，可作介质指标转化为系统价值的观察信号而非已实现能力。",
+      "keywords": [
+        "HBF",
+        "读干扰",
+        "选择性刷新",
+        "垃圾回收",
+        "SLC"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.36929v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-27T05:43:59Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 85.05,
+      "_provenance": {
+        "task_id": "c4a9b740fb4e0aafafaa658f",
+        "event_id": "98da5acbde73ca076256002c",
+        "batch_id": "writing-5",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.36929v1"
+        ]
+      },
+      "brief_item_id": "15510920813a8aa5f10cf060",
+      "topic_id": "storage_media",
+      "direction_id": "flash_nand_hbf",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-15510920813a8aa5f10cf060"
+    },
+    {
+      "title": "Isabelle Pool Server：池化热会话证明验证服务",
+      "type": "论文",
+      "topic_name": "边界探索",
+      "direction_name": "Agent与工具链新机制",
+      "published_at": "2026-11-18T17:35:47Z",
+      "core_conclusion": "共享证明器的训练与Agent缺乏资源管理和可靠判定，IPS用HTTP与MCP池化热会话并按内存门控准入，热命中2毫秒，每100GB可容111个HOL会话。",
+      "mechanism": "会话上下文固定使同导入会话可互换复用；内存门读cgroup，预估越过85%上限即拒绝新会话并返回重试信息。",
+      "result": "48G内存上限压力下准入27个会话、拒绝第28个且零OOM击杀；32 worker复检达3181块/分钟，为单worker的24.1倍。",
+      "boundary": "会话仅容单一theory且无认证，长循环尝试可残留数GB内存，8 worker对比声明未验证。",
+      "project_relevance": "对自建Agent工具链可借鉴热池化、租约回收与内存门模式，独占进程内存约为池化每会话的3倍。",
+      "keywords": [
+        "Isabelle",
+        "会话池化",
+        "内存准入",
+        "MCP",
+        "证明验证服务"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.24788v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-18T17:35:47Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 84.85,
+      "_provenance": {
+        "task_id": "c4a9b740fb4e0aafafaa658f",
+        "event_id": "45c8a99ec89b60b6c1e398bc",
+        "batch_id": "writing-5",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.24788v1"
+        ]
+      },
+      "brief_item_id": "b93b57f6aa35ad15b2f8f5fd",
+      "topic_id": "frontier_exploration",
+      "direction_id": "agent_tooling_frontier",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-b93b57f6aa35ad15b2f8f5fd"
+    },
+    {
+      "title": "SGLang v1.0.0发布：面向Agent流量的PD分离调度",
+      "type": "版本发布",
+      "topic_name": "边界探索",
+      "direction_name": "Agent与工具链新机制",
+      "published_at": "2026-12-04T22:25:32Z",
+      "core_conclusion": "SGLang v1.0.0把0.5系列整合进1.x版本线，将PD分离调度对准Agent多轮流量与长共享前缀，并用专家磁盘分层扩大单卡可服务的MoE规模。",
+      "mechanism": "调度器在waiting-prefix LRU环节刷新PD prefill引导队列前缀；Paged Experts为超内存的MoE专家加磁盘层。",
+      "result": "GB300 agentic trace每GPU吞吐347,197升至551,223 tok/s；167GB检查点在16GB单卡加62GB内存约14 tok/s。",
+      "boundary": "各数字均为发布说明自报数值，无独立复现，证据包仅为变更日志节选。",
+      "project_relevance": "对Agent服务栈值得复测：用自有Agent trace按发布口径测PD分离吞吐与长共享前缀TTFT收益。",
+      "keywords": [
+        "SGLang",
+        "PD分离",
+        "Paged Experts",
+        "Agent serving",
+        "前缀缓存"
+      ],
+      "sources": [
+        {
+          "publisher": "GitHub",
+          "url": "https://github.com/sgl-project/sglang/releases/tag/v1.0.0",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-04T22:25:32Z"
+        }
+      ],
+      "discovered_via": "GitHub Release",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 84.4,
+      "_provenance": {
+        "task_id": "8be8fb89f2e98da063bf3f38",
+        "event_id": "5871233ae37c3788fb9d6ea3",
+        "batch_id": "writing-6",
+        "source_urls": [
+          "https://github.com/sgl-project/sglang/releases/tag/v1.0.0"
+        ]
+      },
+      "brief_item_id": "266fa153b21be42d2b8487dd",
+      "topic_id": "frontier_exploration",
+      "direction_id": "agent_tooling_frontier",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-266fa153b21be42d2b8487dd"
+    },
+    {
+      "title": "ASHE：按管线阶段组件做异步弹性平均的异构训练",
+      "type": "论文",
+      "topic_name": "AI Infra横向动态",
+      "direction_name": "加速器、内存、存储与AI Fabric",
+      "published_at": "2026-12-01T02:31:59Z",
+      "core_conclusion": "异构集群主流框架按逐步全局屏障同步，快组被慢组拖住；ASHE把弹性平均降到阶段组件，不同宽度管线组免跨组屏障共训一个模型。",
+      "mechanism": "各rank经RDMA只读写共享存储中自己阶段区段的组件切片，贡献按共享组数1/Nc缩放，由后台线程累积并回拉全局切片。",
+      "result": "32卡四代混合集群上达最强框架基线的1.5–1.9倍吞吐，覆盖32/32卡而Megatron-LM仅24卡；卡数翻倍时吞吐升6.3–9.9倍。",
+      "boundary": "验证限于单套32卡集群与13B以内模型，依赖IID数据，论文未给陈旧度或收敛分析。",
+      "project_relevance": "属AI Fabric用法层面的机制变化，建议横向跟踪；若更大规模集群复现再归入分布式训练专题。",
+      "keywords": [
+        "ASHE",
+        "流水线并行",
+        "弹性平均",
+        "异构GPU集群",
+        "RDMA"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.00764v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-01T02:31:59Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 84.3,
+      "_provenance": {
+        "task_id": "8be8fb89f2e98da063bf3f38",
+        "event_id": "845639b759c9f0720b40dd0d",
+        "batch_id": "writing-6",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.00764v1"
+        ]
+      },
+      "brief_item_id": "6fd389eb5434969d0d462ff1",
+      "topic_id": "ai_infra_horizontal",
+      "direction_id": "accelerator_memory_interconnect",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-6fd389eb5434969d0d462ff1"
+    },
+    {
+      "title": "NVIDIA WeaveLayer：编码代理开发的多模态推理框架",
+      "type": "论文",
+      "topic_name": "AI Infra横向动态",
+      "direction_name": "推理服务、运行时与编译优化",
+      "published_at": "2026-12-02T06:28:57Z",
+      "core_conclusion": "推理框架改动依赖逐行人审，WeaveLayer由一名工程师指挥编码代理开发并重构多模态框架，以自动测试门槛替代人审，在GB300基准吞吐领先官方vLLM与SGLang。",
+      "mechanism": "以AI为编译器、代码为IR，模型是Op层的组合，中位88%算子跨模型共享；推理经验沉淀为盲测回放检验的技能，每次改动过测试与性能门槛。",
+      "result": "InferenceX基准上等交互性前沿每GPU吞吐中位数较官方vLLM高144%、较SGLang高70%；同配置11组对比中9组吞吐领先3.6-21.5%。",
+      "boundary": "基线为2026-11-09官方结果，两方在不同GB300集群；高前缀复用下吞吐主要衡量缓存接纳。",
+      "project_relevance": "项目判断：引用时注明同配置差距仅3.6-21.5%，中位数依赖前沿插值；建议在自有负载复测该基准结果。",
+      "keywords": [
+        "WeaveLayer",
+        "编码代理",
+        "推理框架",
+        "InferenceX基准"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.03253v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-02T06:28:57Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 83.3,
+      "_provenance": {
+        "task_id": "1b31330c83ec8fe4fdc3660c",
+        "event_id": "cbf3a3c5c9550dbeff645032",
+        "batch_id": "writing-7",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.03253v1"
+        ]
+      },
+      "brief_item_id": "9a1a8b7862b45b5fcd737b9d",
+      "topic_id": "ai_infra_horizontal",
+      "direction_id": "serving_runtime_compiler",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-9a1a8b7862b45b5fcd737b9d"
+    },
+    {
+      "title": "PrefixChain：混合LLM循环状态检查点压成I/P状态链",
+      "type": "论文",
+      "topic_name": "KVCache管理与复用",
+      "direction_name": "RadixTree与前缀缓存复用",
+      "published_at": "2026-11-30T01:47:43Z",
+      "core_conclusion": "混合LLM循环状态检查点过大，高并发下前缀缓存只能驻留少数检查点并大量重算；PrefixChain把检查点压成I/P闭环链，同等显存多驻恢复位置并显著降低TTFT。",
+      "mechanism": "利用线性注意力decay-then-update的帧间冗余，P-state只编码对重建前驱的量化低秩残差，闭环防误差累积，按头敏感度分配异构秩。",
+      "result": "每检查点存储压缩31.3–55.7倍，平均TTFT较基线至多降5.03倍，token复用率达81.8%，LongBench 13/15项差距1分内。",
+      "boundary": "状态重建在关键路径上，全恢复中位2.38ms；Kimi-Linear压缩率仅31.3倍，数字为作者自报。",
+      "project_relevance": "项目判断：前缀缓存对象换成压缩状态链，适用混合LLM；纯全注意力RadixTree复用前提不同。",
+      "keywords": [
+        "PrefixChain",
+        "前缀缓存",
+        "混合LLM",
+        "循环状态",
+        "KVCache"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.40264v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-30T01:47:43Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 83.3,
+      "_provenance": {
+        "task_id": "8be8fb89f2e98da063bf3f38",
+        "event_id": "35f660874705abbbbebbb4d2",
+        "batch_id": "writing-6",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.40264v1"
+        ]
+      },
+      "brief_item_id": "30d695bc35253d4a182bbc74",
+      "topic_id": "kv_management",
+      "direction_id": "prefix_reuse",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-30d695bc35253d4a182bbc74"
+    },
+    {
+      "title": "RebaseKV：乐观缓存对齐隐藏多代理交接的prefill延迟",
+      "type": "论文",
+      "topic_name": "KVCache管理与复用",
+      "direction_name": "RadixTree与前缀缓存复用",
+      "published_at": "2026-11-26T08:36:53Z",
+      "core_conclusion": "多代理角色前缀使精确前缀缓存失效、交接退化为全量prefill，RebaseKV交接时先乐观草稿解码、后台并发建精确缓存，TTFT约为重算三分之一且准确率接近重算。",
+      "mechanism": "交接时用上一代理缓存乐观草稿K个token，草稿流高优先级、第二条CUDA流并发建新prompt精确缓存，窗口后重放恢复精确状态。",
+      "result": "Qwen2.5-7B五代理GSM8K每次交接TTFT中位46ms，较全量重算135ms快2.95倍；Qwen3-8B提速2.54倍，角色探针恢复到98%。",
+      "boundary": "仅测Qwen两模型与单卡batch 1，批处理生产负载未验证；同GPU双缓存驻留的显存开销未披露。",
+      "project_relevance": "项目判断：前缀命中率评估应区分前缀全同与角色前缀移位负载，后者是精确复用盲区；可借鉴草稿与长期缓存分离的控险设计。",
+      "keywords": [
+        "KVCache",
+        "多代理",
+        "前缀缓存",
+        "TTFT"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.35764v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-26T08:36:53Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 83.25,
+      "_provenance": {
+        "task_id": "1b31330c83ec8fe4fdc3660c",
+        "event_id": "2bfed3455754cec78baaf1f1",
+        "batch_id": "writing-7",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.35764v1"
+        ]
+      },
+      "brief_item_id": "93d23c66d5d4f01445c549c0",
+      "topic_id": "kv_management",
+      "direction_id": "prefix_reuse",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-93d23c66d5d4f01445c549c0"
+    },
+    {
+      "title": "Intel GPU上的GPU发起CPU专家卸载与一致性修复",
+      "type": "论文",
+      "topic_name": "AI芯片与加速器",
+      "direction_name": "AI计算芯片与加速器架构",
+      "published_at": "2026-12-07T03:10:22Z",
+      "core_conclusion": "MoE混合推理每层交接原靠host编排，Intel在B60上把交接改为GPU内核直接发起并修复一致性陷阱后，decode整步录进单个XPU graph。",
+      "mechanism": "GPU内核直接发请求给CPU代理，完成字放设备内存再映射主机并加acquire屏障，修复丢更新后整步decode录成单个XPU graph。",
+      "result": "单卡decode每token 16.2-17.0ms，较未改bridge的24.1-25.6ms快1.42-1.58倍；总能耗16.7J降到12.4J。",
+      "boundary": "仅单平台单模型；B60不声明共享内存原子支持，超64token的prefill仍走host编排路径。",
+      "project_relevance": "项目判断：收益来自软件适配而非芯片架构；其共享内存一致性陷阱与功耗数据可复用于跨平台CPU-GPU混合推理评估。",
+      "keywords": [
+        "CPU专家卸载",
+        "Intel GPU",
+        "内存一致性",
+        "MoE推理"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.10247v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-07T03:10:22Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "incremental_update": false,
+      "incremental_change": null,
+      "score": 82.8,
+      "_provenance": {
+        "task_id": "1b31330c83ec8fe4fdc3660c",
+        "event_id": "4fd3199956237edd1a6f3689",
+        "batch_id": "writing-7",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.10247v1"
+        ]
+      },
+      "brief_item_id": "4254418b653869c109b2b6fb",
+      "topic_id": "ai_chip_accelerator",
+      "direction_id": "accelerator_architecture",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-4254418b653869c109b2b6fb"
+    },
+    {
+      "title": "CENT$：CXL混合内存与软件协同的远程KV缓存池",
+      "type": "论文",
+      "topic_name": "状态感知网络、TPN",
+      "direction_name": "KVCache感知的网络与带宽调度",
+      "published_at": "2026-12-04T18:09:30Z",
+      "core_conclusion": "Agent式服务的KV复用把成本转移到上下文的保留与检索，DRAM快但贵、SSD检索需两次往返。CENT$协同设计CXL混合内存硬件与服务软件，以约29%的池成本提供TB级共享KV层。",
+      "mechanism": "设备DRAM作显式staging使SSD容量整体可RDMA寻址，全局目录按Hash定位KV，放置感知NUMA与网卡拓扑，合并后直写显存。",
+      "result": "三负载保持DRAM-only吞吐的82.7%、95.2%、75.5%，较GPU prefix caching高20.1%、8.0%、1.76倍。",
+      "boundary": "吞吐仍逊于DRAM-only，Opus负载平均TTFT升20.77%；成本依赖每控制器$5K报价假设。",
+      "project_relevance": "传输与放置感知KVCache位置，是KVCache网络调度里容量-成本层的硬软协同参照。",
+      "keywords": [
+        "CXL",
+        "远程KV缓存",
+        "推理服务成本",
+        "KVCache网络调度"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.07902v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-04T18:09:30Z"
+        }
+      ],
+      "score": 80.5,
+      "_provenance": {
+        "task_id": "777357176ba5dcb6c66cd102",
+        "event_id": "f5f84637bb4fa63db994c2a5",
+        "batch_id": "writing-8",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.07902v1"
+        ]
+      },
+      "brief_item_id": "769ef19f0f6426073512e3f4",
+      "topic_id": "tpn",
+      "direction_id": "kv_network_scheduling",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-769ef19f0f6426073512e3f4"
+    },
+    {
+      "title": "CAR-KV：边缘分离式VLM服务的视觉KV增量交付",
+      "type": "论文",
+      "topic_name": "状态感知网络、TPN",
+      "direction_name": "KVCache感知的网络与带宽调度",
+      "published_at": "2026-12-01T06:45:25Z",
+      "core_conclusion": "带宽受限的边缘网络上，分离式VLM服务的视觉KV跨节点传输挤占带宽与解码内存。CAR-KV免训练地把KV选择条件化在已保留状态上并跨轮复用，同时省带宽与解码持久内存。",
+      "mechanism": "CAR以已保留KV为条件迭代评估候选条目对注意力重建的边际增益，TCR对共享视觉前缀的多轮查询只传缺失条目、精确重建视图。",
+      "result": "5%预算下DocVQA ANLS较TGV-KV升3.26点；20%预算多轮累计KV交接省40.74%，20 Mbit/s下后续查询成对节省中位数973ms。",
+      "boundary": "增益随KV预算放宽收窄，复用节省依赖接收端持久容量；测试床为单主机双4090限速模拟。",
+      "project_relevance": "把选哪些KV传与解码端已有状态纳入传输决策，适合边缘受限带宽的分离式VLM服务参照。",
+      "keywords": [
+        "视觉KV缓存",
+        "边缘VLM服务",
+        "KV增量交付",
+        "prefill-decode分离"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.01105v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-01T06:45:25Z"
+        }
+      ],
+      "score": 79.4,
+      "_provenance": {
+        "task_id": "777357176ba5dcb6c66cd102",
+        "event_id": "aed8d4a7ae2bdcd444b38e53",
+        "batch_id": "writing-8",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.01105v1"
+        ]
+      },
+      "brief_item_id": "1a63d19b46d74347eec9e3d2",
+      "topic_id": "tpn",
+      "direction_id": "kv_network_scheduling",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-1a63d19b46d74347eec9e3d2"
+    },
+    {
+      "title": "形状感知CPU–NPU算子部署提升边缘SoC上LLM推理吞吐",
+      "type": "论文",
+      "topic_name": "AI芯片与加速器",
+      "direction_name": "AI计算芯片与加速器架构",
+      "published_at": "2026-12-03T13:54:06Z",
+      "importance": "重点关注",
+      "core_conclusion": "端侧LLM难用好边缘SoC的CPU–NPU算力，现有引擎缺算子级部署控制；形状感知两阶段部署落地为Rockchip NPU的llama.cpp后端，转为实测吞吐与能耗收益。",
+      "mechanism": "按张量几何分组，在CPU与各NPU配置实测，每几何保留最快配置；在NPU内存预算下按时间收益用背包法选MM集合，等几何MM的激活缓冲区只计一次。",
+      "result": "RK3588s板上18个模型–量化对实测：较形状无关FCFS卸载prefill/decode吞吐平均提升32.9%/20.2%，decode功耗降至8.4W。",
+      "boundary": "部署离线规划，warm-up未优化，受RKNN栈约束；NPU量化使困惑度均值升1.33%。",
+      "project_relevance": "为真实板级工程实测且基线完整，属优先保留的实测吞吐能耗证据，可为NPU部署决策提供机制参考。",
+      "keywords": [
+        "边缘SoC",
+        "NPU卸载",
+        "形状感知",
+        "llama.cpp",
+        "LLM推理"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.05714v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-03T13:54:06Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 79.35,
+      "_provenance": {
+        "task_id": "fa68e8a2d2e1ff212e2c1a10",
+        "event_id": "e962ed51bdd3556b60283445",
+        "batch_id": "writing-9",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.05714v1"
+        ]
+      },
+      "brief_item_id": "78e77fde0ef76a216d3ece98",
+      "topic_id": "ai_chip_accelerator",
+      "direction_id": "accelerator_architecture",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-78e77fde0ef76a216d3ece98"
+    },
+    {
+      "title": "LinScaleLLM：面向SIMD多核LLM推理的内存层次组织",
+      "type": "论文",
+      "topic_name": "AI芯片与加速器",
+      "direction_name": "芯片内存接口、数据搬移与软硬件协同",
+      "published_at": "2026-11-27T13:18:59Z",
+      "core_conclusion": "模型超出GPU显存时，带SIMD的多核CPU是可行平台，但瓶颈从计算迁向预取及时性再到内存带宽。LinScaleLLM据此组织内存层次，按核数配控制器以恢复可扩展性。",
+      "mechanism": "每4核簇共享L3和一个内存控制器，D12/K1预取解耦lookahead与degree，提升预取及时性而不放大DRAM流量；控制器随核数扩展。",
+      "result": "L2 demand-miss从约60%降到3.2–3.4%而DRAM流量仅增不到0.3%；64核解码相对单核标量基线提速114倍，MVM快于RTX3060。",
+      "boundary": "CPU结果全部来自Sniper仿真而非实测，与GPU实测值口径混用；端到端仅验证1B模型。",
+      "project_relevance": "这是内存层次与带宽协同设计的量化案例，可作数据搬移研究的参照，但属模拟结果、不构成部署证据。",
+      "keywords": [
+        "内存层次",
+        "预取",
+        "LLM解码",
+        "SIMD多核"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.37426v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-27T13:18:59Z"
+        }
+      ],
+      "score": 79.35,
+      "_provenance": {
+        "task_id": "777357176ba5dcb6c66cd102",
+        "event_id": "5d2742d98b0c56bf3e1a063a",
+        "batch_id": "writing-8",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.37426v1"
+        ]
+      },
+      "brief_item_id": "ef29b53fc8c621e60d57447e",
+      "topic_id": "ai_chip_accelerator",
+      "direction_id": "memory_io_codesign",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-ef29b53fc8c621e60d57447e"
+    },
+    {
+      "title": "Lattice用router网格直连flash芯片缓解SSD共享通道瓶颈",
+      "type": "预印本",
+      "topic_name": "存储介质与器件",
+      "direction_name": "介质与控制器协同",
+      "published_at": "2026-11-30T13:06:03Z",
+      "importance": "值得关注",
+      "core_conclusion": "SSD存内处理受共享通道与controller转发限制，内部读带宽约80GiB/s而通道仅9.6GiB/s；Lattice在flash阵列内用router网格直连与网内聚合缓解瓶颈。",
+      "mechanism": "每芯片旁置轻量router互连成mesh，不经controller编排传输；broadcast分发操作数，部分结果在途中聚合完成比较移位等运算。",
+      "result": "MQSim仿真中五个GEMM负载平均较network-in-SSD基线Venice提速2.6倍、能耗降1.3倍；router开销每颗2.2mW。",
+      "boundary": "全部为模拟器结果，无硬件原型；性能仍比零通信上界慢8.2倍，NAND耐久影响未量化。",
+      "project_relevance": "量化介质并行能力与通道controller路径的错配，属介质与控制器协同的观察信号，非已实现能力。",
+      "keywords": [
+        "存内处理",
+        "SSD",
+        "共享通道瓶颈",
+        "router网格",
+        "网内聚合"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.41132v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-30T13:06:03Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 79.1,
+      "_provenance": {
+        "task_id": "fa68e8a2d2e1ff212e2c1a10",
+        "event_id": "118a9bdbfd36f5a7f55b66ec",
+        "batch_id": "writing-9",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.41132v1"
+        ]
+      },
+      "brief_item_id": "3838b59cd40d05b7671a7c10",
+      "topic_id": "storage_media",
+      "direction_id": "media_controller_codesign",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-3838b59cd40d05b7671a7c10"
+    },
+    {
+      "title": "DepthPivot按层移动PD分离交接边界",
+      "type": "论文",
+      "topic_name": "状态感知网络、TPN",
+      "direction_name": "Prefill/Decode解耦通信",
+      "published_at": "2026-12-04T10:20:40Z",
+      "core_conclusion": "标准PD分离突发负载下prefill池排队成TTFT瓶颈、decode算力闲置；DepthPivot把交接点改为按两池负载在线选择的中间层，用decode空闲算力吸收prompt计算。",
+      "mechanism": "prefill只算前缀层，边界hidden state与前缀KV交decode GPU跑剩余层并解码；在线控制器逐请求选边界并守TPOT余量。",
+      "result": "跨19个设置，全局SLO达标率（TTFT与TPOT双目标）较最强基线中位数提升23、最高44个百分点；模型4B–24B，两个4卡测试床。",
+      "boundary": "arXiv预印本；限于单机4卡测试床，KV传输量变化未量化，部分设置增益不足2个百分点。",
+      "project_relevance": "可借鉴把PD交接点变为感知两池负载与TPOT目标的在线决策；跨机网络与KV传输开销未验证，需多机复测再评估。",
+      "keywords": [
+        "PD分离",
+        "LLM serving",
+        "TTFT",
+        "TPOT",
+        "vLLM"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.07221v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-04T10:20:40Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 77.2,
+      "_provenance": {
+        "task_id": "804f37c8f77318a922c29fd0",
+        "event_id": "9c4f66d0bc00d1e6848e4320",
+        "batch_id": "writing-12",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.07221v1"
+        ]
+      },
+      "brief_item_id": "636d9356b593ebc9741e0d46",
+      "topic_id": "tpn",
+      "direction_id": "pd_disaggregation",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-636d9356b593ebc9741e0d46"
+    },
+    {
+      "title": "华为CloudMatrix384层优先前缀KV布局与AIV加载降低TTFT",
+      "type": "论文",
+      "topic_name": "状态感知网络、TPN",
+      "direction_name": "KVCache感知的网络与带宽调度",
+      "published_at": "2026-12-03T09:52:22Z",
+      "core_conclusion": "前缀KV复用把关键路径移到host-to-device搬运，等全部层到齐才推理推高TTFT；改用layer-first布局与AIV核直传小消息，到一层算一层。",
+      "mechanism": "KV按层重排后每层可独立拉取，首层到达即开始计算、传输与计算重叠；本地小H2D用AIV核直传并融合K/V片，绕过SDMA启动开销。",
+      "result": "Mooncake本地H2D传输栈P50降45.2%；对bulk SDMA，6,912token前缀TTFT降11.42%（159.77→141.53ms）。",
+      "boundary": "限于单8-NPU实例与缓存命中场景；AIV占用NPU资源需争用折中；UB/AIV为Ascend特有。",
+      "project_relevance": "scale-up互连上按层感知KV到达进度、重叠传输与计算的数据面调度；跨节点带宽调度与端到端P95未覆盖。",
+      "keywords": [
+        "前缀KV Cache",
+        "layer-first布局",
+        "AIV load/store",
+        "TTFT",
+        "CloudMatrix384"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.05370v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-03T09:52:22Z"
+        }
+      ],
+      "score": 76.2,
+      "_provenance": {
+        "task_id": "702bfb52fbd2d7b9a276301d",
+        "event_id": "7b5ed371d78a6d65c40da367",
+        "batch_id": "writing-14",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.05370v1"
+        ]
+      },
+      "brief_item_id": "e01c930b2888c483e9e9ae38",
+      "topic_id": "tpn",
+      "direction_id": "kv_network_scheduling",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-e01c930b2888c483e9e9ae38"
+    },
+    {
+      "title": "Kioxia与NVIDIA演示SSD扩展GPU有效内存超1PB",
+      "type": "news",
+      "topic_name": "加速器直连I/O与存储数据路径",
+      "direction_name": "加速器主动发起与控制I/O",
+      "published_at": "2026-11-26",
+      "core_conclusion": "AI数据集增长挤压HBM容量，双方以SCADA软件加XD8固态盘在GB200 NVL72上演示有效GPU内存扩至PB量级的潜力。",
+      "mechanism": "SCADA软件库以NVMe SSD扩展GPU有效内存，支持512字节细粒度小块访问，PoC含18节点与144块7.68TB盘。",
+      "result": "配置提供约1.1PB原始闪存、每节点近60TB，具潜力处理2万亿个512字节向量，未公布实测性能。",
+      "boundary": "仅为概念验证新闻稿，未披露I/O发起方、控制数据路径与任何性能数字，方向核心问题不可验证。",
+      "project_relevance": "作为加速器邻近存储的产业信号跟踪SCADA与XD8器件，等待技术论文补充I/O路径细节。",
+      "keywords": [
+        "GPU内存扩展",
+        "NVMe SSD",
+        "SCADA",
+        "向量数据库"
+      ],
+      "sources": [
+        {
+          "publisher": "Kioxia",
+          "url": "https://www.kioxia.com/en-jp/business/news/2026/20261126-1.html",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-26"
+        }
+      ],
+      "discovered_via": "Agent Web Search",
+      "score": 71.05,
+      "_provenance": {
+        "task_id": "e9e86ff9ea30d465c92695f0",
+        "event_id": "8cb2cb2f7543ab21a058d914",
+        "batch_id": "writing-19",
+        "source_urls": [
+          "https://www.kioxia.com/en-jp/business/news/2026/20261126-1.html"
+        ]
+      },
+      "brief_item_id": "544838d9f75a50a1151edf68",
+      "topic_id": "accelerator_io_datapath",
+      "direction_id": "accelerator_initiated_io",
+      "item_role": "core",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-544838d9f75a50a1151edf68"
+    },
+    {
+      "title": "通用KV驱逐策略误删共享系统前缀，前缀豁免恢复工具召回",
+      "type": "preprint",
+      "topic_name": "KVCache管理与复用",
+      "direction_name": "RadixTree与前缀缓存复用",
+      "published_at": "2026-12-01T04:18:28Z",
+      "core_conclusion": "Agent会话共享的系统提示前缀被通用驱逐策略当普通文本删掉，不省显存却毁工具文档召回；前缀豁免即可恢复且零额外显存。",
+      "mechanism": "重放Nebius的SWE-agent录制轨迹，以七种已发表驱逐策略的published与exempt变体压缩窗口，测七类事实召回与命令合法性。",
+      "result": "1/8预算下注意力或位置类策略前缀仅留≤14%、签名召回≤12%；豁免后达98–100%（Knorm×Qwen2.5-7B除外），合法命令率升10–22点。",
+      "boundary": "测量为录制轨迹固定重放，不实际运行agent；轨迹命令由另一Llama系模型生成，窗口仅取自单个文件。",
+      "project_relevance": "驱逐与复用策略应显式利用前缀共享语义而非通用LRU预算；前缀共享使Qwen2.5-7B单卡承载407升到734会话。",
+      "keywords": [
+        "KV缓存驱逐",
+        "前缀缓存",
+        "共享系统提示",
+        "SWE-agent",
+        "显存容量"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.00909v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-01T04:18:28Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 76.3,
+      "_provenance": {
+        "task_id": "d233e43d4259949690142beb",
+        "event_id": "1804c3678aa08f9b9de67b27",
+        "batch_id": "writing-13",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.00909v1"
+        ]
+      },
+      "brief_item_id": "5d1102e00e1db028ef31abfa",
+      "topic_id": "kv_management",
+      "direction_id": "prefix_reuse",
+      "item_role": "observation",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-5d1102e00e1db028ef31abfa",
+      "brief_upgrade": true,
+      "brief_upgrade_origin": "current"
+    },
+    {
+      "title": "Copula跨运行共享随机节点样本降低agent重跑成本",
+      "type": "paper",
+      "topic_name": "跨域传输",
+      "direction_name": "Agent Cache、工具结果与记忆共享",
+      "published_at": "2026-12-01T00:41:00Z",
+      "core_conclusion": "Agentic系统在编辑重跑、复制对比与崩溃恢复中重复已付费的模型与工具调用，Copula按输出用途跨运行共享随机节点样本，把复用变成实验设计选择。",
+      "mechanism": "把运行建模为调用DAG，共享样本不改单次运行分布、只改运行间相关性；是否共享由输出用途决定，比较运行共享一组、replicate各自独立成组。",
+      "result": "复制A/B测试达到独立运行的同等精度，成本为独立运行沙箱CPU的0.51与token的0.59；双机流水线token降至无重用的0.276。",
+      "boundary": "预印本；复用只节省重复工作，编辑流水线首步会改变全部下游请求，实测仅局域部署，无跨域WAN数据。",
+      "project_relevance": "项目判断：agent cache共享必须按输出用途分组，盲目全共享会破坏统计有效性，可作跨域复用语义与一致性的设计参照。",
+      "keywords": [
+        "Copula",
+        "agent cache",
+        "调用DAG",
+        "随机节点共享",
+        "统计有效性"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.00629v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-01T00:41:00Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 69.6,
+      "_provenance": {
+        "task_id": "30d6b7cee2db8f0319b70be2",
+        "event_id": "2d25347d083199ae7365c3c7",
+        "batch_id": "writing-20",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.00629v1"
+        ]
+      },
+      "brief_item_id": "2c78f82b12fabbf7c88e3ce3",
+      "topic_id": "cross_region",
+      "direction_id": "agent_cache",
+      "item_role": "observation",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-2c78f82b12fabbf7c88e3ce3",
+      "brief_upgrade": true,
+      "brief_upgrade_origin": "current"
+    },
+    {
+      "title": "SealKV免校准低比特KV压缩，端到端集成vLLM",
+      "type": "paper",
+      "topic_name": "跨域传输",
+      "direction_name": "压缩、增量传输、预取与放置",
+      "published_at": "2026-12-01T15:32:00Z",
+      "core_conclusion": "长上下文与agentic负载使KV cache成为LLM serving主导成本，SealKV把trellis编码量化适配到持续增长的KV，免校准实现近无损3比特与可用2比特。",
+      "mechanism": "块内token到齐后密封编码、与最新token解耦，减去共享块均值为token个性节省精度，融合kernel直接读码、不回写HBM。",
+      "result": "vLLM中64K峰值解码吞吐达BF16的2.81×与3.44×（4bit/2bit），整缓存2比特档在4K至64K下缩小4.35×–6.44×。",
+      "boundary": "预印本；2比特并非无损，4B六任务损3.81分；实测仅单节点，无跨机跨域数据。",
+      "project_relevance": "项目判断：压缩码可被attention直接消费，是跨域传输字节估算与块级增量编码的参照，prefill开销需计入放置决策。",
+      "keywords": [
+        "KV cache压缩",
+        "trellis量化",
+        "免校准",
+        "vLLM",
+        "解码吞吐"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2612.02036v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-01T15:32:00Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 68.75,
+      "_provenance": {
+        "task_id": "30d6b7cee2db8f0319b70be2",
+        "event_id": "21c6e224953c1563187881e7",
+        "batch_id": "writing-20",
+        "source_urls": [
+          "https://arxiv.org/abs/2612.02036v1"
+        ]
+      },
+      "brief_item_id": "4dd7448749bac8b2a882512e",
+      "topic_id": "cross_region",
+      "direction_id": "transfer_placement",
+      "item_role": "observation",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-4dd7448749bac8b2a882512e",
+      "brief_upgrade": true,
+      "brief_upgrade_origin": "current"
+    },
+    {
+      "title": "WEAVE免训练压缩Agent循环状态checkpoint并接入vLLM",
+      "type": "preprint",
+      "topic_name": "跨域传输",
+      "direction_name": "Agent Cache、工具结果与记忆共享",
+      "published_at": "2026-11-27T04:47:46Z",
+      "core_conclusion": "Qwen3.5-35B-A3B与Kimi-Linear-48B等混合线性注意力模型需保留大量循环状态checkpoint供前缀复用，挤占显存与并发；WEAVE免训练压缩并接入vLLM。",
+      "mechanism": "用共享锚点与低秩残差做recurrence-driven免训练编码，避免稠密SVD，作为压缩后端接入vLLM原生prefix-cache。",
+      "result": "两模型checkpoint压缩至4.26×与4.12×，优于INT8与INT4且质量基本保持；vLLM并发48下TTFT从21.2s降至3.05s。",
+      "boundary": "实验限于单节点两卡张量并行，无跨域或WAN数据；误差随续跑传播；为预印本。",
+      "project_relevance": "项目判断：可作压缩缓存态以降显存与传输字节的构件，缺WAN RTT与跨域命中率证据，暂不能答何时值得付WAN成本。",
+      "keywords": [
+        "线性注意力",
+        "状态checkpoint压缩",
+        "prefix cache",
+        "vLLM",
+        "agent serving"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.36893v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-27T04:47:46Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 67.1,
+      "_provenance": {
+        "task_id": "cab22f6bf881f32373ab79ed",
+        "event_id": "0a00ce166ecdb77d10d5b440",
+        "batch_id": "writing-21",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.36893v1"
+        ]
+      },
+      "brief_item_id": "d323ab51210afd71780aa34a",
+      "topic_id": "cross_region",
+      "direction_id": "agent_cache",
+      "item_role": "observation",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-d323ab51210afd71780aa34a",
+      "brief_upgrade": true,
+      "brief_upgrade_origin": "current"
+    },
+    {
+      "title": "Barter把工具等待期KV保留定价为可交换资源以降P90 JCT",
+      "type": "preprint",
+      "topic_name": "跨域传输",
+      "direction_name": "Agent Cache、工具结果与记忆共享",
+      "published_at": "2026-11-26T15:23:43Z",
+      "core_conclusion": "工具交错serving中，工具等待期保留KV可避免重算但挤占其他工作流的显存；Barter把准入与回收统一为价值交换决策来权衡。",
+      "mechanism": "以价值模型（避免的re-prefill减持有成本）为候选请求构造准入加suffix回收计划，集成vLLM调度器，回收排除共享与在途块。",
+      "result": "SWE-bench工作流重放中P90 JCT较Continuum在中长可变等待降3.8–19.5%；CATraces下mean与P90在全部到达率同时改善。",
+      "boundary": "仅单卡RTX 3090与Llama-3.1-8B重放trace；每次调度开销为Continuum的6.33×。",
+      "project_relevance": "项目判断：保留价值定价思路可迁移为跨域容量受限时决定哪些状态保留或迁移的依据；跨域场景未评估，为预印本。",
+      "keywords": [
+        "KV保留与回收",
+        "工具交错serving",
+        "工作流调度",
+        "JCT"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "https://arxiv.org/abs/2611.36233v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-11-26T15:23:43Z"
+        }
+      ],
+      "discovered_via": "arXiv",
+      "score": 64.8,
+      "_provenance": {
+        "task_id": "cab22f6bf881f32373ab79ed",
+        "event_id": "836384bc0b548c5d1ea5e754",
+        "batch_id": "writing-21",
+        "source_urls": [
+          "https://arxiv.org/abs/2611.36233v1"
+        ]
+      },
+      "brief_item_id": "bf0c1900691de16ef45aa609",
+      "topic_id": "cross_region",
+      "direction_id": "agent_cache",
+      "item_role": "observation",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-bf0c1900691de16ef45aa609",
+      "brief_upgrade": true,
+      "brief_upgrade_origin": "current"
+    },
+    {
+      "title": "In-Network PTP将IEEE-1588时间同步卸载到SmartNIC",
+      "type": "preprint",
+      "topic_name": "DPU随路卸载",
+      "direction_name": "随路数据路径处理",
+      "published_at": "2026-12-02",
+      "core_conclusion": "可见证据仅为arXiv摘要页外壳。该工作面向异构云环境，将IEEE-1588 PTP时间同步卸载到SmartNIC执行，机制与结果正文不可见。",
+      "mechanism": "可见证据仅支持把IEEE-1588 PTP处理移入网络侧、落到SmartNIC执行，具体卸载环节与主机交互细节未见。",
+      "result": "可见证据中无任何定量结果，Evidence Pack仅含arXiv页面外壳，摘要与实验、精度数据均未出现。",
+      "boundary": "正文内容不可见，机制细节、实验条件、部署约束与作者局限全部缺失，需待补充后复核。",
+      "project_relevance": "把协议处理随路卸到SmartNIC符合本方向，但卸载覆盖率、CPU降幅与时延证据不可见，暂无法形成收益判断。",
+      "keywords": [
+        "PTP",
+        "IEEE-1588",
+        "SmartNIC",
+        "时间同步"
+      ],
+      "sources": [
+        {
+          "publisher": "arXiv",
+          "url": "http://arxiv.org/abs/2612.04149v1",
+          "source_level": "A",
+          "primary": true,
+          "published_at": "2026-12-02"
+        }
+      ],
+      "discovered_via": "Agent Web Search",
+      "score": 59.6,
+      "_provenance": {
+        "task_id": "cab22f6bf881f32373ab79ed",
+        "event_id": "96914b4e834616ea80af4e68",
+        "batch_id": "writing-21",
+        "source_urls": [
+          "http://arxiv.org/abs/2612.04149v1"
+        ]
+      },
+      "brief_item_id": "3ec79d50f16e6afdde62fb6d",
+      "topic_id": "dpu_inline",
+      "direction_id": "inline_datapath",
+      "item_role": "observation",
+      "fact_check_status": "PASS",
+      "anchor_id": "item-3ec79d50f16e6afdde62fb6d",
+      "brief_upgrade": true,
+      "brief_upgrade_origin": "current"
+    }
+  ]
+}

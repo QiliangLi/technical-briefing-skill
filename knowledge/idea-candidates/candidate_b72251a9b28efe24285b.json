@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_b72251a9b28efe24285b",
+  "identity": {
+    "problem_key": "inline_datapath_latency_attribution_missing_clock_base",
+    "mechanism_key": "smartnic_resident_ptp_boundary_timestamping",
+    "target_key": "heterogeneous_cloud_smartnic_inline_datapath"
+  },
+  "idea_type": "solution_concept",
+  "title": "把PTP时钟基驻留SmartNIC：为随路数据路径补上边界时间戳，直接归因每包时延",
+  "problem": "随路处理的每包时延贡献在107-364纳秒量级，而网卡流水线缺边界时间戳，主机回环RTT携带微秒级噪声，分辨不出单段贡献，只能设计差分旁路绕开时钟同步；跨主机事件排序与随路遥测又依赖主机软件时间同步，后者本身是可随路卸载的CPU负担，在异构云中精度还受主机负载影响。",
+  "hypothesis": "若把IEEE-1588 PTP时间同步处理随路移入SmartNIC执行，同步时钟即驻留网卡；随路流水线可在入口/出口直接取本地硬件时间戳作差，把“无法直接测量”变为“直接测量”，同时卸载主机时间同步负担。",
+  "mechanism": "PTP协议处理随路落到SmartNIC后，网卡持有与全网对齐的本地硬件时钟；业务或探测包进入随路流水线时在入口打本地时间戳、在出口再打一次，直接作差得到每段时延，无需主机侧时钟配对或双路径差分校准；同一时钟基也让跨主机随路事件（遥测、重排、故障定位）可按统一时间轴归因。",
+  "target": "异构云环境中SmartNIC上的随路数据路径：P4/可编程流水线、随路协议处理，以及依赖跨主机时序的随路卸载遥测与测量工具。",
+  "expected_effect": "随路段时延由本地时钟基直接归因到纳秒级（应能复现LatencyLab测得的107-364纳秒中位数、31-36纳秒p5-p99跨度的分辨能力），免除差分旁路设计；主机PTP处理随之卸载，CPU降幅与同步精度收益待实测。",
+  "topic_ids": [
+    "dpu_inline"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-09",
+    "rationale": "触发项只支持“PTP处理随路移入SmartNIC”，未涉及时延测量；LatencyLab单独证明随路流水线缺边界时间戳、主机噪声盖过纳秒级贡献。两记录合成出单条都不具备的机制：随路驻留的PTP时钟基恰好在缺时间戳的位置补上硬件打戳能力，把差分测量降级为可选的对照手段。"
+  },
+  "evidence": [
+    {
+      "item_id": "3ec79d50f16e6afdde62fb6d",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "http://arxiv.org/abs/2612.04149v1"
+      ],
+      "reason": "把IEEE-1588 PTP时间同步处理移入网络侧、落到SmartNIC随路执行，为NIC本地硬件时钟基提供了载体；但可见证据仅arXiv摘要外壳，卸载环节、同步精度与收益均不可见，作为待验证的机制来源引用。",
+      "independence_group": "arxiv:2612.04149"
+    },
+    {
+      "item_id": "9f89a0a02ec1c540d6214733",
+      "issue_date": "2026-10-18",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.39978v1"
+      ],
+      "reason": "实测随路P4流水线缺边界时间戳：每包时延中位数107-364纳秒、p5-p99跨度31-36纳秒，而主机回环RTT带微秒噪声分辨不出，只能以双路径差分绕开时钟同步；说明一旦NIC具备本地时钟基即可直接打戳归因，是本候选机制的另一独立支柱。",
+      "independence_group": "arxiv:2609.39978"
+    }
+  ],
+  "evidence_item_ids": [
+    "3ec79d50f16e6afdde62fb6d",
+    "9f89a0a02ec1c540d6214733"
+  ],
+  "source_urls": [
+    "http://arxiv.org/abs/2612.04149v1",
+    "https://arxiv.org/abs/2609.39978v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.04149",
+    "arxiv:2609.39978"
+  ],
+  "unknowns": [
+    "触发工作把PTP的哪些处理环节移入SmartNIC、与主机如何交接不可见（正文仅摘要外壳）",
+    "SmartNIC本地PTP同步精度能否支撑纳秒级随路打戳未证实",
+    "硬件时间戳点在随路流水线中的可用位置（入口/出口/中间段）因网卡与固件而异",
+    "PTP卸载本身的CPU降幅与同步精度收益无定量数据"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "一块支持PTP硬件时间戳的SmartNIC（如BlueField-2或Alveo U280类FPGA网卡）加DPDK收发端，其上部署一个简单随路处理程序（帧头处理或最小P4 match-action）。",
+    "inputs": [
+      "PTP同步流量（主钟到NIC）",
+      "过随路流水线的探测包流",
+      "LatencyLab式双路径差分旁路配置",
+      "自由运行（未同步）时钟的打戳配置作对照"
+    ],
+    "baselines": [
+      "无时钟同步的双路径差分测量（LatencyLab方法）",
+      "主机回环RTT的TSC配对测量",
+      "经硬件时钟验证的厂商最坏延迟界"
+    ],
+    "metrics": [
+      "本地打戳测量值与差分基线之差（中位数与p99）",
+      "打戳结果对硬件时钟验证值的偏差",
+      "PTP同步锁定后的时钟偏差（纳秒级）与锁定时间",
+      "打戳点引入的每包额外时延"
+    ],
+    "support_criteria": [
+      "本地时钟基打戳与差分基线在纳秒级一致，且能分辨107-364纳秒级的每包贡献",
+      "PTP同步建立后时钟偏差远小于被测最小时延差",
+      "打戳引入的额外时延不显著（低于被测贡献的量级）"
+    ],
+    "reject_criteria": [
+      "SmartNIC本地PTP同步精度与被测延迟同量级，打戳不可分辨",
+      "打戳点本身引入不可忽略的每包时延",
+      "目标网卡无可用硬件时间戳点，机制不可部署"
+    ],
+    "limitations": [
+      "触发记录仅arXiv摘要外壳，其卸载环节与精度结论待正文可见后复核",
+      "LatencyLab证据来自单一FPGA板卡家族，外推受限",
+      "不同SmartNIC的PTP硬件支持与打戳点位置差异大，结论未必可迁移"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "合成在两条不同来源、不同期次的独立证据上成立，问题、机制、目标与可检验效果齐备；但触发项可见证据仅为arXiv摘要外壳，PTP卸载的具体环节、同步精度与收益均未证实，适用边界（哪些SmartNIC具备可用硬件打戳点、时钟偏差下限）缺失，故记deferred，待正文可见或补入独立实测后复核。",
+  "related_candidate_ids": [
+    "candidate_bb6daf9d586b0ec7f248"
+  ],
+  "related_idea_ids": [
+    "idea_b4cb8056bd177418a479"
+  ],
+  "first_seen_issue": "2026-10-18",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "dec_b72251a9b28efe24285b_20261209_initial_deferred",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发项与LatencyLab记录跨期次合成为随路时钟基打戳机制；因触发项正文不可见、适用边界缺失暂缓，不直接提议晋升。",
+      "evidence_item_ids": [
+        "3ec79d50f16e6afdde62fb6d",
+        "9f89a0a02ec1c540d6214733"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_ed6e0dff7c67aac0e2a0",
+  "identity": {
+    "problem_key": "history_code_content_recount_and_staleness",
+    "mechanism_key": "reference_in_history_with_dereference_serving",
+    "target_key": "coding_agent_interaction_history"
+  },
+  "idea_type": "solution_concept",
+  "title": "引用入史、内容按轮新鲜供给：把编码Agent交互历史从代码内容堆改成引用层，跨期两项独立改造同证轮次与输入成本大降",
+  "problem": "编码Agent把取回的代码内容整段物化进交互历史：历史每轮重计这些token，且快照随仓库演化变陈旧触发重复读取与重读，两类成本都随轮次累积。",
+  "hypothesis": "交互历史的成本中心是物化内容而非检索本身；把历史改成引用层（符号标识、登记路径等轻量引用），当前内容由受控路径在消费点按轮新鲜供给，可在不改模型、工具面与提示的前提下同时消除逐轮重计与陈旧重读两类成本。",
+  "mechanism": "SWELSP在grep输出上自动追加符号标识，大纲/定义/引用三个导航工具经LSP bridge一次返回完整目标，历史只留锚点；CORVUS把注册文件与读取内容分离，每轮在历史后注入唯一最新版本块，消除重复与过期快照。两者同属轨迹结构改造：引用留在历史，内容在消费点解析，工具与模型不动。",
+  "target": "编码Agent交互历史的结构设计：引用层加按轮新鲜内容供给路径，覆盖grep/读取类工具输出进史的环节。",
+  "expected_effect": "单项证据量级：CORVUS平均周期45.03降至28.22、输入token降50.42%、成本由5.27降至2.62美元；SWELSP轮次78.7降至59.3、token降21.5%、API成本降10.1–21.3%且Pass@1不降。联合形态预期在长会话上同时取得轮次与输入成本下降，量级随会话内容物化比例而定，需按建议的验证方案实测。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-19",
+    "rationale": "同专题两条不同issue_date、两个独立来源的记录共同支撑任一单条未陈述的机制，故按cross_issue_synthesis综合立项。"
+  },
+  "evidence": [
+    {
+      "item_id": "478580d76bf27beaaf0d3ff7",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.29124v1"
+      ],
+      "reason": "触发项：量化历史重计成本并给出符号锚改造（轮次78.7→59.3、token降21.5%、钩子开销约+6ms/grep），是引用入史在搜索侧的实现证据。",
+      "independence_group": "arxiv:2612.29124"
+    },
+    {
+      "item_id": "11855421cd8ed61e8e37a89d",
+      "issue_date": "2026-08-02",
+      "source_urls": [
+        "https://arxiv.org/abs/2607.22711v1"
+      ],
+      "reason": "早四个月的独立来源：登记路径加按轮新鲜供给使周期45.03→28.22、输入token降50.42%，是引用入史在读取侧的实现证据，与触发项共同支撑任一单条未陈述的联合机制。",
+      "independence_group": "arxiv:2607.22711"
+    }
+  ],
+  "evidence_item_ids": [
+    "478580d76bf27beaaf0d3ff7",
+    "11855421cd8ed61e8e37a89d"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.29124v1",
+    "https://arxiv.org/abs/2607.22711v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.29124",
+    "arxiv:2607.22711"
+  ],
+  "unknowns": [
+    "引用表与登记集合本身是否随会话增长为新的历史负担（CORVUS边界：无法移除失去相关性的文件）",
+    "整文件新鲜供给与前缀缓存复用的冲突（CORVUS边界）在引用层设计下如何折中",
+    "动态语言与依赖缺失下LSP锚点解析失败率及文本回退触发比例（SWELSP边界）",
+    "引用层改造在多Agent并行编辑同一仓库时的版本一致性未验证"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在同一编码Agent harness上实现最小引用层：grep输出追加符号标识钩子加注册路径按轮新鲜供给，对照原样物化内容的历史。",
+    "inputs": [
+      "SWE-bench Verified/Multilingual类多语言仓库任务集",
+      "录制会话回放用于统计历史重计token占比与陈旧读取次数",
+      "具备各语言LSP支持的仓库子集"
+    ],
+    "baselines": [
+      "vanilla内容物化历史基线",
+      "仅SWELSP符号导航",
+      "仅CORVUS登记同步",
+      "压缩型上下文管理基线"
+    ],
+    "metrics": [
+      "每任务输入token与API成本",
+      "推理轮次",
+      "陈旧读取与重复读取次数",
+      "Pass@1/解决率",
+      "前缀缓存命中率"
+    ],
+    "support_criteria": [
+      "联合形态在等正确率下输入token与轮次均显著低于任一单侧改造",
+      "陈旧与重复读取次数下降且前缀缓存命中率不显著恶化"
+    ],
+    "reject_criteria": [
+      "联合形态正确率下降超过1个百分点",
+      "引用表膨胀使总token反超内容物化基线",
+      "收益仅在单语言或单基准成立"
+    ],
+    "limitations": [
+      "LSP覆盖决定锚点质量，动态语言需文本回退",
+      "整文件供给可能损伤前缀缓存复用",
+      "现有证据均非多Agent并行场景"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "proposed",
+  "disposition_reason": "跨期（2026-08-02与2026-12-19）两篇独立来源在相同机制方向（不改模型的轨迹结构改造：引用留史、内容按轮新鲜供给）各自给出大幅量化收益，联合机制为任一单条记录所未陈述；身份三元组与既有候选、Idea及本期sibling候选（含SWELSP单证据候选）均不同义；适用边界已明示。按发现任务规程记proposed待人工晋升。",
+  "related_candidate_ids": [
+    "candidate_2e0ee7d0fca8f5a572c6"
+  ],
+  "related_idea_ids": [
+    "idea_51a518e0dff7de88d2b5"
+  ],
+  "first_seen_issue": "2026-08-02",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "evt_ed6e0dff7c67aac0e2a0_20261219_create",
+      "issue_date": "2026-12-19",
+      "decision": "proposed",
+      "from_disposition": null,
+      "to_disposition": "proposed",
+      "reason": "跨期（2026-08-02与2026-12-19）两篇独立来源在相同机制方向（不改模型的轨迹结构改造：引用留史、内容按轮新鲜供给）各自给出大幅量化收益，联合机制为任一单条记录所未陈述；身份三元组与既有候选、Idea及本期sibling候选（含SWELSP单证据候选）均不同义；适用边界已明示。按发现任务规程记proposed待人工晋升。",
+      "evidence_item_ids": [
+        "478580d76bf27beaaf0d3ff7",
+        "11855421cd8ed61e8e37a89d"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

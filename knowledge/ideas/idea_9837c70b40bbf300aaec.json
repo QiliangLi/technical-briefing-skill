@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_9837c70b40bbf300aaec",
+  "identity": {
+    "problem_key": "transfer_vs_recompute_admission",
+    "mechanism_key": "benefit_equation_context_pricing",
+    "target_key": "cross_region_kv_reuse"
+  },
+  "idea_type": "solution_concept",
+  "title": "把缓存定价收益方程扩展成跨域KV复用对本地重算的传输准入判据",
+  "problem": "跨域Agent服务里一段上下文或工具结果既可跨域传输复用远端缓存、也可本地重算，现有判据分散在占用率路由、恢复成本定价与带宽回本线之间，缺少把缓存定价、复用节省与重读/重算成本放进同一收益方程的逐段传输准入判定；Penro Loop已证明该方程在本机上下文管理有效（工具输出仅在预览至少砍半且节省大于重读成本时下盘，1M四组总成本降90%），但其账本只计推理token、不含任何网络项。",
+  "hypothesis": "把Penro式收益方程扩展上跨域项（传输字节×链路成本、RTT与缓存命中确定性）后，可逐段决定跨域传输复用或本地重算，在总成本与尾延迟上同时优于“总是传输”与“总是重算”两个极端基线。",
+  "mechanism": "在传输决策点运行同一收益方程：按缓存定价、活动上下文与访问模式估计整理或传输的预期收益，仅当预览节省同时覆盖本地重读成本与跨域传输成本时才发起传输，回溯查询优先复用已建立的前缀缓存，预取只在缓存命中态建立后才允许触发。",
+  "expected_effect": "跨域会话在同等质量下总成本（token账单加传输折算）与TTFT尾延迟低于两个极端基线，并给出“预取何时才划算”的可计算门槛。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "7398d8888a94c2669900574d",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.27532v1"
+      ],
+      "reason": "Penro Loop免训练地把缓存定价、摘要目录与无损归档纳入同一收益方程并给出实测（128K数据分析准确率69.0%升至70.3%且成本降19%、272K迁移0.773升至0.893且成本降41%、1M四组总成本降90%），其项目相关性明确指向“可迁移为跨域KVCache传输复用与本地重算的准入判定、预取仅在缓存命中态建立后才划算”；边界是每个主配置仅跑一次、只计推理token账单、无网络时延数据，向跨域项的扩展属推断。"
+    },
+    {
+      "item_id": "219de4c7baabc3efa2347d54",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14381v1"
+      ],
+      "reason": "CARTA在vLLM上把预期节省与恢复成本定价做成联动准入、压缩与逐出的实测机制（内存受限吞吐提升14-32%），证明定价式准入判据可在serving引擎内落地，为收益方程扩展到跨域传输判定提供引擎内实测先例（此为跨记录推断：CARTA未涉WAN传输）。"
+    },
+    {
+      "item_id": "6719bb1c1b4cd2eaf90c2104",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.34404v1"
+      ],
+      "reason": "ZipBack在单机两层缓存里量化出最近端的复用对重算价格锚：加载host层KV比重算便宜约60倍，说明复用收益在近端即可兑现大头，收益方程的重算成本项因此有了保守下界——跨域拉取须证明收益越过近端基准而非与重算打平；边界是仅单机GPU与host两层、未涉WAN与跨节点（把近端实测外推为方程成本项锚点属跨记录推断）。"
+    },
+    {
+      "item_id": "dfe21003a0ef36d18195d304",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.30793v1"
+      ],
+      "reason": "Obligo证明物理占用无法反映恢复需求、准入被双向误导，改按恢复义务账本（跨逐出计数、热优先屏蔽、非对称保护）后负载切换下会话SLO达成率较外部基线提高11.8-29.3个百分点、工具等待吞吐提升37-94%；为方程的准入侧补上“已逐出但高复用前缀应计真实恢复成本”的计量机制，其项目相关性直接提示跨域预取或检索准入宜照此计费；边界是全部单集群、未评测WAN与压缩。"
+    },
+    {
+      "item_id": "97bdcf1025ebb8529ef86c72",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.32443v1"
+      ],
+      "reason": "RAPID免训练把长上下文KV压10-20倍仍近无损、20倍下单卡可并发64个约55K上下文，把方程的传输字节项理论下界再降约20倍；但压缩离线且需2.5-6分钟、解码核未集成vLLM/SGLang，意味着该档位只对可预压缩的稳定缓存可用，热跨区传输仍须按在线档位计价。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "WAN RTT与传输字节进入方程后阈值如何漂移",
+    "预览砍半等阈值在跨域往返时延下是否仍成立",
+    "缓存命中态建立判据在高抖动链路下的误判率"
+  ],
+  "validation_plan": {
+    "mode": "data_analysis",
+    "minimal_model": "在带会话与工具结果访问模式的agent trace回放上，把收益方程（含/不含跨域项）作为传输对重算的逐段准入开关，与两个极端基线对比。",
+    "inputs": [
+      "带访问模式与上下文长度的agent会话trace",
+      "缓存定价与重读/重算成本参数",
+      "链路带宽、RTT与传输字节估算"
+    ],
+    "baselines": [
+      "总是跨域传输复用",
+      "总是本地重算",
+      "CARTA式恢复成本定价（不含预览阈值与网络项）"
+    ],
+    "metrics": [
+      "总成本（token账单加传输字节折算）",
+      "TTFT P95",
+      "任务质量（迁移前后准确率差）",
+      "预取触发次数与命中率"
+    ],
+    "support_criteria": [
+      "含跨域项的方程在多数负载档位总成本低于两个极端基线且质量不降"
+    ],
+    "reject_criteria": [
+      "网络项主导决策使方程退化为总是重算，或收益只在单一点配置出现"
+    ],
+    "limitations": [
+      "Penro原始边界：每主配置仅一次运行、只计推理token账单、无网络时延数据",
+      "trace回放不覆盖真实WAN拥塞、重试与多租户行为"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_68bc034552801b5c3dce",
+      "issue_date": "2026-12-21",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "Penro Loop首次把缓存定价、摘要目录与无损归档并成同一收益方程并给出实测，其项目相关性明确指向跨域KV传输复用对本地重算的准入判定，与CARTA的恢复成本定价先例同构；据此建立方案概念，当前没有执行分析或实验。",
+      "evidence_item_ids": [
+        "7398d8888a94c2669900574d",
+        "219de4c7baabc3efa2347d54"
+      ]
+    },
+    {
+      "event_id": "idea_decision_4f39a3c0c3458d7da6b6",
+      "issue_date": "2026-12-23",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "新增三条已发布证据给收益方程三个项各补一个实测锚：ZipBack把近端重算成本项锚在host加载比重算便宜约60倍，Obligo给准入侧补上已逐出高复用前缀须按恢复义务计真实成本的账本计量，RAPID把传输字节项压到约1/20但限离线预压缩稳定缓存；三者均无WAN实测，状态保持seed。",
+      "evidence_item_ids": [
+        "6719bb1c1b4cd2eaf90c2104",
+        "dfe21003a0ef36d18195d304",
+        "97bdcf1025ebb8529ef86c72"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_fcefe49e41164e5c7080",
+  "identity": {
+    "problem_key": "hbf_dual_source_write_wear_coupling",
+    "mechanism_key": "lifetime_release_hint_selective_refresh_gc_codesign",
+    "target_key": "hbf_tiered_kv_cache_endurance"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "主机段寿命与释放提示耦合设备选择性刷新与GC：能否共同守住HBF承载KV缓存的双源写耐久预算",
+  "problem": "HBF承接推理KV缓存的写寿命面临主机写入与读干扰刷新/GC两类叠加损耗，但既有工作各管一端且存在反向耦合：Lachesis在主机运行时按上下文段寿命把高复用长驻留KV放入HBF以削减主机写（模拟寿命从2.1-6.4升至4.6-12.2设备年），但直接假设写放大恒为1.02，未计入高频持续读诱发的读干扰刷新与GC写；HBFresh量化出OCP整块刷新下持续最大带宽读约2.2年即耗尽商用SLC耐久，用页级选择性刷新加动态GC阈值压低刷新写，但设备侧仅凭块布局预测刷新需求、缺少运行时段寿命与上下文关闭释放语义，既可能对临近释放页做无效刷新，也未与主机写入占用率联合治理。",
+  "hypothesis": "若把运行时的段寿命分级放置与上下文关闭即时释放信号透传至HBF控制器，由控制器按段寿命同块隔离、跳过临近释放页的刷新，并在包含主机写、读干扰刷新写与GC写的统一写预算下用Markov模型动态选择GC阈值与跨plane条带化，则可在取消1.02常量写放大假设并引入真实读干扰刷新的条件下，把总页编程量压回商用SLC耐久预算并维持低尾时延；若高频读诱发的刷新写使两层策略相互抵消，则仅靠单侧放置或单侧刷新均不足以保证HBF可部署寿命。",
+  "mechanism": "主机侧（Lachesis）读取harness段类别并预测子代理段寿命，写入时在HBM与HBF间分层放置并在上下文关闭时立即发出块释放信号；设备侧（HBFresh）在风险上界内只刷新到达触发点的页、跨plane条带化保持读并行，并以Markov模型联合动态选择GC阈值。两条记录分别覆盖主机写源与读干扰刷新/GC写源，均未涉及跨层接口耦合：本综合机制主张将段寿命与即将释放提示注入设备刷新与GC调度，消除临近失效页的冗余刷新写，并在主机写与刷新写共享的占用率与耐久预算内协同控制总写放大。",
+  "target": "HBM-HBF分层Agent KV缓存系统中的运行时放置层与HBF控制器刷新/GC协同路径",
+  "expected_effect": "在同时计入KV主机写、读干扰刷新写与GC写的联合仿真中，跨层协同相对无刷新建模的Lachesis基线在引入读干扰后仍把HBF推算寿命维持在设备年量级（参照Lachesis多代理超5年保修与单代理4.6-12.2设备年目标），相对无释放提示的HBFresh基线进一步减少临近释放页的无效刷新编程并保持最坏推理时延处于20ms级（参照HBFresh 25%档73ms降至17ms与页编程降18.75%-60.6%口径）。",
+  "topic_ids": [
+    "storage_media"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-09",
+    "rationale": "触发项HBFresh（2026-12-09，设备侧读干扰刷新与GC写损耗）与历史项Lachesis（2026-11-09，主机侧KV段寿命放置与即时释放，写放大1.02为假设值）分属两个期次、两个独立来源组，分别治理HBF写损耗的两个互补来源；二者联合的跨层耐久协同机制与潜在抵消检验是任何单条记录都未陈述的新命题。"
+  },
+  "evidence": [
+    {
+      "item_id": "a906fb0bf73676572feb45ff",
+      "issue_date": "2026-11-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.08378v1"
+      ],
+      "reason": "《Lachesis》提供主机运行时侧机制与边界：按上下文段寿命在HBM与HBF间分层放置KV并在上下文关闭时立即释放块，模拟中HBF写寿命最高延长3.13倍至4.6-12.2设备年，但写放大1.02为假设值、未建模读干扰刷新与GC写。",
+      "independence_group": "arxiv:2610.08378"
+    },
+    {
+      "item_id": "15510920813a8aa5f10cf060",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.36929v1"
+      ],
+      "reason": "《HBFresh》提供设备控制器侧机制与读干扰量化：OCP整块刷新在持续满带宽读下约2.2年耗尽商用SLC，页级选择性刷新加Markov动态GC阈值在25%/50%/75%占用率下将页编程减少18.75%/43.5%/60.6%、25%档最坏推理时延从73ms降至17ms；但无主机段寿命与释放提示。",
+      "independence_group": "arxiv:2611.36929"
+    }
+  ],
+  "evidence_item_ids": [
+    "a906fb0bf73676572feb45ff",
+    "15510920813a8aa5f10cf060"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2610.08378v1",
+    "https://arxiv.org/abs/2611.36929v1"
+  ],
+  "independence_groups": [
+    "arxiv:2610.08378",
+    "arxiv:2611.36929"
+  ],
+  "unknowns": [
+    "两条证据全部为模拟口径（轨迹驱动模拟与MQSim加SLC模型），无真实HBF器件与真实读干扰老化实测。",
+    "主机写放大与读干扰刷新写的联合机制无任何直接实验：尚不知在Agent KV真实读写混合轨迹下，长寿命高复用段集中放入HBF带来的读干扰增量有多大。",
+    "运行时透传段寿命与释放提示到HBF控制器的接口开销、粒度与预测误差对刷新跳过安全性的影响未评估。",
+    "HBFresh的刷新需求由注入错误驱动、高占用率与低占用率收益差异显著，跨层收益对占用率与真实RBER分布的敏感性未知。"
+  ],
+  "validation_plan": {
+    "mode": "simulation",
+    "minimal_model": "将Lachesis的多代理KV段寿命放置轨迹接入MQSim加SLC读干扰/刷新模型（HBFresh口径），取消写放大1.02常量假设，对比单侧策略与透传段寿命及关闭释放提示后的跨层选择性刷新+动态GC协同。",
+    "inputs": [
+      "单代理与多代理LLM服务KV段访问与上下文关闭轨迹",
+      "SLC耐久与读干扰RBER注入参数表",
+      "HBF块布局、plane并行度与不同占用率档位（25%/50%/75%）配置"
+    ],
+    "baselines": [
+      "仅主机侧Lachesis放置加OCP整块刷新（取消1.02固定写放大假设）",
+      "Lachesis放置加无释放提示的HBFresh设备侧选择性刷新与GC",
+      "HBM-first放置加最优静态GC阈值"
+    ],
+    "metrics": [
+      "总页编程次数（拆分为主机写、读干扰刷新写、GC写）",
+      "实际端到端写放大与按SLC耐久推算的设备年寿命",
+      "最坏与P99推理时延",
+      "读干扰风险上界违反次数"
+    ],
+    "support_criteria": [
+      "在真实耦合读干扰刷新与GC写的联合模拟中，跨层协同较无提示HBFresh进一步降低总页编程量不少于15%，且推算寿命维持在5年保修量级并保持零风险上界违反"
+    ],
+    "reject_criteria": [
+      "高复用KV段引发的读干扰刷新写抵消主机侧减写收益，或释放提示透传在风险上界约束下相对独立HBFresh无显著总写降幅"
+    ],
+    "limitations": [
+      "无真实HBF硬件，全部指标停留在联合轨迹与MQSim仿真口径",
+      "读干扰错误率依赖注入模型，未能替代真实器件老化数据"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应完整，身份独立于既有对象：idea_3f29b296a48a5bac5792仅覆盖主机侧KV放置与准入，idea_9a066c0876cc8ec05be9仅覆盖设备侧选择性刷新与GC协同，idea_45751e91b7abebcf4f0e为HBF层级总假设，本候选主张主机写与读干扰刷新/GC写的跨层协同与抵消检验；但联合机制尚无独立实验、两条证据均为仿真级且无真实HBF器件，并与上述既有Idea谱系重叠，需人工决定独立晋升还是并入既有谱系。",
+  "related_candidate_ids": [
+    "candidate_1cd5bda4007e02dbd895"
+  ],
+  "related_idea_ids": [
+    "idea_3f29b296a48a5bac5792",
+    "idea_9a066c0876cc8ec05be9",
+    "idea_45751e91b7abebcf4f0e"
+  ],
+  "first_seen_issue": "2026-11-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_7e5ea9ab271fc2c36e03",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "跨期综合（Lachesis主机侧段寿命放置与释放 + HBFresh设备侧选择性刷新与动态GC）四要素齐全且身份独立，但联合机制无独立验证、证据均为仿真口径且与三个既有Idea谱系重叠，暂置deferred等待人工谱系决定与进一步证据。",
+      "evidence_item_ids": [
+        "a906fb0bf73676572feb45ff",
+        "15510920813a8aa5f10cf060"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

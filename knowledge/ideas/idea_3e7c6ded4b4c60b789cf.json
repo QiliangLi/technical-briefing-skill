@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_3e7c6ded4b4c60b789cf",
+  "identity": {
+    "problem_key": "pd_request_route_decision",
+    "mechanism_key": "single_forward_joint_pd_routing",
+    "target_key": "pd_disaggregated_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "PD分离请求级两路路由应由入口单次前向联合决策",
+  "problem": "PD分离中每请求需先选prefiller再选decoder，两段式或固定阈值决策带来前缀索引随请求数膨胀、输出长度未知导致的decode过载，高负载下把TTFT与goodput一起拖垮。",
+  "hypothesis": "若入口用一次轻量前向同时派生语义路由、输出长度预测与decode放置三路信号并保持路由状态常量大小，就能消除前缀索引膨胀与长度未知过载，在高负载下显著改善E2E P99与goodput且路由开销可忽略；增益是否随负载水平、模型族与复用信号真实性（语义代理与实际前缀命中的偏差）保持、低负载与TPOT端点是否付出代价，待验证。",
+  "mechanism": "入口部署轻量模型（Prism为Vicuna-160M）单次前向同时输出prefiller语义路由、输出长度预测与decoder放置，prefiller路由状态为常量大小、与请求数无关，长度预测替代长度未知假设进入放置与调度。",
+  "expected_effect": "高负载下E2E P99与goodput显著改善（Prism口径：P99较SGLang等三基线最高降95.7%、goodput最高达vLLM的21.2倍）且路由开销低于E2E的1%（约0.3%）；代价是低负载增益收窄、部分端点TPOT可能劣化。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "4df87695da00367489a6230c",
+      "issue_date": "2026-09-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.15359v1"
+      ],
+      "reason": "MAPS证明输出长度未知是解耦serving decode不均的根源：设备辅助投机预测与云端prefill重叠（开销可忽略）、校准给出带目标覆盖率的长度上界支撑安全决策、全局-局部分层调度，两个真实负载两个LLM上平均时延降42.6%、尾时延至多降84.8%——确立『长度预测进入解耦调度决策』的前提（预测为投机性、校准只保证覆盖率而非逐请求准确、需端云配合）。"
+    },
+    {
+      "item_id": "d2334e0d811f04c7dd7eaee4",
+      "issue_date": "2026-11-02",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.40292v1"
+      ],
+      "reason": "DolphinRouting把PD路由从固定长度阈值升级为按请求簇离线学习的二值决策（聚合或分离prefill），以原始长度、两侧缓存折算ISL与输出长度四特征聚类、在线仅查表，H20集群vLLM+Mooncake真实部署上P90 TTFT降5.7-7.9%、P90 TPOT降2.6-10.1%——确立『请求级PD路由决策可学习且轻量』的前提（基线仅Dynamo长度规则、吞吐与KV传输量未报告）。"
+    },
+    {
+      "item_id": "57d7f07f09dc4ec182815b77",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14893v1"
+      ],
+      "reason": "Prism把两路决策合并为入口单次前向：Vicuna-160M一次前向派生语义路由、输出长度预测与decode放置，prefiller路由状态常量大小、与请求数无关，高负载E2E P99较SGLang等三基线最高降95.7%、goodput最高达vLLM的21.2倍（APPS）、路由开销约占E2E的0.3%——直接支持『单次前向联合路由可消除索引膨胀与长度未知过载』的假设（增益集中在高负载、APPS端点TPOT P99比SGLang高16.4%、KV复用仅靠语义代理未量化、KV传输交底层引擎）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "增益是否随负载水平保持：Prism的收益集中在高负载，低负载与中负载下相对两段式或固定规则路由的增益未知。",
+    "语义代理路由信号与实际前缀命中、复用收益的偏差：Prism的KV复用仅靠语义代理、效果未量化，复用感知路由的真实收益边界未知。",
+    "TPOT端点代价：APPS端点TPOT P99比SGLang高16.4%，联合决策对decode侧尾部的干扰随模型族与负载形态如何变化未知。",
+    "长度预测错误时的回退策略，以及路由状态常量大小在多租户与长会话场景下是否保持。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在多机PD分离部署（vLLM+Mooncake或SGLang类）上实现入口轻量模型单次前向的三路联合决策原型（语义路由+长度预测+decode放置），与固定阈值路由和两段式决策对照复测。",
+    "inputs": [
+      "agent式突发与稳态混合负载（含长共享前缀）",
+      "低、中、高三档负载水平",
+      "输出长度分布漂移的请求流",
+      "至少两个模型族"
+    ],
+    "baselines": [
+      "Dynamo式固定长度阈值路由（DolphinRouting口径）",
+      "两段式先选prefiller再选decoder的决策",
+      "MAPS式长度预测加分层调度（不含联合路由）",
+      "不分离的单池部署"
+    ],
+    "metrics": [
+      "E2E P99与P95 TTFT",
+      "TPOT P99",
+      "goodput",
+      "路由开销占E2E比例",
+      "路由状态内存随并发增长"
+    ],
+    "support_criteria": [
+      "高负载下E2E P99较两段式与固定阈值基线显著下降且goodput不劣",
+      "路由开销低于E2E的1%",
+      "路由状态内存不随并发线性增长",
+      "TPOT P99劣化不超过预设界（如5%）"
+    ],
+    "reject_criteria": [
+      "增益只在单一负载档或单一模型族出现",
+      "TPOT P99劣化超过预设界或路由开销高于2%",
+      "语义代理路由在真实前缀复用负载上不优于长度不可知的固定规则路由"
+    ],
+    "limitations": [
+      "已发布证据为arXiv预印本与特定基准（APPS等），未见第三方复现",
+      "KV传输仍交底层引擎，网络侧带宽维度不在该机制内",
+      "未运行任何仿真或实验，以上仅为建议"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-09-28",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_856babb3987ebf6b3157",
+      "issue_date": "2026-12-14",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "MAPS的输出长度预测加分层调度、DolphinRouting的按簇学习PD路由与本期的入口单次前向三路联合决策（Prism）跨三期形成同一机制链——请求级PD路由决策从固定规则升级为预测式联合决策且路由状态可保持常量大小，问题-机制-目标身份成立，据此建立研究假设；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "4df87695da00367489a6230c",
+        "d2334e0d811f04c7dd7eaee4",
+        "57d7f07f09dc4ec182815b77"
+      ]
+    }
+  ]
+}

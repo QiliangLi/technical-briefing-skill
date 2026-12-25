@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_5f90a03d5303d24fd932",
+  "identity": {
+    "problem_key": "mid_decode_kv_fill_triggers_preemption",
+    "mechanism_key": "runtime_kv_dtype_inplace_downshift",
+    "target_key": "burst_load_slo_and_effective_capacity"
+  },
+  "idea_type": "solution_concept",
+  "title": "KV数据类型运行时原地降精度作为抢占前零拷贝回收档的方案",
+  "problem": "突发负载会在 decode 中途填满 KV 池并触发 vLLM 抢占与重算（agentic 负载同等 host 内存预算下 SLO miss 达 27%），现行恢复手段只有逐出重算或 CPU 下沉，两者都付重算或传输代价（810da53bf61955b2703e5bb0），缺一档介于二者之间的零拷贝回收。",
+  "hypothesis": "在自有 vLLM 部署上把 KV 数据类型接为运行时可切原语并按池水位逐档原地降精度（嵌套 INT8 高位构成合法低精度码、降级时原地丢低位零拷贝归还，混合精度 kernel 让整个 batch 在同一 CUDA graph 继续解码），能否在同等 host 内存预算下把突发负载 SLO miss 压到个位数百分比（对照 27%→1%）、burst 场景零抢占、等效容量达静态 FP8 pool 的 1.86 倍量级？若自有负载 pool 很少抢占（收益趋平）或降档后质量损失超阈，则该档位只应在过载告警路径保留，不作为常驻配置。",
+  "mechanism": "池水位监测触发逐档降级（BF16→FP8→INT8 高位嵌套），原地丢低位、零拷贝归还显存，混合精度 kernel 维持同一 CUDA graph 解码；过载超过最深档回退抢占；可与 CPU offload 组成『降档→下沉→逐出』的组合调度。",
+  "expected_effect": "agentic 负载同等 host 内存预算下 SLO miss 27%→1%、burst 场景零抢占、等效容量 1.86×FP8 pool，SLO 违例较静态 FP8 降 54%、较 BF16 降 89%（对照口径）；自有负载期望同等内存预算下承载更陡突发，抢占重算 token 量与尾延迟下降。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "810da53bf61955b2703e5bb0",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.18060v2"
+      ],
+      "reason": "直接证据：Downshift 把 KV 数据类型改为运行时可切原语，嵌套 INT8 高位原地丢低位零拷贝归还、混合精度 kernel 在同一 CUDA graph 继续解码，agentic 负载同等 host 内存预算下 SLO miss 从 27% 降到 1%、burst 零抢占、等效容量达 FP8 pool 的 1.86 倍；边界：全部实验仅单卡且最大 8B 模型，过载超最深降级档回退抢占，pool 很少抢占时收益趋平。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "单卡 8B 内的结论向多卡与更大模型、GQA/MLA 结构的迁移",
+    "pool 抢占频率低于何阈值时收益趋平（原证据未给出分界）",
+    "降档与量化 KV 历史态验收约束（c0afd0872bf5cb633f220042 口径）及 FP8 默认内核审计结论（b264fe979e46b2ce368a997f 口径）的兼容性",
+    "与 CPU offload 路径组合时的触发次序与抖动"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "vLLM 单机部署 8B 级模型复现 Downshift 降档路径，再以自有突发/agentic 流量回放评估",
+    "inputs": [
+      "自有突发与 agentic 流量回放",
+      "池水位阈值与降档档位配置扫描",
+      "可用混合精度 kernel 与量化格式清单"
+    ],
+    "baselines": [
+      "静态 FP8 pool",
+      "BF16 pool",
+      "vLLM 默认抢占重算",
+      "CPU offload 路径"
+    ],
+    "metrics": [
+      "SLO miss 率",
+      "抢占次数与重算 token 量",
+      "等效容量",
+      "降档后端到端质量分"
+    ],
+    "support_criteria": [
+      "同等 host 内存预算下 SLO miss 显著低于静态 FP8（对照口径 27%→1%）",
+      "burst 场景零抢占或接近零且质量损失在阈内"
+    ],
+    "reject_criteria": [
+      "降档后质量损失超阈或 SLO miss 无改善",
+      "自有负载抢占本就稀少且等效容量收益趋平"
+    ],
+    "limitations": [
+      "原证据仅单卡最大 8B 模型",
+      "过载超最深档回退抢占的行为需复测",
+      "多租户与长会话叠加负载未测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_0a76d7cdc65c964b2711",
+      "issue_date": "2026-12-25",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建方案概念：Downshift 把 KV 数据类型做成运行时原语、以嵌套 INT8 高位原地丢低位实现零拷贝回收，在抢占边缘补上介于逐出与 CPU 下沉之间的第三档（SLO miss 27%→1%、burst 零抢占、等效容量 1.86×FP8 pool），值得在自有 vLLM 部署按池水位落地验证。",
+      "evidence_item_ids": [
+        "810da53bf61955b2703e5bb0"
+      ]
+    }
+  ]
+}

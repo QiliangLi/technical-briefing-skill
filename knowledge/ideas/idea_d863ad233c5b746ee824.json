@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_d863ad233c5b746ee824",
+  "identity": {
+    "problem_key": "long_lived_session_context_bloat",
+    "mechanism_key": "append_only_ledger_index_offload",
+    "target_key": "coding_agent_context_cost"
+  },
+  "idea_type": "solution_concept",
+  "title": "长活会话把决策外置到append-only台账并用BM25符号索引按需切片回灌",
+  "problem": "长活编码Agent上下文随运行膨胀（主会话平均约380k token），历史式维护被证明大部分token不需要（TraceBench：持有token的73.4%不需要、所需的58.5%缺失），而外部状态维护又有token与耗时增三至四成的代价（StateHarness），缺少既压缩又保留可核查完成记录的持久外置形态。",
+  "hypothesis": "可证伪问题：决策按event sourcing写入append-only台账、查询走BM25符号切块索引只返回最佳小节、handover note过期时hook拦截压缩、worker按索引裁剪起始上下文——这套台账加索引外置能否在受控长活任务集下把主会话上下文压到约一半且任务完成率不降、查询返回文本显著少于全文搜索？",
+  "mechanism": "决策按event sourcing写入append-only台账；BM25索引按标题与符号切块、查询只返回最佳小节；handover note过期时hook拦截压缩；worker起始上下文按索引裁剪。",
+  "expected_effect": "主会话平均上下文较全量历史下降约四成以上（380k对185k量级）、worker起始上下文明显下降（39.4k对22.9k量级）、查询返回文本少于agent全文搜索（61%量级），台账口径任务完成率不低于90%。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "acd63c48b25c32f766b15236",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.39690v1"
+      ],
+      "reason": "直接实例：append-only台账加BM25索引等多项削减措施并行启用，主会话平均上下文约380k降到185k、台账1,498个任务完成1,409个、20次代码查询返回文本较agent文本搜索少61%、worker起始上下文39.4k降至22.9k（单人部署无对照基准、索引对任务完成影响未测、多措施并行描述性结果）。"
+    },
+    {
+      "item_id": "a502c5ec42feccc21c908531",
+      "issue_date": "2026-09-30",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.36319v1"
+      ],
+      "reason": "问题与机制侧：历史式上下文持有token的73.4%不需要、所需的58.5%缺失且浪费随编辑数增长，StateTape把上下文维护外置为按写入事件提名的tape后六agent三基准全部最高resolve rate、manager开销仅为主agent的0.4%–4.7%，支持把上下文维护移出主会话（TraceBench银标签、单agent套件）。"
+    },
+    {
+      "item_id": "3b6de45738a8546aa8c0d1fc",
+      "issue_date": "2026-10-18",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.17616v1"
+      ],
+      "reason": "代价侧对照：StateHarness以免训练运行时维护演化的外部项目状态使RefactorBench完成率29.4%升至35.3%、ChainSWE修复率35.1%升至39.5%，但状态维护使token与耗时增约三至四成，说明外置必须配索引按需回灌而非全量随行（ChainSWE pass-to-pass回归从16增至23）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "无对照基准，380k到185k为多措施并行描述性结果，单措施贡献未分离",
+    "BM25索引对任务完成率的影响未测",
+    "工具清单与缓存参数需按供应商实测配置，跨环境迁移未验证",
+    "与回合边界清零（Amnesic式）路线的适用边界未分"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在不少于50个长活编码任务（会话超100轮或等价交互量）上部署台账加索引外置层，与全量历史基线和回合边界重置基线配对比较，并逐项分离台账、索引、hook三个措施的贡献。",
+    "inputs": [
+      "长活编码任务集（含中途需求变化）",
+      "台账写入事件流",
+      "BM25索引切块配置"
+    ],
+    "baselines": [
+      "全量历史上下文",
+      "摘要压缩",
+      "回合边界零LLM重置（Amnesic式）"
+    ],
+    "metrics": [
+      "主会话上下文峰值与均值",
+      "任务完成率",
+      "查询返回文本量与关键信息保留",
+      "worker起始上下文",
+      "端到端token与时延"
+    ],
+    "support_criteria": [
+      "主会话上下文较全量历史基线下降不少于四成且完成率不降",
+      "台账单措施可分离出独立贡献",
+      "查询返回文本少于全文搜索且关键信息不缺失"
+    ],
+    "reject_criteria": [
+      "完成率较基线下降超过2个百分点",
+      "上下文削减主要来自压缩而非台账外置"
+    ],
+    "limitations": [
+      "单仓库单部署环境",
+      "索引质量依赖标题与符号切块规则",
+      "不覆盖多Agent并发写台账场景"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-09-30",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_589fca4c317d9ad4754f",
+      "issue_date": "2026-12-25",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "已发布证据覆盖问题侧（TraceBench上下文浪费、StateHarness维护代价）与直接实例（Session Master Kit台账加索引外置的描述性收益），机制与既有外置类路线不同（持久台账加按需回灌而非重写或清零），建立方案概念Idea；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "acd63c48b25c32f766b15236",
+        "a502c5ec42feccc21c908531",
+        "3b6de45738a8546aa8c0d1fc"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_b994d71f47b90060c886",
+  "identity": {
+    "problem_key": "moe_expert_weight_capacity_wall",
+    "mechanism_key": "predictive_expert_prefetch_near_l2_cache",
+    "target_key": "capacity_limited_moe_inference"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "MoE专家权重的HBM取数瓶颈可由L2旁预测式预取缓存单元消除",
+  "problem": "MoE专家权重总量远超片上存储，推理时反复从HBM取专家权重成为时延与带宽瓶颈；软件侧分层流式换入受慢速层带宽限制，硬件侧缺少在取数发生之前把将要用到的专家权重送到片上的机制。",
+  "hypothesis": "在GPU L2旁设自主专家缓存单元，用约1MB级神经预测器一次预测后续所有层的专家选择并在线再训练、预取控制器按每通道信用配额限流、内核元数据保证权重驻留到用完才替换，则可在不增大HBM容量的前提下消除大部分专家HBM取数时延；收益由预测召回率与预取配额决定，若真实负载的路由偏斜或批模式变化把召回率压低，收益随之消失。",
+  "mechanism": "神经预测器按当前隐状态一次预测后续所有层的专家选择并在线再训练；预取控制器按每通道信用配额把专家权重预取进L2旁自主缓存；内核元数据声明专家使用顺序，保证预取的权重驻留到用完才被替换。",
+  "expected_effect": "仿真口径下TTFT、TPOT、端到端时延最多分别降29.4%、40.2%、37.5%，两层执行时间最多降17.5%（预测器召回率82.5%），把专家取数从HBM带宽竞争转为片上驻留路径。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "2fa0e675e0b4b857214b1ac5",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.27039v1"
+      ],
+      "reason": "ExpertFetch首次给出GPU侧『预测式专家预取+L2旁自主缓存』的架构方案：约1MB预测器跨层一次预测并在线再训练、每通道信用配额限流、内核元数据保证驻留，BurstGPT仿真中TTFT、TPOT、端到端时延最多分别降29.4%、40.2%、37.5%、召回率82.5%（全部为Verilator与Ramulator仿真、无流片数据、14.7mm²为4nm投影且总功耗无数字）；与既有软件分层流式换入（EStream、SSD-LLaMA、Tideway）机理不同，属硬件预取路径，按problem+mechanism+target单独立项。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "全部结果为Verilator与Ramulator仿真，无流片数据；14.7mm²为4nm投影且总功耗无数字",
+    "预测器召回率82.5%来自BurstGPT仿真负载，真实路由偏斜、多租户混合批模式下的召回与收益未测",
+    "与软件侧专家管理（按阶段缓存、布局级负载均衡）的相对增益未比较，增加缓存单元的面积与功耗代价未知",
+    "HBM标称2TB/s对实测约7TB/s的L2读带宽对比未在真实硅上兑现，预取与计算争用L2容量的副作用未量化"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单张现代GPU上用L2持久化访问策略窗口（或最近使用驻留hint）复现『预测后续所有层专家选择+按配额预取』原型，跑开源MoE解码负载并扫描预测器规模与预取配额。",
+    "inputs": [
+      "开源MoE checkpoint与真实路由统计（含路由偏斜与均匀路由两组负载）",
+      "预测器checkpoint或按论文口径复训的小型预测模型",
+      "L2持久化窗口配置与每通道信用配额扫描参数",
+      "无预取常规解码与软件侧专家缓存两组基线"
+    ],
+    "baselines": [
+      "无预取的常规MoE解码",
+      "盲缓存（LRU/按频次驻留）不加预测",
+      "软件侧按阶段专家缓存"
+    ],
+    "metrics": [
+      "TPOT与TTFT分布",
+      "专家预取召回率与误 prefetch 率",
+      "HBM专家读流量下降比例",
+      "稠密算子因L2被占用导致的减速"
+    ],
+    "support_criteria": [
+      "真实路由负载下TPOT降幅不低于10%且预测召回率不低于80%并可复现",
+      "预取占用L2后稠密算子减速不超过5%",
+      "收益随路由偏斜增大而缓降、不出现悬崖式消失"
+    ],
+    "reject_criteria": [
+      "真实负载召回率不高于盲缓存且端到端时延收益消失",
+      "预取与计算争用使稠密算子减速抵消专家取数收益"
+    ],
+    "limitations": [
+      "首版为单卡原型基准，不含多卡扩展与芯片面积功耗评估，不能替代流片结论"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_6f197edd25140851bb30",
+      "issue_date": "2026-12-19",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "本期ExpertFetch首次把MoE专家权重容量墙的解法从软件分层流式换入（既有Idea：tiered_expert_streaming_io_overlap）转向硬件侧『预测式预取+L2旁自主缓存』：跨层一次预测、在线再训练、信用配额限流与内核元数据驻留组成完整机制；机制不同故按problem+mechanism+target单独立项；全部为仿真且单条证据，保持seed待真实负载与流片级证据。",
+      "evidence_item_ids": [
+        "2fa0e675e0b4b857214b1ac5"
+      ]
+    }
+  ]
+}

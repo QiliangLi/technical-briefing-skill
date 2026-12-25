@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_2a4734576d0a150df37b",
+  "identity": {
+    "problem_key": "hybrid_llm_kv_state_separate_eviction_waste",
+    "mechanism_key": "unified_cache_graph_value_eviction",
+    "target_key": "hybrid_llm_agent_serving_throughput"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "缓存图统一建模混合模型 KV 与递归状态复用驱逐的吞吐假设",
+  "problem": "混合注意力 LLM 服务里 KV 缓存与线性注意力递归状态由不同子系统分开驱逐，任何请求都无法复用的失效对象长期占用内存、在代理负载下挤占可复用前缀的容量；对象之间的复用与价值依赖（逐谁会连带失效谁）未被建模，驱逐只看对象局部信号。",
+  "hypothesis": "把 KV 与递归状态统一建模为带复用边与价值依赖边的缓存图、按对象全局价值驱逐（9/8 竞争比口径），在自有混合模型 agent 负载上能否较现行默认策略（vLLM/SGLang 口径）获得同量级吞吐增益（参照平均 2.8–7.1 倍）并弥合与离线最优缓存差距的大半（参照 59%–99%）？若图构建与价值评估的在线开销吃掉收益、或自有负载对象依赖稀疏使图退化为近似 LRU，则统一图只值得在重依赖混合架构的负载上保留，免图蒸馏规则作为轻量退化形式。",
+  "mechanism": "缓存图节点为 KV 块与递归状态对象、边为复用关系与价值依赖，驱逐按对象在图上的全局价值排序而非逐对象独立打分；配套分层缓存、协同调度与缓存感知路由三层工程；对工程受限场景提供免图蒸馏的规则化退化形式。",
+  "expected_effect": "代理负载吞吐较 vLLM/SGLang/Marconi 默认提升数倍（参照平均 2.8/7.1/3.3 倍）、与离线最优缓存差距弥合 59%–99%；混合模型不可复用对象占用内存下降、重算量减少。",
+  "evidence_for": [
+    {
+      "item_id": "9b458a91351f4afdd8b58610",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.17776v1"
+      ],
+      "reason": "直接证据：Premix 把全部缓存建模为带复用与价值依赖边的图、按对象价值驱逐并给出 9/8 竞争比证明，叠加分层缓存、协同调度与缓存感知路由，对 vLLM、SGLang、Marconi 平均吞吐 2.8、7.1、3.3 倍、弥合 vLLM 与离线最优缓存差距的 59%–99%；边界：理论最优性仅在单层内存、单请求、单缓存假设下成立，实际收益依赖分层、调度、路由三层工程补齐。"
+    },
+    {
+      "item_id": "2acdbc37ff9e24a65c55fd9b",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.07603v2"
+      ],
+      "reason": "混合模型状态参与统一管理的先例：StateTier 把混合模型 recurrent state 运行保精确、驻留写成每 value 行一个 scale 的 int8 检查点挂入 radix tree，同显存并发 43 升至 145 且精度不变（MATH-500 对 fp32 仅 -0.6±0.9）、同显存吞吐最高达 SGLang 最佳精确配置 2.2 倍，弹性池在运行态、检查点与 KV 间划分并按值感知分数排序驱逐；跨条目推断(inferred)：递归状态可被值感知统一管理已在单卡得到验证，支持把状态对象与 KV 一起纳入统一驱逐图；其限单卡、检查点仅在 GPU 内存，未覆盖跨实例统一。"
+    },
+    {
+      "item_id": "5d5f93ee94c85bb2998aa59f",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.32186v1"
+      ],
+      "reason": "分开驱逐病理学证据：hybrid 模型逐出历史 KV 却保留递归状态会破坏 attention sink 并引发重复循环（RULER 1M 循环率 80.3%），免训练规则 ReSink 对边界 token 从零线性状态求值、把前缀状态原样传给后续 token 后循环率降到 0.0%，0-KV 下 QA F1 从 3.13–16.37 升至 18.43–20.58、固定 4GB 池循环浪费降 13.5–19.6 倍、goodput 最多 3.39 倍；跨条目推断(inferred)：为『KV 与递归状态分开驱逐有害』的问题陈述补上可量化的病理与具体免训练修复算子，充实免图规则退化形式的可行内容；边界：收益依赖 hybrid 零初始线性状态与 sink 的耦合，纯 attention 模型无此病理。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "缓存图构建与价值评估的在线开销占比及其吃掉吞吐收益的临界点",
+    "自有负载复用/价值依赖边密度与图退化近 LRU 的条件",
+    "免图蒸馏规则在自有栈的收益保留率",
+    "多层内存与多实例部署下 9/8 竞争比假设失效的实际影响",
+    "统一图驱逐与前缀缓存 TTL/会话准入上限机制（73a1d5802a02b1f79495e1e5、695ce8070e81123cecf88dbb 口径）的叠加或冲突",
+    "免图规则退化形式在自有 hybrid 模型（GDN/Mamba-2 类）上的算子选型与适用面（ReSink 边界解耦规则依赖零初始线性状态与 sink 耦合）"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "自有混合注意力模型在 vLLM/SGLang 单机多卡部署，重放自有 agent 负载",
+    "inputs": [
+      "自有 agent 轨迹（会话与前缀复用序列）",
+      "混合模型 KV 块与递归状态对象的对象级访问日志",
+      "图边构建阈值与价值评估粒度扫描"
+    ],
+    "baselines": [
+      "vLLM/SGLang 默认驱逐策略",
+      "LRU 与 S3FIFO 口径通用策略",
+      "在线驱逐策略切换（WAKMan 口径）",
+      "免图蒸馏规则（Premix 论文退化形式）"
+    ],
+    "metrics": [
+      "吞吐与 mean/TPOT TTFT",
+      "重算 token 量与前缀命中率",
+      "不可复用对象占用内存",
+      "图构建与价值评估开销占比"
+    ],
+    "support_criteria": [
+      "吞吐较默认策略≥1.5 倍",
+      "与离线最优差距弥合≥50%",
+      "图机制开销≤每步 decode 时间 5%"
+    ],
+    "reject_criteria": [
+      "图机制开销>10% 或吞吐增益<1.2 倍",
+      "自有负载下图结构退化近 LRU 且无额外增益"
+    ],
+    "limitations": [
+      "原证据对比含 Marconi 自定义口径、跨系统可比性有限",
+      "理论最优性仅在单层内存、单请求、单缓存假设下成立",
+      "三层工程（分层/调度/路由）需逐一补齐才能兑现量级收益"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_aff51e9451330765a8c9",
+      "issue_date": "2026-12-23",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：Premix 缓存图统一建模混合模型 KV 与递归状态的复用与价值依赖、按对象价值驱逐，对 vLLM/SGLang/Marconi 平均吞吐 2.8/7.1/3.3 倍并弥合与离线最优差距 59%–99%，驱逐决策对象从 KV token 扩到全部缓存对象，结合 StateTier 的状态值感知管理先例，值得在自有混合模型 agent 负载验证。",
+      "evidence_item_ids": [
+        "2acdbc37ff9e24a65c55fd9b",
+        "9b458a91351f4afdd8b58610"
+      ]
+    },
+    {
+      "event_id": "idea_decision_d0dc8d0fb4e7dc448d00",
+      "issue_date": "2026-12-25",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "新增分开驱逐病理学证据：ReSink 证实 hybrid 模型逐出历史 KV 而保留递归状态会破坏 sink 并引发重复循环（RULER 1M 循环率 80.3%→修复后 0.0%、goodput 最多 3.39 倍），为统一管理 KV 与递归状态的问题陈述补上量化病理与免训练修复算子；其依赖 hybrid 零初始线性状态与 sink 耦合、纯 attention 模型不适用，已加入退化形式算子选型未知项，状态维持 seed。",
+      "evidence_item_ids": [
+        "5d5f93ee94c85bb2998aa59f"
+      ]
+    }
+  ]
+}

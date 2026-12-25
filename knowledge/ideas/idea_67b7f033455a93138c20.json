@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_67b7f033455a93138c20",
+  "identity": {
+    "problem_key": "fixed_pd_handoff_boundary",
+    "mechanism_key": "online_layer_boundary_selection",
+    "target_key": "pd_disaggregated_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "PD分离交接边界应按两池负载在线逐请求选层",
+  "problem": "标准PD分离把prefill与decode的交接边界固定在模型入口：突发负载下prefill池排队推高TTFT、decode池算力闲置，两池负载错配时固定边界既无法用decode空闲算力吸收prompt计算，也让KV交接量与边界位置解耦的调度机会流失。",
+  "hypothesis": "若把交接点改为按prefill与decode两池负载在线选择的中间层——prefill只算前缀层、decode用空闲算力补算剩余层并解码，且逐请求守TPOT余量——就能提升全局SLO达标率；该增益在跨多机部署与更高并发下是否保持、边界位置变化带来的边界hidden state与前缀KV传输量是否侵蚀增益，尚待验证。",
+  "mechanism": "在线控制器逐请求按两池负载与TPOT余量选择中间层交接点：prefill实例只计算前缀层，边界hidden state与前缀KV交给decode实例跑剩余层并解码；交接边界由此成为与放置、带宽并列的在线调度变量，其代价（跨池传输的字节与时延）须与算力吸收收益联合进入调度目标。",
+  "expected_effect": "突发与混合负载下全局SLO达标率（TTFT与TPOT双目标）提升，decode闲置算力被用于吸收prompt计算；代价是跨池传输量随边界位置变化，需在多机与带宽受限设置下证明收益不被传输代价抵消。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "636d9356b593ebc9741e0d46",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.07221v1"
+      ],
+      "reason": "DepthPivot首次把PD交接边界变成按两池负载在线选择的中间层决策：prefill只算前缀层、decode GPU用空闲算力跑剩余层并解码、在线控制器逐请求选边界并守TPOT余量，跨19个设置全局SLO达标率（TTFT与TPOT双目标）较最强基线中位数提升23、最高44个百分点（arXiv预印本、单机4卡测试床、4B–24B模型、KV传输量变化未量化、部分设置增益不足2个百分点）；直接支持『交接边界是可在线调度的决策变量』，跨机与传输代价留待验证。"
+    },
+    {
+      "item_id": "6a40c55e6e13c84e9e723e82",
+      "issue_date": "2026-11-11",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.12304v1"
+      ],
+      "reason": "Evolving Infra把PD阶段划分当作在线决策变量：在线重指派PD阶段且不弃KV缓存、排队期RDMA异步取回，Claude Code负载P95 TTFT由142秒降至10.2秒且不含任何网络侧机制；支持『PD划分随负载在线调整即可显著改变SLO表现』的前提（并发方差、聚合KV传输量与网络利用率未报告，口径缺口与边界选择假设同构）。"
+    },
+    {
+      "item_id": "9c51d512efe5a1440bf8ba5d",
+      "issue_date": "2026-09-03",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.00993v1"
+      ],
+      "reason": "AInfer-PD用原位P/D复用让prefill与decode共享同一池而免除KV跨池传输，MoE rollout下仍保持集合通信效率；说明交接边界与KV传输代价耦合——边界两侧放得越近，交接传输越可消除，边界选择因此必须与传输代价联合决策（证据为MoE rollout场景的复用机制，未给出按层移动边界的量化对比）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "边界hidden state加前缀KV的跨池传输字节量如何随层号变化，DepthPivot未量化；跨机部署与带宽受限时增益是否被传输代价侵蚀。",
+    "decode池吸收prompt计算对同时排队decode请求的TPOT干扰在多租户与更高并发下如何变化。",
+    "在线控制器在请求长度分布漂移下的稳定性，以及边界选择与放置、带宽调度的联合决策尚无已发布证据。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在多机vLLM PD分离部署上实现可配置交接层号的DepthPivot式在线边界控制器（逐请求按两池负载与TPOT余量选层），与固定边界部署对照复测。",
+    "inputs": [
+      "agent式突发与稳态混合负载（含长共享前缀）",
+      "多机两池配置与可测的跨机带宽（100/200Gb/s档位）",
+      "并发度扫描覆盖DepthPivot未测的多租户区间",
+      "4B–24B之外至少一个更大参数模型"
+    ],
+    "baselines": [
+      "vLLM标准固定边界PD分离",
+      "Evolving Infra式在线阶段重指派（6a40c55e6e13c84e9e723e82口径）",
+      "MAPS式输出长度预测解耦调度（4df87695da00367489a6230c）",
+      "不分离的单池部署（消除KV传输的下界参照）"
+    ],
+    "metrics": [
+      "全局SLO达标率（TTFT与TPOT双目标）",
+      "P95/P99 TTFT与TPOT",
+      "聚合KV传输量与网络利用率",
+      "边界选择的逐请求决策开销"
+    ],
+    "support_criteria": [
+      "跨机多并发设置下全局SLO达标率较固定边界基线中位数提升不低于10个百分点",
+      "聚合KV传输量与网络利用率不劣于固定边界基线",
+      "多租户负载下TPOT余量约束保持"
+    ],
+    "reject_criteria": [
+      "跨机或并发设置下SLO达标率增益不足2个百分点（与DepthPivot自身的小增益边界一致）",
+      "需要显著增加KV传输量或牺牲TPOT余量才获得增益",
+      "增益只在单机测试床出现而跨机消失"
+    ],
+    "limitations": [
+      "现有已发布证据限于单机4卡测试床与4B–24B模型",
+      "DepthPivot未量化KV传输量变化，无网络利用率与P95/P99数据",
+      "未运行任何仿真或实验，以上仅为建议"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-09-03",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_228b55fb9dd26cb4cdb6",
+      "issue_date": "2026-12-09",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "DepthPivot首次把PD交接边界变成按两池负载在线选择的中间层决策并在19个设置上报告全局SLO达标率中位提升23个百分点，与Evolving Infra在线重指派PD阶段、AInfer-PD以原位复用消除跨池KV传输构成同一问题-机制链——PD划分边界是可在线调度的变量且其代价与KV传输耦合；据此建立研究假设，跨机复测与KV传输量化留待验证；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "636d9356b593ebc9741e0d46",
+        "6a40c55e6e13c84e9e723e82",
+        "9c51d512efe5a1440bf8ba5d"
+      ]
+    }
+  ]
+}

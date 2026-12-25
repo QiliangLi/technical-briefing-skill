@@ -1,0 +1,158 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_be6b4623cd5e64bb4c7b",
+  "identity": {
+    "problem_key": "cross_region_session_migration_full_refill_ungated_cascade",
+    "mechanism_key": "append_only_delta_migration_with_stability_value_gate",
+    "target_key": "cross_region_agent_session_kv_handoff"
+  },
+  "idea_type": "solution_concept",
+  "title": "跨域会话交接的稳定阈值与价值定价双门：按追加式不变量只迁增量页，防冷迁移级联崩溃",
+  "problem": "跨域Agent服务里会话需要跨区迁移或逃生（负载均衡、故障规避、就近接入），现状两条路都贵：要么全量传输KV、要么目标侧全量重prefill；且突发期不加门控的跨副本逃生迁移会因冷迁移级联压垮目标副本——escape路由实测可把尾时延放大到255.8秒量级，只有配副本并发上限才回到18.7秒。既有工作各管一段：闭式稳定阈值准入只管单副本池、追加式增量复用只在端侧单机验证、价值定价只解决保留/回收比价、页级分片只服务集群内CP，没有一个把'何时允许迁（目标稳态余量）、迁多少字节（增量页）、这笔迁移值不值（期望定价）'统一起来的跨域会话交接面。",
+  "hypothesis": "若把跨域会话迁移建成受双门控的增量交接：(a)目标稳定门——仅当目标副本到达强度低于稳定阈值λc=μ*·λmiss（留命中余量）且并发配额有余额时放行，活跃会话在突发期不迁；(b)价值门——按预期节省（避免的目标侧重算）减去增量传输与恢复成本为单次迁移定价，负价改源侧保留；(c)追加式增量传输——会话状态按纯追加维护并记录同步水位，放行后只传水位之后的增量页，页级格式保持逻辑页地址与前缀树不变、可直接挂入目标前缀树——则在同等广域带宽与目标池容量下，突发+迁移混合负载中目标副本前缀命中率不坠向0，迁移后首回合TTFT显著低于全量重prefill，广域传输字节按水位差而非全量，整体优于'先到先迁+全量传输'。",
+  "mechanism": "迁移网关为每会话维护同步水位（已在对端落地的最长前缀）。迁移请求先过稳定门：查目标副本当前到达强度与命中吞吐，按λc=μ*·λmiss判稳、核对副本并发配额，不稳则拒绝或改路由、突发期冻结活跃会话迁移；再过价值门：按预期节省与恢复成本定价，负价迁移改为源侧保留或降级。放行后按追加式不变量只传水位之后的增量页——每轮上下文是前一轮的纯追加、溢出折叠最旧片段，页级分片保持逻辑页地址与前缀树不变，增量页免协调挂入目标前缀树，层前瞻预取掩盖页gather时延。其打断的反馈链是：突发→无门逃生迁移→冷迁移拉长目标回合→目标池全未命中→触发更多迁移→级联崩溃。该'双门+增量页'的联合机制没有任何单条记录声明：阈值准入论文只给单副本准入、ESPA只给端侧增量prefill、CARTA只给单集群定价调度、CP-KV Sharding只给集群内分片。",
+  "target": "跨域Agent服务的会话迁移交接面：网关迁移准入门（稳定余量核对+价值定价）、会话同步水位账本、增量页传输与目标前缀树挂载层。",
+  "expected_effect": "突发+迁移混合负载下，目标副本前缀命中率不坠向0（对照无门FCFS迁移命中近归零、SLO goodput跌至基线0.03），escape场景尾时延从255.8秒量级回到配额门控的18.7秒量级；迁移后首回合TTFT显著低于目标侧全量重prefill（方向参照端侧增量prefill把follow-up TTFT从约3秒压到0.05–0.08秒）；广域传输字节按同步水位差显著小于全量（量级参照分片后6.43 KB/token/rank对全量50.3 KB/token）；价值门拒绝的负价迁移净收益为正。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "cross_source_synthesis",
+    "trigger_issue": "2026-12-19",
+    "rationale": "同一期（2026-12-19）四个独立组互补拼合：ESPA给追加式上下文不变量与只传增量保前缀有效的复用形式；CP-KV Sharding给不改逻辑页地址与前缀树的页级分片，使增量页可免协调挂载并给出传输字节参照；Prefix-Cache Thrashing给稳定阈值λc=μ*·λmiss与'跨域导流前核对目标副本并发额度、避免迁移活跃会话'的准入依据；CARTA给按预期节省减恢复成本定价的联动准入原型。'稳定门+价值门+追加式增量页'的跨域会话交接机制没有任何单条记录声明——四条记录各自只在端侧设备、集群内TP/CP、单池合成FCFS与单集群重放中验证，跨域广域环节均为外推。"
+  },
+  "evidence": [
+    {
+      "item_id": "e548b4e7373240a27311dc99",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.29160v1"
+      ],
+      "reason": "追加式不变量的来源与只传增量的实测：LSC把每轮上下文定为前一轮的纯追加扩展、溢出只折叠最旧片段、后续轮次仅prefill增量，跨轮follow-up TTFT从约3秒降至0.05–0.08秒、214,724-token输入TTFT从84.28秒降到5.00秒；其project_relevance明确指认append-only不变量可形式化跨域KV增量复用、只传增量保前缀有效——正是本候选增量交接的状态维护约定。边界：消费设备原型验证，三层专家缓存命中率缺数值，Context Capsules尚不能在另一台设备导入，预取命中仅1–2%提示跨域预取需高确定性。",
+      "independence_group": "arxiv:2612.29160"
+    },
+    {
+      "item_id": "ef3964083443c3d10884f2f4",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.26616v2"
+      ],
+      "reason": "增量页的地址稳定传输单元与字节参照：B=16块条带化页级分片不改逻辑页地址与前缀树，统一分片MLA latent、index_k与MTP，HiCache免协调折叠1/N_cp；分片后P→D传输6.43 KB/token/rank远低于rank 0全量50.3 KB/token，TP8+CP8下HBM逻辑容量从338.7K扩到2.26M、多轮SLA合规并发从24升到84——为'水位后增量页可直接挂入目标前缀树'提供页不变性约定与传输字节量级参照。边界：预取要求每层计算超过NVLink gather时延，跨节点RDMA无实测。",
+      "independence_group": "arxiv:2612.26616"
+    },
+    {
+      "item_id": "3808653f4b5bd5b6dd0db7ea",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.29390v1"
+      ],
+      "reason": "稳定门的判据与'不迁活跃会话'的实测依据：多轮agent负载超过引擎全未命中吞吐后，200会话突发即可在FCFS下触发持续KV缓存抖动——命中近乎归零、SLO goodput跌至基线0.03、到达会话中位延迟放大20.8–35.4倍；理论稳定阈值λc=μ*·λmiss与命中成本无关、实测恢复边界1.0055λref，escape配副本上限32把255.8秒降到18.7秒；其project_relevance明确指认跨副本逃生路由会因冷迁移级联崩溃、跨域导流前应核对目标副本并发额度、避免迁移活跃会话——即本候选稳定门的直接出处。边界：主负载为随机token合成会话且仅测FCFS，恢复边界只在300k token池上定位。",
+      "independence_group": "arxiv:2612.29390"
+    },
+    {
+      "item_id": "219de4c7baabc3efa2347d54",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14381v1"
+      ],
+      "reason": "价值门的定价原型：按预期节省与恢复成本为旧工具结果定价、联动准入压缩与逐出，内存受限五对种子较Concur吞吐提升14–32%，压缩计划只在不失效可复用前缀token时应用——为迁移价值门'预期节省减传输与恢复成本'的定价函数提供机制原型与集群级实测；其project_relevance明确指认该预期恢复成本定价可用于判断工具结果跨域拉取是否值得。边界：增益随显存池增大递减（23.6 GiB池仅增3%），GPU replay用固定轨迹、不建模Agent行为变化。",
+      "independence_group": "arxiv:2612.14381"
+    }
+  ],
+  "unknowns": [
+    "四条证据分别为端侧设备原型、集群内TP/CP、单池合成FCFS与单集群重放实测，无任何WAN时延档位下的增量页传输与双门行为测量",
+    "λc=μ*·λmiss在跨域导流（而非单副本准入）语义下是否仍成立未知；实测恢复边界1.0055λref只在300k token池定位",
+    "增量页挂入异构目标前缀树所需的页格式与逻辑地址兼容性未验证：CP-KV跨节点RDMA无实测，ESPA的Context Capsules尚不能跨设备导入",
+    "同步水位账本的维护开销与迁移中并发追加的一致性未定义",
+    "跨域两侧的成本（传输占用、远端持有、目标重算）在线估计与价格一致性未解决，与candidate_e0ffc54d6c2b7a6195bf共享该未知项"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "双站点各部署vLLM类实例、netem注入WAN时延与带宽档位，重放带分钟级突发的多轮Agent会话trace；实现带同步水位账本的迁移网关：稳定门按目标副本到达强度对照λc=μ*·λmiss判稳并核对并发配额，价值门按预期节省减增量传输与恢复成本定价，放行后只传水位后增量页并挂入目标前缀树。",
+    "inputs": [
+      "带突发与工具等待的多轮Agent会话trace",
+      "WAN时延与带宽档位网格",
+      "目标副本KV池容量与并发配额扫描",
+      "同步水位间隔（迁移增量粒度）扫描"
+    ],
+    "baselines": [
+      "无门控FCFS逃生迁移（全量传输）",
+      "目标侧全量重prefill迁移",
+      "仅稳定门（无价值定价）",
+      "仅价值门（无稳定阈值）",
+      "不迁移、目标侧等待自恢复"
+    ],
+    "metrics": [
+      "目标副本前缀命中率时间曲线与SLO goodput",
+      "迁移后首回合TTFT",
+      "广域传输字节与增量占比",
+      "escape场景迁移尾时延",
+      "门控拒绝率与误拒（本可安全迁移被拒）比例"
+    ],
+    "support_criteria": [
+      "突发+迁移混合负载下目标副本命中率不坠向0，且相对全量传输与全量重算基线的goodput优势显著",
+      "增量页迁移后首回合TTFT显著低于全量重prefill，传输字节按水位差显著小于全量",
+      "双门联合在全部时延与带宽档位不劣于任一单门配置"
+    ],
+    "reject_criteria": [
+      "稳定阈值在跨域导流语义下失效：门控行目标命中率仍坠向0或级联仍发生",
+      "增量页挂载目标前缀树的格式或地址兼容失败，恢复成本等同全量重算",
+      "价值门定价误差使净收益为负，或误拒率过高抵消稳定门收益"
+    ],
+    "limitations": [
+      "合成或重放负载外推，与四条来源证据同一量级",
+      "双站点小规模原型不代表多区域生产拓扑",
+      "λc阈值来自300k token小池定位，需在大池重标定"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "四要素完整、四个独立来源组、与既有身份含义不同：相对candidate_2a8955acbd81efafa64e（单副本前缀缓存准入的闭式阈值），本候选把阈值用作跨域迁移准入门；相对candidate_3e4f215ecbfba37e73a9（端侧单机的追加式增量prefill），本候选把追加式不变量外推为跨域增量页交接；相对candidate_e0ffc54d6c2b7a6195bf（保留/迁移/回收的统一定价面），本候选新增稳定门与增量传输单元，定价仅作迁移放行条件；相对candidate_d8e7cf605434b4a350ad（集群内CP的KV分片本身），本候选取其页不变性作跨池页格式约定。暂缓原因：联合机制的跨域环节无任何独立证据——四条记录的适用边界分别为跨节点RDMA未实测、随机token合成负载且仅FCFS、消费设备原型且Context Capsules不能跨设备导入、增益随显存池增大递减；λc在导流语义下是否成立与增量页跨池挂载兼容性都待WAN档位原型验证，记deferred。",
+  "related_candidate_ids": [
+    "candidate_23d80ffa9aa3f60bc3f6",
+    "candidate_e0ffc54d6c2b7a6195bf",
+    "candidate_8a113ff92756c9803886"
+  ],
+  "related_idea_ids": [
+    "idea_f50334e3d5c6d81a80c5",
+    "idea_d994d97852383184acfe",
+    "idea_984fec4fcf65a75a6b1f"
+  ],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "dec_deferred_be6b4623cd5e64bb4c7b_20261219",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "同一期（2026-12-19）四个独立组互补拼合出跨域会话交接机制：ESPA给追加式不变量与只传增量的实测（follow-up TTFT约3秒→0.05–0.08秒），CP-KV Sharding给保前缀树不变的页级分片与传输字节参照（6.43对50.3 KB/token/rank），Prefix-Cache Thrashing给稳定阈值λc=μ*·λmiss与'跨域导流前核对目标副本并发额度、避免迁移活跃会话'的实测依据（escape配额把255.8秒降到18.7秒），CARTA给预期节省减恢复成本的定价原型（吞吐+14–32%）；'双门+增量页'的联合机制无单条记录声明，四要素完整故立候选。暂缓：联合机制的跨域环节无独立证据，四条记录边界分别为跨节点RDMA未测、合成负载仅FCFS、设备原型、池增大收益递减；λc导流语义与增量页跨池挂载兼容性待WAN档位原型验证。仅建议验证，不执行任何实验。",
+      "evidence_item_ids": [
+        "e548b4e7373240a27311dc99",
+        "ef3964083443c3d10884f2f4",
+        "3808653f4b5bd5b6dd0db7ea",
+        "219de4c7baabc3efa2347d54"
+      ],
+      "actor": "agent"
+    }
+  ],
+  "evidence_item_ids": [
+    "e548b4e7373240a27311dc99",
+    "ef3964083443c3d10884f2f4",
+    "3808653f4b5bd5b6dd0db7ea",
+    "219de4c7baabc3efa2347d54"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.29160v1",
+    "https://arxiv.org/abs/2612.26616v2",
+    "https://arxiv.org/abs/2612.29390v1",
+    "https://arxiv.org/abs/2612.14381v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.29160",
+    "arxiv:2612.26616",
+    "arxiv:2612.29390",
+    "arxiv:2612.14381"
+  ]
+}

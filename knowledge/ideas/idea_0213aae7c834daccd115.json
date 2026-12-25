@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_0213aae7c834daccd115",
+  "identity": {
+    "problem_key": "prefix_cache_timing_side_channel",
+    "mechanism_key": "request_visible_hit_prediction_isolation",
+    "target_key": "shared_prefix_cache_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "共享前缀缓存的时序侧信道能否按请求隔离而不牺牲复用吞吐",
+  "problem": "共享前缀缓存命中会让首token提前到达，这一时间差可被用于探测其他请求用过的前缀，提供商因此把共享收缩到账户内，跨租户前缀复用被安全边界封顶；多实例prefill网关需要一个既保留跨账户共享又消除时序泄露的隔离机制，而跨域部署下网关还需掌握远端负载与缓存状态，目前均未评估。",
+  "hypothesis": "在多实例prefill网关上按请求隔离时序侧信道（预测隐藏命中若未命中时落入的实例、使命中不改变排队，并按预测时序释放首token），能在2至8实例上把探测者优势压到噪声内，同时保留无保护共享吞吐的0.95倍以上。",
+  "mechanism": "网关用请求可见的缓存与负载状态计算隐藏命中若未命中时将落入的实例，使命中无法改变排队次序；prediction模式按预测时序释放首token，抵消命中带来的提前到达。",
+  "expected_effect": "共享前缀缓存不再需要按账户收缩：隔离后饱和吞吐接近无保护共享（会话与构造负载0.984与0.977倍），前缀探测优势上界在噪声内，代价集中在轻载下P90首token增加0.35至0.46秒。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "ad450f365f47c94f8adf2282",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.27596v1"
+      ],
+      "reason": "Isonomy在多实例prefill网关按请求隔离前缀缓存时序侧信道：用请求可见缓存与负载计算隐藏命中若未命中的落点、使命中不改变排队，prediction模式按预测时序释放首token，两实例饱和时保留无保护共享吞吐的0.984和0.977、高于按账户隔离，2至8实例探测者优势上界均在噪声内（轻载下会话负载P90首token增加0.35到0.46秒、达不到0.5秒SLO；隔离开销在网关本地，跨域时网关要掌握远端负载与缓存状态、本文未评估）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "跨域网关获取远端负载与缓存状态的成本与新鲜度约束",
+    "更长会话与更高实例数下预测时序的误差累积",
+    "轻载P90首token代价与0.5秒SLO的冲突如何随负载变化",
+    "TTFT之外更丰富的探测通道（排队位置、吞吐抖动）是否仍泄露前缀信息"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在开源推理栈上搭两实例prefill网关与共享前缀缓存，实现命中落点预测与按预测时序释放，用会话负载加构造探测负载复测隔离强度与吞吐代价。",
+    "inputs": [
+      "会话级请求trace与构造探测负载",
+      "实例数2至8扫描",
+      "各实例缓存内容与负载状态快照"
+    ],
+    "baselines": [
+      "无保护共享",
+      "按账户隔离"
+    ],
+    "metrics": [
+      "相对无保护共享的吞吐比",
+      "探测者优势上界",
+      "TTFT P90/P99"
+    ],
+    "support_criteria": [
+      "隔离后吞吐不低于无保护共享的0.95倍且探测者优势在噪声内",
+      "P90首token代价不超过0.5秒SLO"
+    ],
+    "reject_criteria": [
+      "隔离后吞吐低于无保护共享的0.9倍",
+      "探测者优势仍显著超出噪声，或出现时序之外的新泄露通道"
+    ],
+    "limitations": [
+      "原证据限两至八实例与特定负载，未覆盖跨域WAN与远端状态获取",
+      "仅针对首token时序侧信道，不含其他侧信道与多租户合规约束"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_546b02b6a3d689bf01ec8c0a",
+      "issue_date": "2026-12-07",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "前缀缓存共享的时序侧信道给出新的复用边界问题（共享被收缩到账户内）与近零吞吐代价的按请求隔离机制，与部署亲和路由Idea分属安全边界与复用坍塌两类问题、身份不同，故另立新Idea；仅建议验证，不执行任何实验。",
+      "evidence_item_ids": [
+        "ad450f365f47c94f8adf2282"
+      ]
+    }
+  ]
+}

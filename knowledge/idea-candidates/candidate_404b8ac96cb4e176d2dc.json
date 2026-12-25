@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_404b8ac96cb4e176d2dc",
+  "identity": {
+    "problem_key": "ocs_reconfiguration_sequence_and_layout_levers_optimized_in_isolation",
+    "mechanism_key": "joint_step_ordering_rank_layout_reconfiguration_exposure_minimization",
+    "target_key": "llm_training_ocs_collective_reconfiguration_exposure"
+  },
+  "idea_type": "solution_concept",
+  "title": "联合优化集合通信步骤顺序与GPU rank布局以压低OCS重配置次数与等待",
+  "problem": "多个通信域共享OCS端口并按相同顺序推进集合通信步骤时几乎每一步都要重配置光路,重配置期间受影响端口无法通信,集合通信产生可观等待。现有工作把重配置暴露的两个杠杆分开优化:mega CCL在模板允许的步骤顺序与rank映射内联合重排以减少重配置次数,但映射被限制在模板内且只以次数为目标;TempoRank对固定集合模式仅调GPU布局,由光端口复用导出重配置等待的一般下界与线性时间最优布局,但不改集合算法与步骤顺序。顺序决定需要多少个不同端口配置,布局决定配置内端口复用与每次重配置的等待,两个耦合的杠杆被分开处理。",
+  "hypothesis": "把步骤顺序与rank布局放进同一个重配置暴露目标(重配置次数与每次等待的累计阻塞)下联合搜索,能同时压低重配置次数与累计等待并超过任一单杠杆方案:以布局侧的端口复用下界引导顺序搜索,以选定顺序的端口配置序列为输入做线性时间最优布局构造,交替迭代逼近全局最小暴露。",
+  "mechanism": "以端口配置序列为统一变量联合搜索:顺序侧沿用mega CCL的count model加二分匹配,在模板允许的步骤顺序与rank映射内还原调度并给出各顺序的重配置次数;布局侧用TempoRank的光端口复用分析与三个线性时间全局最优布局构造,评估给定顺序下每次重配置的等待及其下界;交替迭代选择使总重配置暴露最小的(顺序,布局)组合。收益来自耦合项——把等待贵的配置从序列中排掉,以及为剩余配置选端口复用最高的布局,这是任一单杠杆单独优化取不到的。",
+  "target": "在共享OCS fabric上运行多通信域LLM训练集合通信(scale-up/集合通信路径)的重配置暴露,以每迭代重配置次数、累计重配置等待与集合通信完成时间度量。",
+  "expected_effect": "满载点(如M=G=H=64)上,联合优化相对模板固定映射的联合排序(mega CCL口径,XOR AlltoAll 62次降为3次)与固定顺序的最优布局(TempoRank口径,64 GPU、R=30ms下对最快基线最高1.63x加速)进一步降低累计重配置等待与完成时间,并以更少OCS数量达到同等完成时间(参照TempoRank最多减60%的口径);收益随重配置时延R增大而扩大,在mega CCL的临界时延以下收敛消失。",
+  "topic_ids": [
+    "optical_network"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-09",
+    "rationale": "触发项TempoRank(2026-12-09)只覆盖布局杠杆:固定集合模式、不改步骤顺序,给出等待下界与最优布局;mega CCL(2026-12-07)只覆盖顺序杠杆:映射限制在模板内、只以次数为目标。两篇都把另一侧当固定约束,均未把重配置次数与每次等待放进同一目标联合优化,按跨期综合提出联合搜索假设。"
+  },
+  "evidence": [
+    {
+      "item_id": "8a446a8f8281de0f16a39d5f",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.34759v1"
+      ],
+      "reason": "证明顺序杠杆:多个通信域共享OCS端口按相同顺序推进步骤时几乎每步重配置,把同类集合kernel合并为mega CCL kernel并在模板允许的步骤顺序与rank映射内联合重排(count model加二分匹配还原调度)后,XOR AlltoAll重配置62次降为3次、HD AllReduce由10次降为2次;同时暴露边界——映射被限制在模板内且只以次数为目标,等待侧未动,是联合优化中顺序侧的机制与模板约束口径。",
+      "independence_group": "arxiv:2611.34759"
+    },
+    {
+      "item_id": "38869abe0807106198ba158a",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.02749v1"
+      ],
+      "reason": "证明布局杠杆:不改集合算法仅调GPU布局,由光端口复用分析导出重配置等待的一般下界与可达条件,把布局问题精确归约并给出三个线性时间全局最优布局构造,数值评估中对最快基线最高1.63x加速(64 GPU、R=30ms)、代表性配置所需OCS数量最多减少60%;同时暴露边界——限于XOR类集合模式、不改步骤顺序,是联合优化中布局侧的机制与下界口径。",
+      "independence_group": "arxiv:2612.02749"
+    }
+  ],
+  "evidence_item_ids": [
+    "8a446a8f8281de0f16a39d5f",
+    "38869abe0807106198ba158a"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.34759v1",
+    "https://arxiv.org/abs/2612.02749v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.34759",
+    "arxiv:2612.02749"
+  ],
+  "unknowns": [
+    "重配置次数与每次等待如何折进单一目标函数(量纲与时延档依赖)尚未确定,联合最优与两杠杆交替最优的关系未知。",
+    "真实训练负载的集合模式超出XOR类与模板约束时,线性时间布局构造与count model加二分匹配还原是否仍适用未知。",
+    "重配置时延低于mega CCL临界值时联合优化的净收益是否消失、剩余收益能否补偿搜索开销未知。"
+  ],
+  "validation_plan": {
+    "mode": "simulation",
+    "minimal_model": "两通信域(M=G=H=64满载点)共享OCS端口的离散事件仿真,含显式重配置时延参数R(毫秒级MEMS到微秒级硅光扫描),联合搜索步骤顺序(count model加二分匹配)与rank布局(端口复用下界加线性时间最优构造),输出每迭代重配置序列、次数与累计等待",
+    "inputs": [
+      "模板允许的步骤顺序与rank映射约束集(mega CCL口径)",
+      "XOR类集合模式与光端口复用拓扑(TempoRank口径)",
+      "重配置时延扫描R至少毫秒级MEMS与微秒级硅光两档",
+      "每迭代各模式kernel数与集合通信步骤序列"
+    ],
+    "baselines": [
+      "mega CCL联合排序、rank映射固定在模板内",
+      "TempoRank最优布局、步骤顺序固定为模式默认",
+      "不调度的逐步重配置基线"
+    ],
+    "metrics": [
+      "每迭代重配置次数",
+      "累计重配置等待时间",
+      "集合通信完成时间/迭代时间",
+      "所需OCS端口或整机数量"
+    ],
+    "support_criteria": [
+      "联合优化在全部R档上累计等待与完成时间同时优于两个单杠杆基线",
+      "同一完成时间目标下所需OCS数量少于两个单杠杆基线",
+      "联合解的累计等待接近TempoRank下界且重配置次数不高于mega CCL"
+    ],
+    "reject_criteria": [
+      "联合优化与最优单杠杆基线差异在噪声内,无增量",
+      "R低于临界档后联合收益消失且无其他指标补偿",
+      "模板外的顺序与布局组合不可行,联合搜索退化为单杠杆"
+    ],
+    "limitations": [
+      "两项支撑证据均为解析推导与仿真,无真实集群或硬件实测",
+      "联合优化本身是本候选提出的新假设,未被任何单篇记录验证",
+      "模板约束与XOR类模式未必覆盖真实训练负载的集合模式"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "proposed",
+  "disposition_reason": "跨两期、两个独立性组群(arxiv:2611.34759与arxiv:2612.02749)共同支持单篇均未陈述的联合机制,问题、机制、目标与可检验效应完整,适用边界(模板约束、XOR类模式、仿真证据、临界重配时延)已写明;身份与idea_22102d6e60d21b06e59f(仅联合排序)、idea_bc65248b4b149d2766d5(仅布局及其验证)及candidate_03aa11f8d422220637ce(检测/门控/激活的层间组合控制)含义不同,记proposed待人工晋升。",
+  "related_candidate_ids": [
+    "candidate_03aa11f8d422220637ce"
+  ],
+  "related_idea_ids": [
+    "idea_22102d6e60d21b06e59f",
+    "idea_bc65248b4b149d2766d5"
+  ],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_404b8ac96cb4e176d2dc",
+      "issue_date": "2026-12-09",
+      "decision": "proposed",
+      "from_disposition": null,
+      "to_disposition": "proposed",
+      "reason": "新建综合候选:2026-12-09触发项TempoRank(38869abe0807106198ba158a)证明固定集合模式下布局这一等待杠杆有一般下界与线性时间最优构造,2026-12-07期mega CCL(8a446a8f8281de0f16a39d5f)证明顺序这一次数杠杆可联合重排(62次降为3次);两篇各自把另一侧当固定约束,均未评估次数与等待的联合优化,故按跨期综合新建,记proposed待人工晋升。",
+      "evidence_item_ids": [
+        "8a446a8f8281de0f16a39d5f",
+        "38869abe0807106198ba158a"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

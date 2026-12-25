@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_f36f4ca43eed6c186cfc",
+  "identity": {
+    "problem_key": "visual_kv_unseen_multiturn_query_detail_loss",
+    "mechanism_key": "offline_probe_frozen_gqa_group_binary_mask_retention",
+    "target_key": "gqa_visual_kv_cache_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "离线探针打分冻结GQA组级二值掩码压缩视觉KV：25%组保留在未见多轮查询下逼近Full KV精度",
+  "problem": "多轮GUI/多模态会话的视觉KV缓存随轮次与分辨率增长，而压缩发生在不知后续查询之时：空间均匀压缩会丢掉后轮才需要的细节（密集OCR、grounding），跨域放置与传输的字节预算又要求保留率尽量低。",
+  "hypothesis": "离线用少量GUI与OCR探针对每个GQA头组按其对未见多轮查询的贡献打分并冻结组级二值掩码，被选组保留全部视觉token、其余组只留4个空间锚点，可用约25%的组在未见多轮查询上逼近Full KV精度并显著提高解码吞吐；同字节预算下把缓存换更高输入分辨率的字节-精度量化可迁移为缓存放置的预算判据。",
+  "mechanism": "离线校准一次完成：48个GUI与OCR探针查询对每个GQA组打分，冻结为按模型固定的二值掩码；推理时被选组（约25%）保留全部视觉token，其余组坍缩为4个空间锚点，注意力在混合表示上照常读取，无需改动注意力内核。",
+  "target": "GQA多模态（GUI/文档）模型的视觉KV缓存驻留与压缩放置（Qwen3-VL-32B级）",
+  "expected_effect": "25%组保留下Macro-4达83.75对Full 83.78（差距0.03），解码吞吐从787提升到1,238 tok/s（约+57%）；原文同字节预算下换更高输入分辨率最高+50.0pp grounding增益，该量化可迁移到缓存放置决策。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-25",
+    "rationale": "Direct模式：触发项cec17dc12bb422a61e7bb98e单独支持问题（视觉KV压缩丢后轮细节）、机制（离线探针冻结GQA组级二值掩码）、对象（GQA多模态视觉KV缓存）与可测效应（25%组逼近Full KV且吞吐提升），按单证据立候选；因单一独立来源组记deferred。"
+  },
+  "evidence": [
+    {
+      "item_id": "cec17dc12bb422a61e7bb98e",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.39449v1"
+      ],
+      "reason": "该文完整给出问题（视觉KV压缩在未见多轮查询下丢后轮细节）、机制（离线48个GUI与OCR探针打分冻结GQA组级二值掩码，被选组全保留、其余留4个空间锚点）与可测效应（25%组Macro-4 83.75对Full 83.78、吞吐787到1,238 tok/s），并以字节预算换输入分辨率的量化给出放置迁移线索，是本候选的唯一证据来源。",
+      "independence_group": "arxiv:2612.39449"
+    }
+  ],
+  "evidence_item_ids": [
+    "cec17dc12bb422a61e7bb98e"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.39449v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.39449"
+  ],
+  "unknowns": [
+    "掩码按模型离线校准，绑定模型与探针分布，换模型或任务分布需重校准。",
+    "混合注意力模型在25%保留率下密集OCR急剧退化，适用边界未定。",
+    "未涉及网络传输与跨域一致性；字节-精度量化向缓存放置决策的迁移未经验证。",
+    "探针打分对未见查询分布的泛化只在原文基准内成立。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单机serving层为GQA多模态模型实现离线探针打分与组级掩码冻结的可插拔视觉KV压缩，在未见多轮GUI/OCR查询基准上对比Full KV与压缩驻留。",
+    "inputs": [
+      "离线GUI与OCR探针集（48量级）用于打分与掩码冻结",
+      "未见多轮视觉问答基准（Macro-4类）",
+      "组保留率扫描（10%–50%）"
+    ],
+    "baselines": [
+      "Full KV无压缩",
+      "空间均匀token剪枝/池化压缩",
+      "同保留率随机组选择"
+    ],
+    "metrics": [
+      "Macro-4多轮查询精度",
+      "grounding增益",
+      "解码吞吐tok/s与KV驻留字节量"
+    ],
+    "support_criteria": [
+      "25%组保留下Macro-4与Full差距不超过0.1且解码吞吐提升两成以上"
+    ],
+    "reject_criteria": [
+      "未见查询上精度差距超过1分",
+      "密集OCR类任务在低保留率下退化不可接受且提高保留率也无法换回"
+    ],
+    "limitations": [
+      "掩码按模型离线校准，换模型需重校准",
+      "混合注意力模型低保留率密集OCR急剧退化",
+      "不涉及网络传输与跨域一致性，放置迁移仅为建议而非已验证结果"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "四要素齐备但仅有单一独立来源组（同一篇arXiv论文），且掩码按模型离线校准、混合注意力模型在25%保留率下密集OCR急剧退化，适用边界受限；字节预算换输入分辨率的放置量化迁移未经独立验证，故记deferred待第二独立来源支持。",
+  "related_candidate_ids": [
+    "candidate_c20150e31dbc8040bdac",
+    "candidate_e5563020923e9d940d63",
+    "candidate_3afa25a762063b444170"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "evt_20261225_cec17dc12bb422a61e7bb98e_created_deferred",
+      "issue_date": "2026-12-25",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发项四要素齐备，但单一独立来源组且掩码按模型离线校准、混合注意力模型低保留率密集OCR急剧退化，记deferred待独立支持。",
+      "evidence_item_ids": [
+        "cec17dc12bb422a61e7bb98e"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

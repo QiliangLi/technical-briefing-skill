@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_2a8955acbd81efafa64e",
+  "identity": {
+    "problem_key": "prefix_cache_thrashing_beyond_stability_boundary",
+    "mechanism_key": "closed_form_stability_threshold_admission",
+    "target_key": "agent_serving_prefix_cache_admission"
+  },
+  "idea_type": "solution_concept",
+  "title": "闭式稳定阈值下的前缀缓存抖动准入：会话上限、按延迟拒绝与中途暂停把Agent负载钉在λc=μ*·λmiss之下",
+  "problem": "多轮agent负载一旦超过引擎全未命中吞吐，FCFS下200会话突发即可触发持续KV前缀缓存抖动：命中近乎归零，SLO goodput跌至基线0.03，到达会话中位延迟放大至少20.8–35.4×、未缓存prefill增多9.5–25.9×；跨副本逃生路由在主副本过载时把会话冷迁到其他副本，会反过来引发级联崩溃，而现有治理缺少判定何时会抖动的一阶判据。",
+  "hypothesis": "把准入控制锚定在闭式稳定阈值λc=μ*·λmiss（与命中成本无关，实测恢复边界1.0055λref）——用会话上限、按延迟拒绝与中途暂停把并发负载钉在阈值之下的稳定侧，并在跨副本逃生路由前核对目标副本并发额度、不迁移活跃会话——则突发不再触发持续抖动，命中率与goodput保持在稳定侧，逃生路由不引发级联崩溃。",
+  "mechanism": "反馈链为：过载下前缀在下一回合前被逐出、prefill退化为全未命中，服务吞吐跌向全未命中μ*，回合变慢再推高并发驻留、加剧逐出；理论上稳定阈值λc=μ*·λmiss与命中成本无关，实测恢复边界1.0055λref说明边界可在线定位。工程机制：(a)会话上限把并发钉在阈值允许范围内；(b)按延迟拒绝把超阈到达挡在准入；(c)中途暂停准入切断抖动扩散；(d)逃生路由按目标副本并发额度核对后再导流、避免迁移活跃会话造成冷迁移级联。",
+  "target": "多轮Agent服务引擎的前缀缓存准入控制面（会话上限、按延迟拒绝、中途暂停）与跨副本逃生路由的额度检查。",
+  "expected_effect": "突发场景下前缀命中率不再近乎归零、SLO goodput不再跌至基线0.03；中位延迟放大从20.8–35.4×压回稳定侧水平；恢复边界1.0055λref可作为准入阈值的在线校准点；escape配副本上限32把255.8秒压到18.7秒量级且不引发级联。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "直发任务的单条已发布记录同时给出问题（超过全未命中吞吐的FCFS持续抖动使命中归零、goodput跌至0.03基线）、可解释机制（闭式稳定阈值λc=μ*·λmiss与命中成本无关、实测恢复边界1.0055λref，会话上限/按延迟拒绝/中途暂停准入防抖动）、目标对象（Agent服务前缀缓存准入控制面与跨副本逃生路由额度检查）与可检验效应（副本上限32把255.8秒降到18.7秒）；单一独立来源组，按直发惯例记deferred。"
+  },
+  "evidence": [
+    {
+      "item_id": "3808653f4b5bd5b6dd0db7ea",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.29390v1"
+      ],
+      "reason": "给出多轮agent负载抖动的定量判据与准入机制：负载超过引擎全未命中吞吐后，200会话突发即可在FCFS下触发持续KV前缀缓存抖动——命中近乎归零、SLO goodput跌至基线0.03，到达会话中位延迟放大至少20.8–35.4×、未缓存prefill增多9.5–25.9×；理论上稳定阈值λc=μ*·λmiss与命中成本无关，实测恢复边界1.0055λref；工程上会话上限、按延迟拒绝与中途暂停准入防抖动，escape配副本上限32把255.8秒降到18.7秒；并警示跨副本逃生路由会因冷迁移级联崩溃、跨域导流前应核对目标副本并发额度且避免迁移活跃会话。边界：主负载为随机token合成会话且仅测FCFS调度，恢复边界只在300k token池上定位。",
+      "independence_group": "arxiv:2612.29390"
+    }
+  ],
+  "evidence_item_ids": [
+    "3808653f4b5bd5b6dd0db7ea"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.29390v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.29390"
+  ],
+  "unknowns": [
+    "主负载为随机token合成会话且仅测FCFS调度，其他调度器与真实多轮agent trace下阈值与恢复边界是否成立未知",
+    "恢复边界1.0055λref只在300k token池上定位，池容量与上下文长度如何改变边界未量化",
+    "会话上限、按延迟拒绝与中途暂停三档准入的组合与单独效果差异未分解",
+    "跨副本逃生路由的额度检查在多区域部署下由谁维护并发额度、额度是否与池水位联动未知",
+    "λc=μ*·λmiss与命中成本无关的理论结论在上下文长度高度异构的会话下是否保持未知"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在vLLM等真实服务栈上回放多轮合成会话的分钟级突发，实现以λc=μ*·λmiss为阈值的准入控制器（会话上限、按延迟拒绝、中途暂停三档可组合），与FCFS无准入对照；另在两副本间实现按目标副本并发额度的逃生路由，对照无额度检查的冷迁移逃生。",
+    "inputs": [
+      "多轮合成会话突发回放负载（会话数与突发时长可调）",
+      "引擎全未命中吞吐μ*的在线测量",
+      "副本并发额度与池水位配置扫描",
+      "逃生路由触发与活跃会话迁移开关"
+    ],
+    "baselines": [
+      "FCFS无准入控制",
+      "仅会话上限",
+      "仅按延迟拒绝",
+      "无额度检查的冷迁移逃生路由"
+    ],
+    "metrics": [
+      "前缀缓存命中率随时间曲线",
+      "SLO goodput相对基线比值",
+      "到达会话中位延迟放大倍数",
+      "未缓存prefill token量",
+      "副本上限下逃生会话的P95完成时间"
+    ],
+    "support_criteria": [
+      "准入把负载钉在1.0055λref稳定侧：突发下命中率不归零、goodput显著高于对照的0.03基线",
+      "按额度逃生的副本上限把最坏完成时间从255.8秒量级压回18.7秒量级且不引发级联抖动"
+    ],
+    "reject_criteria": [
+      "阈值准入把稳定侧负载也大量拒绝、goodput低于无准入FCFS",
+      "真实多轮trace下恢复边界远离1.0055λref",
+      "额度逃生在多副本下仍触发冷迁移级联崩溃"
+    ],
+    "limitations": [
+      "原证据为随机token合成会话与FCFS，复现与外推受同一限制",
+      "恢复边界只在300k token池定位，其他池容量需重新标定"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应完整，身份三元组与既有候选/Idea含义不同：相对idea_f50334e3d5c6d81a80c5（池比例预算与回合边界挂起的反应式占用水位治理同类前缀缓存崩溃），本候选以闭式速率型稳定阈值λc=μ*·λmiss为一阶判据、以会话上限/按延迟拒绝/中途暂停的准入为主，并新增跨副本逃生路由按额度准入、不迁移活跃会话的语义；相对candidate_23d80ffa9aa3f60bc3f6（模型切换点准入与影子预算），触发事件是过载越界而非切换。暂缓原因：单一独立来源组（arxiv:2612.29390），主负载为随机token合成会话且仅测FCFS，恢复边界只在300k token池定位，适用边界未在真实负载与调度器上量化；本候选是扩展idea_f50334e3d5c6d81a80c5的治理面还是并立候选，属人工谱系决策。",
+  "related_candidate_ids": [
+    "candidate_f50334e3d5c6d81a80c5",
+    "candidate_23d80ffa9aa3f60bc3f6"
+  ],
+  "related_idea_ids": [
+    "idea_f50334e3d5c6d81a80c5"
+  ],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_d77946a331e0404a8ff7",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "直发单条记录四要素完整：过载越界触发FCFS持续前缀缓存抖动（命中归零、goodput跌至0.03基线）、闭式稳定阈值λc=μ*·λmiss与1.0055λref恢复边界、会话上限/按延迟拒绝/中途暂停准入、副本上限32把255.8秒降到18.7秒；身份与既有Idea idea_f50334e3d5c6d81a80c5（池比例回合边界挂起）及candidate_23d80ffa9aa3f60bc3f6（切换点准入）含义不同。暂缓：单一独立来源组，合成负载与仅FCFS的适用边界未量化。仅建议验证，不执行任何实验。",
+      "evidence_item_ids": [
+        "3808653f4b5bd5b6dd0db7ea"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

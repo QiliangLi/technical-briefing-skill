@@ -1,0 +1,153 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_aa840fbfe861d39efa68",
+  "identity": {
+    "problem_key": "static_pd_serving_form_ignores_load_kv_boundness",
+    "mechanism_key": "kv_boundness_gated_form_selection_unified_footprint_admission",
+    "target_key": "pd_agent_moe_serving_form_selection_control_plane"
+  },
+  "idea_type": "solution_concept",
+  "title": "按负载KV受限度选择P/D共置、分离或池化形态并以统一足迹准入约束decode rank",
+  "problem": "P/D执行形态按部署静态选择，共置与分离的量化边界未被用作选择判据：KV受限长上下文Agent负载下统一池共置峰值吞吐达最强1P1D基线1.73倍，非KV受限短上下文共置吞吐反降29.3%；实例内decode的贪婪前缀亲和又会耗尽热门rank的KV内存推高尾延迟。形态选择与实例内准入目前是两个互不耦合的决策。",
+  "hypothesis": "若按负载KV受限度在线选择执行形态——KV受限负载走统一池共置或跨相位池化、非KV受限负载走分离——并以统一的KV冷启动足迹准入约束所选形态的decode资源分配，则同一集群可同时取得共置的KV容量收益与分离形态的短上下文吞吐，优于任一固定形态。",
+  "mechanism": "两部件联合：(1)形态选择器以实测边界为判据，按负载KV受限度在共置、分离与池化/原位复用形态间选择，池化形态以跨相位冷KV池化解耦KV容量与decode并行度，原位复用按并发条件启用；(2)统一足迹准入沿用KV分配前的全冷启动足迹准入加至多有界亲和绑定与超时溢出，把同一准入纪律施加于所选形态的decode rank，防止亲和耗尽热门rank。",
+  "target": "MoE长上下文Agent负载下选择与切换P/D执行形态并做decode准入的serving控制面。",
+  "expected_effect": "可检验预期：混合KV受限与非KV受限负载下，形态选择加统一准入的峰值吞吐高于任一固定形态基线（两侧边界为共置1.73倍与短上下文-29.3%）；生产trace回放中热门rank KV耗尽导致的尾延迟不高于单形态准入基线（对照逻辑KV流量降45.6%、TTFT p99降44.6%的量级）。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-19",
+    "rationale": "本期两条触发证据首次同时给出分离-共置边界条件与实例内rank准入的量化数据（路线图pd_disaggregation分支open question明示），联合两条不同issue_date的历史独立记录构成跨issue合成候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "6744b16ba821974e7bcd7049",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.26609v1"
+      ],
+      "reason": "共置边界证据：PD Next统一KV池加内核零修改抢占共置在KV受限长上下文Agent负载峰值吞吐达最强1P1D基线1.73倍、对DP8最高3.63倍，而非KV-bound短上下文吞吐降29.3%，给出形态选择判据的两侧量化边界。",
+      "independence_group": "arxiv:2612.26609"
+    },
+    {
+      "item_id": "4172649cc015d0d86deb61f8",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.26085v1"
+      ],
+      "reason": "准入证据：EvoDP在KV分配前按全冷启动足迹准入、亲和键至多绑定两个preferred rank、久等超时溢出到空闲rank，生产回放逻辑KV流量降45.6%、TTFT p99较SMG降44.6%，提供可跨形态复用的统一足迹准入设计。",
+      "independence_group": "arxiv:2612.26085"
+    },
+    {
+      "item_id": "9c51d512efe5a1440bf8ba5d",
+      "issue_date": "2026-09-03",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.00993v1"
+      ],
+      "reason": "条件启用先例：AInfer-PD原位P/D复用免除KV跨池传输、rollout完成时间较SGLang最多降32.9%，但无并发P时吞吐反降6.7%、应条件启用，证明执行形态应按负载条件选择而非固定。",
+      "independence_group": "arxiv:2609.00993"
+    },
+    {
+      "item_id": "2704e695e858ec9b2c2651bd",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.15197v1"
+      ],
+      "reason": "形态空间扩展证据：UnifiedKV把冷KV池化到配对prefill HBM并以实时余量调度驻留位置，峰值SLO goodput较vLLM-DP8达1.49–1.77倍，证明共置与分离之间存在池化形态可解耦KV容量与decode并行度。",
+      "independence_group": "arxiv:2612.15197"
+    }
+  ],
+  "evidence_item_ids": [
+    "6744b16ba821974e7bcd7049",
+    "4172649cc015d0d86deb61f8",
+    "9c51d512efe5a1440bf8ba5d",
+    "2704e695e858ec9b2c2651bd"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.26609v1",
+    "https://arxiv.org/abs/2612.26085v1",
+    "https://arxiv.org/abs/2609.00993v1",
+    "https://arxiv.org/abs/2612.15197v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.26609",
+    "arxiv:2612.26085",
+    "arxiv:2609.00993",
+    "arxiv:2612.15197"
+  ],
+  "unknowns": [
+    "共置边界来自单台8-GPU节点、多节点为解析外推，形态选择在多节点下是否成立未测。",
+    "足迹准入仅验证单个16-rank实例且负载为私有trace样本，其队头保护有锁死目标rank的缺陷，跨形态统一准入的公平性待解。",
+    "形态切换成本与迟滞未量化，频繁摆动负载下在线切换可能损失已算KV。"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "单机8-GPU上复现统一池共置与1P1D分离两形态在KV受限与非KV受限负载两侧的边界，加入按KV受限度选择的形态选择器与统一足迹准入做混合负载对照。",
+    "inputs": [
+      "KV受限长上下文Agent负载trace",
+      "非KV受限短上下文负载trace",
+      "统一池共置与1P1D分离两形态引擎配置",
+      "每请求冷启动足迹与前缀亲和键"
+    ],
+    "baselines": [
+      "固定1P1D分离（最强分离基线）",
+      "固定DP8共置",
+      "贪婪前缀亲和且无足迹准入的rank放置",
+      "队列感知缓存亲和放置"
+    ],
+    "metrics": [
+      "峰值吞吐（TTFT≤10s且TPOT≤20ms约束）",
+      "TTFT p99",
+      "非KV受限负载吞吐损失",
+      "热门rank KV耗尽次数",
+      "逻辑KV流量"
+    ],
+    "support_criteria": [
+      "混合负载峰值吞吐高于任一固定形态基线",
+      "非KV受限负载被选入分离形态后吞吐损失较固定共置显著缩小",
+      "统一足迹准入下热门rank KV耗尽与TTFT p99劣化不高于单形态准入基线"
+    ],
+    "reject_criteria": [
+      "任一固定形态在混合负载下已不劣于形态选择",
+      "统一准入引入的排队使共置或分离任一侧边界收益消失"
+    ],
+    "limitations": [
+      "共置边界证据限于单台8-GPU节点，多节点为解析外推",
+      "准入证据仅验证单个16-rank实例且负载为私有trace样本",
+      "本计划为建议，尚未执行任何验证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "proposed",
+  "disposition_reason": "Synthesis候选：两条本期触发证据分别量化共置-分离边界（1.73倍与-29.3%）与实例内足迹准入设计，另有两条不同issue_date的独立记录（按并发条件启用的原位复用、跨相位池化解耦容量）支持形态空间与条件启用先例；联合机制为任一单记录未提出的形态选择加统一准入，与PD Next共置候选、EvoDP rank调度候选及稳定阈值准入候选含义不同，记proposed待人工晋升。",
+  "related_candidate_ids": [
+    "candidate_da36af0043ffb2715467",
+    "candidate_726ec3b97f33c9066c00",
+    "candidate_3e4006d8c960ad52ccea",
+    "candidate_aa8fbca78a3cc57d5d83"
+  ],
+  "related_idea_ids": [
+    "idea_67b7f033455a93138c20"
+  ],
+  "first_seen_issue": "2026-09-03",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "cand_aa840fbfe861d39efa68_20261219_proposed",
+      "issue_date": "2026-12-19",
+      "decision": "proposed",
+      "from_disposition": null,
+      "to_disposition": "proposed",
+      "reason": "新建Synthesis候选：分离-共置边界与足迹准入本期首次同时具备量化数据，以四条独立来源证据立KV受限度门控的形态选择加统一准入，多组独立支持且与既有候选含义不同，记proposed。",
+      "evidence_item_ids": [
+        "6744b16ba821974e7bcd7049",
+        "4172649cc015d0d86deb61f8",
+        "9c51d512efe5a1440bf8ba5d",
+        "2704e695e858ec9b2c2651bd"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

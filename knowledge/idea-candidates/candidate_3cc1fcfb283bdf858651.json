@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_3cc1fcfb283bdf858651",
+  "identity": {
+    "problem_key": "growing_kv_cost_calibration_dequant_barrier",
+    "mechanism_key": "sealed_block_trellis_code_direct_attention_read",
+    "target_key": "vllm_long_context_kv_cache"
+  },
+  "idea_type": "solution_concept",
+  "title": "免校准密封块trellis量化让持续增长KV以低比特码直读：vLLM解码吞吐2.81–3.44倍",
+  "problem": "长上下文与agentic负载使持续增长的KV cache成为LLM serving主导成本；高压缩的trellis编码量化依赖校准数据，且量化后的KV需反量化回写HBM才能被attention消费，低比特压缩难以落到持续增长、深度集成serving引擎的缓存上。",
+  "hypothesis": "若把trellis编码量化改为块内token到齐后密封编码、与仍在增长的最新token解耦，减去共享块均值以保留token个性，并用融合kernel让attention直接读压缩码而不回写HBM，则可在免校准下实现近无损3比特与可用2比特，vLLM长上下文解码吞吐显著高于BF16。",
+  "mechanism": "块内token到齐后密封编码、与最新token解耦；减去共享块均值为token个性节省精度；融合kernel直接读码、不反量化回写HBM，attention直接消费压缩码。",
+  "target": "vLLM推理引擎中长上下文/agentic持续增长KV缓存的低比特量化格式与注意力直读路径。",
+  "expected_effect": "vLLM中64K峰值解码吞吐达BF16的2.81×（4bit）与3.44×（2bit）；整缓存2比特档在4K至64K下缩小4.35×–6.44×；3比特档近无损，2比特档4B六任务损3.81分。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-09",
+    "rationale": "单条已发布记录同时给出具体问题（增长KV的校准依赖与反量化回写屏障）、可解释机制（密封块trellis编码加压缩码直读）、目标对象（vLLM的KV缓存格式与注意力读取路径）与可检验效应（解码吞吐与缓存体积倍数）。"
+  },
+  "evidence": [
+    {
+      "item_id": "4dd7448749bac8b2a882512e",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.02036v1"
+      ],
+      "reason": "SealKV把trellis编码量化适配到持续增长的KV并端到端集成vLLM：密封块编码与最新token解耦、免校准实现近无损3比特与可用2比特、融合kernel让attention直接读码，给出解码吞吐与整缓存体积的量化结果。",
+      "independence_group": "arxiv:2612.02036"
+    }
+  ],
+  "evidence_item_ids": [
+    "4dd7448749bac8b2a882512e"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.02036v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.02036"
+  ],
+  "unknowns": [
+    "2比特档并非无损，4B模型六任务损3.81分，小模型质量损失未系统刻画",
+    "实测仅单节点，无跨机跨域传输、命中率与P95数据",
+    "密封块编码的prefill开销及其对放置决策的影响未量化"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在vLLM中接入SealKV式密封块trellis量化，扫描3比特与2比特档，对比BF16与既有KV量化基线，度量解码吞吐、缓存字节、任务质量与密封编码prefill开销。",
+    "inputs": [
+      "长上下文与agentic负载的vLLM serving请求轨迹",
+      "4K至64K上下文长度扫描",
+      "3比特与2比特压缩档位配置"
+    ],
+    "baselines": [
+      "BF16 KV缓存",
+      "校准式KV量化基线（如KIVI类按校准数据选点的低比特格式）"
+    ],
+    "metrics": [
+      "64K峰值解码吞吐相对BF16倍数",
+      "整缓存字节缩减比",
+      "下游任务分数",
+      "密封块编码prefill开销"
+    ],
+    "support_criteria": [
+      "免校准3比特档任务质量与BF16差距在设定阈值内且解码吞吐显著高于BF16",
+      "2比特档吞吐收益在计入prefill密封开销后仍为正"
+    ],
+    "reject_criteria": [
+      "密封编码prefill开销抵消解码吞吐收益",
+      "2比特档任务损失超出可用阈值且3比特档体积收益不足"
+    ],
+    "limitations": [
+      "原始结果为预印本且仅单节点实测，无跨机跨域数据",
+      "4B小模型2比特档已有3.81分损失，质量-压缩边界需按模型规模重测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选：仅有单一独立来源组（arXiv 2612.02036），缺独立支持；2比特档质量损失、单节点实测与未量化的prefill开销也使跨域传输侧的适用边界尚不成立，按惯例暂缓，待独立证据或人工晋升任务处理。",
+  "related_candidate_ids": [
+    "candidate_a19073a6366a4e6763f4",
+    "candidate_045301052ee5f2b35358",
+    "candidate_a9fd5a6395ecd7254f29",
+    "candidate_726b07dbca622b39bd2a"
+  ],
+  "related_idea_ids": [
+    "idea_d994d97852383184acfe"
+  ],
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_544cc808f63f56ed848d",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：机制与效应完整，但仅有单一独立来源组且边界限于单节点实测，缺独立支持与跨域适用边界，记deferred。",
+      "evidence_item_ids": [
+        "4dd7448749bac8b2a882512e"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

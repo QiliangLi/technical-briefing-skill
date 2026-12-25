@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_b3ec1169b260f9b374cf",
+  "identity": {
+    "problem_key": "heterogeneous_cluster_synchronization",
+    "mechanism_key": "stage_component_elastic_averaging",
+    "target_key": "mixed_generation_gpu_clusters"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "阶段组件级免屏障异步弹性平均可保持收敛质量，且吞吐优势随集群异构度增大而扩大",
+  "problem": "异构GPU集群主流分布式框架按逐步全局屏障同步，快组被慢组拖住；ASHE把弹性平均降到管线阶段组件并免跨组屏障，发布32卡四代混合集群1.5–1.9倍最强基线吞吐、卡数翻倍吞吐升6.3–9.9倍，但论文未给陈旧度或收敛分析，质量等价性与更大规模、更强异构度下的行为均未验证。",
+  "hypothesis": "各rank经RDMA只读写自己阶段区段的组件切片、贡献按共享组数1/Nc缩放、后台线程累积回拉的异步弹性平均，在取得吞吐收益的同时最终模型质量（loss与下游指标）与逐步全局屏障基线相当，且组间速度差异越大吞吐优势越大；若组件级陈旧度随异构度放大导致质量下降，则该方法只在温和异构度下可用。",
+  "mechanism": "免跨组屏障消除了快组对慢组的等待，吞吐来自算力利用率的提升；但异步累积在组件切片上引入陈旧度，1/Nc缩放是否足以抵消陈旧度对收敛的影响未在论文中分析——质量保持与异构度容限是该机制成立的关键未知量，可通过固定质量对照与人为设定速度差档位检验。",
+  "expected_effect": "若成立，混合代际集群可用免屏障弹性平均榨取快组算力，把异构集群训练从按最慢组同步的约束中解放，并得到按异构度选择同步/异步策略的判据；若不成立，异构训练仍需全局屏障或梯度缩放策略，ASHE式方法只适用于对质量不敏感的场景。",
+  "topic_ids": [
+    "ai_infra_horizontal"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "6fd389eb5434969d0d462ff1",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.00764v1"
+      ],
+      "reason": "32卡四代混合集群上达最强框架基线1.5–1.9倍吞吐，覆盖32/32卡而Megatron-LM仅24卡，卡数翻倍时吞吐升6.3–9.9倍——吞吐优势已发布；同一记录自述验证限于单套32卡与13B以内模型、依赖IID数据、未给陈旧度或收敛分析——质量等价性与异构度容限未验证，构成可证伪假设。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "组件级陈旧度的上界及其对收敛的影响未分析",
+    "依赖IID数据，非IID分布下1/Nc缩放是否仍收敛未知",
+    "13B以上模型与多套集群互连下的可扩展性未知",
+    "RDMA读写共享存储的带宽开销随集群规模的变化未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在至少一套混合代际GPU集群（16–32卡、两代以上）上，用同一7B–13B模型分别以逐步全局屏障同步基线与ASHE式阶段组件弹性平均原型训练至收敛",
+    "inputs": [
+      "IID与非IID数据集各一",
+      "固定模型、管线宽度组合与全局batch",
+      "通过限速人为设定的2–4档组间速度差"
+    ],
+    "baselines": [
+      "逐步全局屏障同步（Megatron-LM/DeepSpeed类）",
+      "梯度缩放式异步训练"
+    ],
+    "metrics": [
+      "最终loss与下游任务指标相对同步基线之差",
+      "吞吐比随异构度变化的曲线",
+      "组件切片陈旧度统计"
+    ],
+    "support_criteria": [
+      "全部异构档位下最终质量与同步基线差距小于预设阈值（如loss相对差<1%）",
+      "吞吐优势随异构度增大而单调扩大"
+    ],
+    "reject_criteria": [
+      "温和异构度下质量下降即超过预设阈值",
+      "非IID数据上不收敛或吞吐优势不随异构度扩大"
+    ],
+    "limitations": [
+      "ASHE原型细节未完全开源，需自行实现，行为可能偏离原论文",
+      "单套集群规模限制结论外推到多套互连集群",
+      "质量阈值需按具体任务校准"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_d71c87cdbef520736732",
+      "issue_date": "2026-12-09",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "已发布记录给出异构集群免屏障弹性平均的吞吐优势（1.5–1.9倍、扩容6.3–9.9倍），但同一记录自述未给陈旧度或收敛分析且依赖IID数据——吞吐与质量的分离构成可证伪假设，故建档置为seed，待多档异构度下的质量对照检验。",
+      "evidence_item_ids": [
+        "6fd389eb5434969d0d462ff1"
+      ]
+    }
+  ]
+}

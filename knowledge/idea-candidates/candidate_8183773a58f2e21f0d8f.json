@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_8183773a58f2e21f0d8f",
+  "identity": {
+    "problem_key": "trillion_param_moe_training_parallel_fragmentation",
+    "mechanism_key": "unified_parallel_gemm_input_all_gather_preconditioning",
+    "target_key": "multi_thousand_gpu_trillion_param_moe_training"
+  },
+  "idea_type": "solution_concept",
+  "title": "GTP把五种并行统一为同一框架：参数all-gather作为GEMM输入可选预处理、按GEMM调度，2T参数MoE训练达98.2%弱扩展",
+  "problem": "万亿参数MoE训练的参数、优化器状态与激活远超单卡显存，数据、张量、流水、上下文、专家等并行方案各自在显存占用与通信暴露之间做不同妥协，组合使用依赖人工拼接且难以同时兼顾。",
+  "hypothesis": "若把五种并行统一进同一框架，并把参数all-gather作为GEMM输入的可选预处理、按GEMM而非Transformer块调度（早发起掩盖通信、晚发起限制显存），则万亿参数MoE训练可在压低显存占用的同时保持通信与计算重叠，实现接近线性的弱扩展。",
+  "mechanism": "GTP将参数all-gather嵌入GEMM数据通路：作为GEMM输入的可选预处理步骤，调度粒度从Transformer块下沉到单个GEMM；早发起使all-gather与计算重叠以掩盖通信，晚发起使参数恰在需要前到达以限制峰值显存，五种并行的数据搬移由此进入统一调度框架。触发记录在12,288卡GB300上对2T参数MoE训练测得13.0 model EFLOP/s、弱扩展效率98.2%、吞吐最高为Megatron-FSDP的1.55倍。",
+  "target": "NVIDIA GB300级集群（12,288卡量级）上的万亿参数MoE大模型训练系统栈；GTP是系统软件方法而非新芯片进展。",
+  "expected_effect": "在同等硬件上相对Megatron-FSDP取得最高1.55倍吞吐并保持98.2%弱扩展效率；若机制成立，更大规模MoE训练无需牺牲通信重叠即可降低显存峰值，并减少对人工并行方案拼接的依赖。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "直接模式的单证据候选：唯一触发记录（e326bffcb80154ca84cc45b3，arxiv:2611.32057）同时给出问题（万亿参数模型状态远超单卡显存、现有并行方案各有妥协）、可解释机制（all-gather作为GEMM输入可选预处理、按GEMM统一调度五种并行）与可检验效应（弱扩展98.2%、最高1.55倍Megatron-FSDP）。与既有身份含义均不同：idea_f83466824736abbf5478是解析模型驱动的并行计划搜索，在既有并行方案之间选优，本候选是把五种并行统一为单一调度框架；candidate_3705e45fc2800aada02f与candidate_58c7ca5cf174bf35c045处理通信字节的压缩与按消息类消除，均不改变并行的组织与调度方式。"
+  },
+  "evidence": [
+    {
+      "item_id": "e326bffcb80154ca84cc45b3",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.32057v1"
+      ],
+      "reason": "触发记录：NVIDIA预印本提出GTP把五种并行统一为同一框架并用于2T参数MoE训练，机制（参数all-gather作为GEMM输入可选预处理、按GEMM而非Transformer块调度、早发起掩盖通信、晚发起限制显存）与可检验效应（12,288卡GB300上13.0 model EFLOP/s、弱扩展效率98.2%、吞吐最高为Megatron-FSDP的1.55倍）齐备；boundary明示结果限于GB300软硬件栈、计算精度未明示、无功耗或能效数据，构成适用边界与unknowns。",
+      "independence_group": "arxiv:2611.32057"
+    }
+  ],
+  "evidence_item_ids": [
+    "e326bffcb80154ca84cc45b3"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.32057v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.32057"
+  ],
+  "unknowns": [
+    "结果仅来自NVIDIA自身单版本预印本，无第三方复现；对比基线为厂商自评",
+    "12,288卡实验的计算精度未明示，1.55倍对比是否在同精度下公平未知",
+    "无功耗或能效数据，按GEMM早发起带来的内存驻留与预处理开销对能耗的影响未知",
+    "五种并行的覆盖范围（数据并行的分片与重分片行为、专家并行与张量并行的交互）及在稠密模型、非NVIDIA软硬件栈上的适用性未知",
+    "按GEMM调度在小规模集群或低带宽互连下是否仍优于块级调度未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单节点8卡GPU上复现GTP的all-gather预处理调度（自实现或基于开源Megatron分支），训练一个百亿至千亿量级MoE模型并与基线对比吞吐与峰值显存。",
+    "inputs": [
+      "模型配置（层数、专家数、top-k路由、隐藏维度）",
+      "集群拓扑与互连带宽（NVLink/NVSwitch、节点间网络）",
+      "并行度组合（DP/TP/PP/CP/EP各维大小）",
+      "all-gather发起窗口参数（早发起/晚发起阈值）"
+    ],
+    "baselines": [
+      "Megatron-FSDP（触发记录自评对比基线）",
+      "Megatron-LM人工调优的五维并行配方",
+      "PyTorch原生FSDP"
+    ],
+    "metrics": [
+      "吞吐（model EFLOP/s或tokens/s/GPU）",
+      "弱扩展效率（弱扩展到多卡时的并行效率）",
+      "峰值显存占用（GiB/GPU）",
+      "通信被计算掩盖的比例"
+    ],
+    "support_criteria": [
+      "在与Megatron-FSDP相同的精度设置下取得一致吞吐增益（如不低于1.2倍）",
+      "弱扩展效率不低于95%且峰值显存不高于基线",
+      "去除GEMM级调度粒度（改回块级调度）后增益消失，验证机制归因"
+    ],
+    "reject_criteria": [
+      "吞吐增益仅在放宽显存约束或降低精度时出现",
+      "小规模或低带宽互连下增益归零且早发起导致峰值显存反超基线",
+      "通信掩盖比例未提升、增益来自无关优化"
+    ],
+    "limitations": [
+      "触发结果绑定GB300软硬件栈且计算精度未明示，复现规模远小于12,288卡，外推存在规模鸿沟",
+      "单版本arXiv预印本、厂商自评对比，无独立复现",
+      "无功耗或能效数据，能耗维度无法在本验证计划内覆盖"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "直接模式单证据候选：问题、机制、目标与可检验效应齐备且身份全新，但仅有单一独立来源组（NVIDIA单版本预印本、厂商自评对比、12,288卡实验精度未明示、无功耗能效数据），缺独立支持与适用边界验证，按惯例先deferred观察，晋升待独立任务。",
+  "related_candidate_ids": [
+    "candidate_3705e45fc2800aada02f",
+    "candidate_58c7ca5cf174bf35c045"
+  ],
+  "related_idea_ids": [
+    "idea_f83466824736abbf5478"
+  ],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_a8258881b8c8e0ca5346",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "四要素齐备且身份全新，但仅单一独立来源组（单版本预印本、厂商自评、精度未明示、无能耗数据），缺独立支持与适用边界，按直接模式单证据惯例记deferred。",
+      "evidence_item_ids": [
+        "e326bffcb80154ca84cc45b3"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

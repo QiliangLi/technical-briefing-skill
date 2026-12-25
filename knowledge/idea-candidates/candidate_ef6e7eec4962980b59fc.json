@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_ef6e7eec4962980b59fc",
+  "identity": {
+    "problem_key": "node_bound_kv_cache_miss_across_round_gpus",
+    "mechanism_key": "tenant_keyed_block_shared_tier_rdma_prefix_pull",
+    "target_key": "multi_tenant_cluster_shared_kv_layer"
+  },
+  "idea_type": "solution_concept",
+  "title": "以tenant key逐块绑定把KV抬成集群共享缓存层：换卡会话按共享前缀RDMA直取免重算",
+  "problem": "多租户会话的下一轮常落到另一块GPU或节点，节点绑定的本地KV缓存跟不上，长前缀只能整段重算；把缓存抬成集群共享层后租户共池又引入跨租户误读风险，缺一份既按租户逐块寻址又跨节点可用的KV驻留。",
+  "hypothesis": "若prefill把KV块连同tenant key写入全集群共享缓存层、会话换卡后按共享前缀直接拉取已存块、数据面以zero-copy RDMA绕过CPU，则换卡轮次的首token时延可大幅低于节点绑定缓存的重算路径，且逐块tenant绑定使多租户共池不破坏隔离。",
+  "mechanism": "prefill把生成的KV块逐块附着tenant key写入共享缓存层；新GPU按共享前缀查询命中块并拉取，仅对缺口重算；数据面走zero-copy RDMA绕过CPU，共享层（DDN在Infinia上建、Nebul读取）作为集群级KV驻留。",
+  "target": "单集群多租户LLM/Agent服务的集群级共享KV缓存层（推理引擎外的共享存储池加块级tenant寻址）",
+  "expected_effect": "厂商口径：Nebul较无共享层快近10倍、较竞品最多快5倍；换卡轮次TTFT以共享层恢复替代前缀重算。可检验形式：重启节点并关闭GPU前缀缓存，对比共享层恢复与本地重建的p99 TTFT并统计新增存储请求数；隔离以跨租户取块拒绝率检验。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-17",
+    "rationale": "单条已发布记录同时给出问题（下轮会话换卡而节点绑定缓存跟不上）、可解释机制（连tenant key逐块写共享层、按共享前缀拉取、zero-copy RDMA数据面）、目标对象（集群级共享KV缓存层）与可检验效应（快近10倍与竞品对照及可迁移自测法）。"
+  },
+  "evidence": [
+    {
+      "item_id": "ba5445021cec90dd484cc532",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://www.ddn.com/blog/what-happens-to-your-data-path-when-tenants-pick-the-model"
+      ],
+      "reason": "触发项：DDN工程博客给出集群共享KV缓存层的问题与机制（prefill将KV块连tenant key逐块写入共享层、新GPU按共享前缀拉取、数据面zero-copy RDMA绕过CPU）及Nebul较无共享层快近10倍、较竞品最多快5倍的厂商口径结果；边界为无工作负载与方法学、隔离仅设计陈述无评测、限单集群未涉跨地域一致性。",
+      "independence_group": "url:https://www.ddn.com/blog/what-happens-to-your-data-path-when-tenants-pick-the-model"
+    }
+  ],
+  "evidence_item_ids": [
+    "ba5445021cec90dd484cc532"
+  ],
+  "source_urls": [
+    "https://www.ddn.com/blog/what-happens-to-your-data-path-when-tenants-pick-the-model"
+  ],
+  "independence_groups": [
+    "url:https://www.ddn.com/blog/what-happens-to-your-data-path-when-tenants-pick-the-model"
+  ],
+  "unknowns": [
+    "收益数字为厂商工程博客口径，无工作负载、硬件与方法学说明，无独立复现",
+    "逐块tenant key隔离仅为设计陈述，无隔离评测；key校验开销与同租户多用户的共享粒度未测",
+    "内容限单集群，共享层与跨地域一致性、WAN传输的关系未涉及",
+    "共享层容量与驱逐策略、命中收益随会话前缀占比的变化未给出"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在带共享KV缓存层的双节点多租户推理环境（或其缓存层模拟桩）上，以两条租户的多轮会话回放复现换卡轮次，对比共享层恢复与节点绑定重建。",
+    "inputs": [
+      "多轮会话trace（含prefill长度与换卡标注）",
+      "租户注册表与tenant key配置",
+      "共享层容量档位",
+      "节点重启与GPU前缀缓存开关配置"
+    ],
+    "baselines": [
+      "无共享层的节点绑定前缀缓存（重启后本地重建）",
+      "从零重算完整前缀"
+    ],
+    "metrics": [
+      "换卡轮次p99与平均TTFT",
+      "共享层命中率",
+      "新增存储请求数与写入放大",
+      "跨租户取块拒绝率"
+    ],
+    "support_criteria": [
+      "换卡轮次p99 TTFT显著低于重建基线且新增存储请求可控",
+      "跨租户取块请求全部被拒绝"
+    ],
+    "reject_criteria": [
+      "换卡占比低的负载上收益消失",
+      "tenant key校验引入的时延抵消恢复收益",
+      "出现跨租户可取块"
+    ],
+    "limitations": [
+      "原始证据为厂商博客，真实收益须以本方案自测复现",
+      "限单集群，结论不外推跨地域"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应四要素完整，身份区别于既有候选与Idea（驱逐策略、统一显存预算、跨区域共享前缀缓存网关隔离等均非集群共享KV层的tenant逐块绑定）；但证据为单一厂商工程博客，无工作负载与方法学、隔离无评测、限单集群，属单一独立来源组，Direct单证据候选记deferred，待独立证据或自测复现后再议晋升。",
+  "related_candidate_ids": [
+    "candidate_5af5c819d42a9ad5ff37"
+  ],
+  "related_idea_ids": [
+    "idea_0213aae7c834daccd115"
+  ],
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_bc97853ac2c645457b2c",
+      "issue_date": "2026-12-17",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可检验效应完整，身份区别于驱逐策略、统一显存预算与跨区域共享前缀缓存网关隔离等既有候选与Idea；但证据为单一厂商工程博客，无工作负载与方法学、隔离仅设计陈述无评测、限单集群，属单一独立来源组，故记deferred待补独立支持。",
+      "evidence_item_ids": [
+        "ba5445021cec90dd484cc532"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

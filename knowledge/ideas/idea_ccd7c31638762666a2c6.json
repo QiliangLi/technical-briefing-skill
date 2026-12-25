@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_ccd7c31638762666a2c6",
+  "identity": {
+    "problem_key": "request_level_compression_violation",
+    "mechanism_key": "pre_transfer_violation_gating",
+    "target_key": "cross_region_kv_transfer"
+  },
+  "idea_type": "solution_concept",
+  "title": "跨域KV传输前用执行前违规预测逐请求决定压缩传输或保留FullKV",
+  "problem": "KV cache压缩常以平均质量报告决策，RAVEL-KV实测26620个压缩请求-配置对中16.26%违规被平均指标掩盖、同一预算下违规率因机制可差一个数量级（4096预算下SnapKV 1.13%对L2Norm 18.03%）；跨域传输前若按平均压缩比决定压缩搬运，会把请求级质量风险连同远端重建成本一起搬到接收端。",
+  "hypothesis": "仅用执行前可得特征的违规预测器（AUROC 0.8719）可以在传输前逐请求决定压缩传输或保留FullKV，在压住待传字节的同时把请求级质量违规控制在容差内。",
+  "mechanism": "在传输决策点接入执行前违规预测：预测压缩致退化D=max(0,Q_full-Q_p)超过容差0.10的请求保留FullKV或回退重算，其余按预算压缩传输；容差与压缩机制、预算档位联合配置并随压缩机制选择档位。",
+  "expected_effect": "同等传输字节预算下请求级违规率显著低于按平均指标决策的基线，接收端免于为违规请求付出远端重建与质量损失。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "34752b11c321af0815da7bce",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.39925v1"
+      ],
+      "reason": "RAVEL-KV给压缩传输补上逐请求质量红线：按相对FullKV损失刻画压缩致退化、超过容差0.10记为违规，26620个压缩请求-配置对中16.26%违规被平均质量指标掩盖，同一预算下违规率因压缩机制可差一个数量级（4096预算下SnapKV 1.13%对L2Norm 18.03%），仅用执行前可得特征的预测器AUROC 0.8719使传输前预判违规可操作（限于Mistral-7B单模型族与九个LongBench任务、名义节省为算法量、未实测时延或显存收益）。"
+    },
+    {
+      "item_id": "cec17dc12bb422a61e7bb98e",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.39449v1"
+      ],
+      "reason": "BatonKV为违规预测器的泛化边界补上跨模型族与跨机制参照：按模型离线校准的静态GQA组二值掩码在Qwen3-VL-32B未见多轮查询上保住精度（25%组Macro-4达83.75对Full 83.78、解码吞吐从787提到1,238 tok/s），说明代表性任务分布上静态压缩可不依赖逐请求门控；但混合注意力模型在25%保留率下密集OCR急剧退化、掩码按模型离线校准不可跨模型移植——任务类型与模型族切换正是请求级违规的来源，支持传输前按请求/任务门控而非按平均压缩指标决策；边界不涉及网络传输与跨域一致性。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "预测器跨模型族与跨压缩机制的泛化（现仅Mistral-7B与九个LongBench任务）",
+    "违规请求回退FullKV造成的字节反弹与净传输节省",
+    "容差0.10在不同下游任务与预算档位下的合适取值"
+  ],
+  "validation_plan": {
+    "mode": "data_analysis",
+    "minimal_model": "在KV压缩请求-配置对数据上回放逐请求违规门控：按执行前特征预测违规、违规请求保留FullKV、其余按预算压缩传输，与按平均指标决策的基线对比。",
+    "inputs": [
+      "压缩请求-配置对日志（机制、预算、执行前特征）",
+      "各机制各预算下FullKV与压缩后的成对质量评分",
+      "容差与压缩档位配置"
+    ],
+    "baselines": [
+      "按平均压缩比或平均质量决策压缩传输",
+      "全部按预算压缩传输不门控",
+      "全部保留FullKV不压缩"
+    ],
+    "metrics": [
+      "请求级违规率",
+      "总传输字节",
+      "违规回退导致的字节反弹",
+      "预测器AUROC与漏报代价"
+    ],
+    "support_criteria": [
+      "同字节预算下门控策略请求级违规率显著低于不门控基线",
+      "门控后总传输字节仍显著低于全量FullKV"
+    ],
+    "reject_criteria": [
+      "预测器跨压缩机制或跨模型族泛化失效使门控优势消失",
+      "违规回退的字节反弹抵消压缩节省"
+    ],
+    "limitations": [
+      "名义节省为算法量、未实测时延或显存收益",
+      "证据限于Mistral-7B单模型族与LongBench九任务",
+      "无WAN实测、跨域链路收益属推断"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_f48998195f9da53bcb55",
+      "issue_date": "2026-12-14",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "RAVEL-KV给出可检验的请求级违规定义与执行前预测器（26620对中16.26%违规、AUROC 0.8719），据此建立传输前逐请求违规门控的方案概念；当前没有执行分析或实验。",
+      "evidence_item_ids": [
+        "34752b11c321af0815da7bce"
+      ]
+    },
+    {
+      "event_id": "idea_decision_c8287422609f868bdb8c",
+      "issue_date": "2026-12-25",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "新增BatonKV的已发布证据：静态校准压缩在未见多轮查询上保精度、但密集OCR与混合注意力模型在低保留率急剧退化且掩码按模型校准不可移植，既说明代表性任务分布上可免逐请求门控，也把任务/模型切换划为请求级违规的主要来源，对应unknowns中“预测器跨模型族与跨压缩机制的泛化”；状态保持seed。",
+      "evidence_item_ids": [
+        "cec17dc12bb422a61e7bb98e"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_9ddb519f1a8d78edb7e8",
+  "identity": {
+    "problem_key": "kv_feature_output_flip_masked_by_aggregate_accuracy",
+    "mechanism_key": "paired_flip_audit_with_deterministic_enforcement",
+    "target_key": "kv_feature_default_correctness_gate"
+  },
+  "idea_type": "solution_concept",
+  "title": "以噪声底线配对审计把关 KV 特性默认化：前缀缓存漂移不超调度底线而 FP8 KV 显著超",
+  "problem": "prefix caching、FP8 KV 等特性开启后聚合准确率往往不变，但会改变哪些题目被答对；低精度 KV 又正被 vLLM 设为默认，逐题判定漂移缺乏监管口径，容易被聚合指标掩盖。",
+  "hypothesis": "用单因素配对的逐题判定翻转率对照重启 floor 与调度 floor，可把特性级漂移与噪声区分开（prefix caching 1.62% 不超调度 floor 1.72%，FP8 KV 3.36% 显著超线）；对超线特性需在 batch invariant 内核或形式化确定性引擎下审计或执行。",
+  "mechanism": "单因素配对翻转率测量加噪声底线参照构成检测口径；batch invariant 内核与页级不变式确定性引擎构成执行路径；两者组合成 KV 特性默认化的正确性门。",
+  "target": "KV 特性（前缀缓存、低精度 KV）默认化开关的正确性把关",
+  "expected_effect": "默认内核下 prefix caching 逐题翻转率 1.62% 未超调度 floor 1.72%，FP8 KV 为 3.36% 显著更高；Vosti 式确定性执行在七个模型 5488 次 logit 比对全部比特级一致。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-07",
+    "rationale": "prefix caching 翻转率测量（2026-12-07 触发）、Vosti 确定性引擎（2026-10-27）与 vLLM v0.32 低精度 KV 默认化（2026-10-27）三条记录跨期联合给出'检测口径+执行路径+默认化现实'的组合语义：单条记录分别只给测量、只给执行或只给默认化事实，均未陈述组合假设。"
+  },
+  "evidence": [
+    {
+      "item_id": "b264fe979e46b2ce368a997f",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.29663v1"
+      ],
+      "reason": "该预印本给出单因素配对翻转率对照重启 floor 1.38% 与调度 floor 1.72% 的测量口径，并测得 prefix caching 1.62% 未超调度底线、FP8 KV 3.36% 显著超线，提供检测口径与核心问题证据。",
+      "independence_group": "arxiv:2611.29663"
+    },
+    {
+      "item_id": "dfdc97891d87a34b6d9b4a17",
+      "issue_date": "2026-10-27",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.38981v1"
+      ],
+      "reason": "Vosti 提供执行路径：页级不变式加两级前缀校验并经 Verus 证明，七个模型 5488 次 logit 比对全部比特级一致，可作为超线特性的确定性执行手段。",
+      "independence_group": "arxiv:2609.38981"
+    },
+    {
+      "item_id": "03ef64972818234359298513",
+      "issue_date": "2026-10-27",
+      "source_urls": [
+        "https://github.com/vllm-project/vllm/releases/tag/v0.32.0"
+      ],
+      "reason": "vLLM v0.32.0 将 FP8 等低精度 KVCache 设为默认（SM100 上 FP8 使每 rank KV 显存减半），说明逐题漂移风险正进入默认配置，构成把关的现实必要性。",
+      "independence_group": "github-release:vllm-project/vllm@v0.32.0"
+    }
+  ],
+  "evidence_item_ids": [
+    "b264fe979e46b2ce368a997f",
+    "dfdc97891d87a34b6d9b4a17",
+    "03ef64972818234359298513"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.29663v1",
+    "https://arxiv.org/abs/2609.38981v1",
+    "https://github.com/vllm-project/vllm/releases/tag/v0.32.0"
+  ],
+  "independence_groups": [
+    "arxiv:2611.29663",
+    "arxiv:2609.38981",
+    "github-release:vllm-project/vllm@v0.32.0"
+  ],
+  "unknowns": [
+    "翻转率测量仅一个 4B 模型、单引擎版本、消费级 GPU 且每配置单次运行，无独立复现",
+    "FP8 KV 超线漂移在不同模型规模与硬件上的分布未知",
+    "配对审计在连续批处理生产负载下的运行成本未刻画",
+    "确定性执行路径各自有限制（Vosti 仅单 GPU、预填充吞吐更低）"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单引擎双配置（开关 prefix caching 与 FP8 KV）逐题配对运行，对照重启与调度底线审计翻转率。",
+    "inputs": [
+      "同一模型与负载的配对运行日志",
+      "重启 floor 与调度 floor 基准",
+      "batch invariant 内核开关"
+    ],
+    "baselines": [
+      "重启 floor（1.38% 口径）",
+      "调度 floor（1.72% 口径）"
+    ],
+    "metrics": [
+      "逐题判定翻转率",
+      "聚合准确率差",
+      "审计运行开销"
+    ],
+    "support_criteria": [
+      "超线特性在 batch invariant 内核下漂移消除或被审计检出",
+      "翻转率口径在多模型规模可复现"
+    ],
+    "reject_criteria": [
+      "各特性翻转率均不超底线且与噪声不可区分",
+      "审计开销超出回归门可承受范围"
+    ],
+    "limitations": [
+      "原始测量限单 4B 模型、单引擎版本、消费级 GPU、每配置单次运行",
+      "FP8 超线结论无独立复现"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "跨期三记录组合出'检测口径+执行路径+默认化现实'的新语义，与既有不变式回归门候选（candidate_23f01f3e719cba35258d）不同义，但核心翻转率测量仅单一来源且规模很小（单 4B 模型、单引擎版本、每配置单次运行），组合假设缺独立复现，先观察。",
+  "related_candidate_ids": [
+    "candidate_23f01f3e719cba35258d"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-10-27",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_5db66cf6918c57d61aa0",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "跨期三记录组合出'检测口径+执行路径+默认化现实'的新语义，与既有不变式回归门候选（candidate_23f01f3e719cba35258d）不同义，但核心翻转率测量仅单一来源且规模很小（单 4B 模型、单引擎版本、每配置单次运行），组合假设缺独立复现，先观察。",
+      "evidence_item_ids": [
+        "b264fe979e46b2ce368a997f",
+        "dfdc97891d87a34b6d9b4a17",
+        "03ef64972818234359298513"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

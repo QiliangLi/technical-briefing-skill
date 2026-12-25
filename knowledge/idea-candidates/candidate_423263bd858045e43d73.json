@@ -1,0 +1,145 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_423263bd858045e43d73",
+  "identity": {
+    "problem_key": "cross_node_kv_transfer_scheduling_ignores_transfer_residency",
+    "mechanism_key": "residency_bounded_chunked_transfer_with_pause_gated_shared_link",
+    "target_key": "cross_node_kv_transfer_network_scheduler"
+  },
+  "idea_type": "solution_concept",
+  "title": "驻留时长取代聚合带宽成为跨节点KV传输的调度量：有界分块提交约束驻留、门控切片护住共用链路、条件迁移按驻留成本决策",
+  "problem": "跨节点KV传输的网络侧调度仍以聚合带宽与路径为量，而实测规律是前台延迟由传输驻留决定：BOLT-KV实测机密KV搬运下前台解码延迟约等于活跃传输剩余时长、与聚合带宽无关。前台与后台共用链路时，决定延迟敏感推理受损程度的是单次传输在链路上的驻留时长而非带宽总量。XPool已把主机-设备上行当作显式调度资源用门控切片保护，PAEO已证明KV迁移须在成本与容量条件下决策，但两者连同BOLT-KV全部止于主机侧单节点或两节点边缘仿真：没有任何网络侧机制把传输驻留时长、迁移成本与容量余量当作跨节点KV传输的实际调度变量。",
+  "hypothesis": "若跨节点KV传输调度器以传输驻留时长（而非聚合带宽）为首要调度量，用有界分块提交约束每次传输的驻留上限，用pause门控在共用链路上对KV传输块与其他流量做切片仲裁，并只在驻留计价后的迁移成本低于远端访问且目标容量可容时发起跨节点迁移，则在相同链路带宽与KV容量预算下，前台ITL/TTFT尾延迟低于按带宽公平共享与规避式调度基线，且不显著抬高KV迁移JCT与链路利用率损失。",
+  "mechanism": "三个已在各自场景验证的原语组合成网络侧调度回路，任一单记录都未同时给出：(1) 驻留有界分块提交——沿BOLT-KV把每次跨节点KV传输拆成按字节上限逐块提交的分块，保持顺序与完成依赖，使链路上活跃传输的驻留时长可上界；(2) 共用链路门控切片——沿XPool把fabric链路与主机-设备上行当作显式调度资源，用pause/resume门在KV传输块与前台及其他流量之间切片仲裁，保护延迟敏感流；(3) 驻留计价条件迁移——沿PAEO只在迁移的驻留成本低于远端访问成本且目标可容时发起迁移，回程带宽不足时退化为远端访问而非强迁。",
+  "target": "多节点推理fabric中做跨节点KV传输发起、链路切片与迁移决策的KVCache感知网络调度器（tpn专题kv_network_scheduling分支的网络侧机制）。",
+  "expected_effect": "可检验预期：相同带宽预算下，驻留有界分块加门控切片把前台ITL p99降到接近无搬运水平（参照BOLT-KV主机侧101.4毫秒→8.0毫秒量级），且该收益与聚合带宽配置解耦、跟随活跃传输驻留；条件迁移在回程带宽受限场景的双SLO达标占比不低于总是迁移，退化为远端访问时前台不受损；门控切片不显著拉高KV迁移JCT或压低链路利用率。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "cross_source_synthesis",
+    "trigger_issue": "2026-12-21",
+    "rationale": "三条同issue_date（2026-12-21）触发证据来自三个独立arXiv来源：BOLT-KV提供驻留实测原语、XPool提供共用链路门控实例、PAEO提供条件迁移决策，联合支持『以驻留时长为调度量』的跨节点网络侧机制，任一单记录均未同时给出该组合（BOLT-KV明示主机侧、XPool明示非跨节点、PAEO止于两节点仿真），构成同issue多独立来源的跨源合成候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "5d0c154de2c0013891309372",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.22447v1"
+      ],
+      "reason": "实测驻留原语证据：BOLT-KV实测机密计算KV搬运下前台解码延迟约等于活跃传输剩余时长、与聚合带宽无关，用按字节上限的有界分块提交把4MiB逐出工作点SGLang吞吐比从0.785升到0.997、ITL p99从101.4毫秒降到8.0毫秒，给出『驻留时长而非带宽』作为KV搬运调度量的唯一已实测原语；其边界（单H100主机侧、非跨节点、无确定性延迟上界）正是本候选向网络侧外推的部分。",
+      "independence_group": "arxiv:2612.22447"
+    },
+    {
+      "item_id": "3d60f5452d9f07a9ab664b60",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.05921v1"
+      ],
+      "reason": "共用链路门控证据：XPool把主机-设备上行当显式调度资源，GPU与DRAM主KV不相交零冗余，pause gate保护D2H写回与RDMA共用的上行，四组合吞吐+42.0%–62.6%、3P1D下pause gate再+14%，给出共用链路切片仲裁的链路级实例；其明示为非跨节点方案，本候选把该门控原语推到多节点fabric链路。",
+      "independence_group": "arxiv:2612.05921"
+    },
+    {
+      "item_id": "77d66d17664767c810a1b117",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.06571v1"
+      ],
+      "reason": "条件迁移决策证据：PAEO在无线边缘把缓存预留准入、积压与缓存感知放置、deadline护栏分块prefill与KV迁移统一为在线策略，双SLO达标占比47.6%升到69.9%，消融显示KV迁移是最大杠杆（去掉后JSS从64.7%跌至13.9%），且只在迁移成本低于远端访问且目标可容时迁移，给出驻留/成本计价的条件迁移规则；其结论止于两节点离散事件仿真，回程带宽受限时优势消失。",
+      "independence_group": "arxiv:2612.06571"
+    }
+  ],
+  "evidence_item_ids": [
+    "5d0c154de2c0013891309372",
+    "3d60f5452d9f07a9ab664b60",
+    "77d66d17664767c810a1b117"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.22447v1",
+    "https://arxiv.org/abs/2612.05921v1",
+    "https://arxiv.org/abs/2612.06571v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.22447",
+    "arxiv:2612.05921",
+    "arxiv:2612.06571"
+  ],
+  "unknowns": [
+    "跨节点RDMA链路上前台延迟是否仍由活跃传输驻留时长主导：BOLT-KV的实测限于单H100主机侧搬运，跨节点传播时延与拥塞可能改变该规律。",
+    "门控切片在多租户fabric上的公平性与饿死风险：XPool的pause gate只在单节点上行、KV写回与RDMA两类流之间验证过。",
+    "驻留计价阈值如何随回程带宽与负载移动性变化：PAEO止于两节点离散事件仿真且回程带宽受限时优势消失，未给出可迁移阈值。",
+    "相对规避式调度（迁token id重prefill而非迁KV）、PD Next式共置与按带宽切片基线的不可替代增量未证明：roadmap明示尚无网络侧机制在多节点多租户口径下证明增量。"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在两节点RDMA测试台（vLLM或SGLang PD分离加LMCache/NIXL类KV传输层）实现驻留测量、有界分块提交、共用链路pause门控与驻留计价条件迁移的调度原型，与基线做A/B对照。",
+    "inputs": [
+      "跨节点KV传输与PD分离/agentic负载trace",
+      "RDMA链路带宽与时延配置（含回程带宽受限场景）",
+      "并发后台KV搬运流配置",
+      "目标节点KV容量上限配置"
+    ],
+    "baselines": [
+      "按聚合带宽公平共享的KV传输调度",
+      "规避式调度（跨节点只迁token id并重prefill）",
+      "SLO驱动动态带宽分割（权重传输与推理流按SLO在线重分）",
+      "关键性与传输期限驱动的KV网络调度",
+      "无门控无分块的后台搬运（BOLT-KV的CC关联基线）"
+    ],
+    "metrics": [
+      "前台ITL p99与TTFT p99",
+      "活跃传输驻留时长分布",
+      "KV迁移JCT",
+      "双SLO达标占比",
+      "链路利用率"
+    ],
+    "support_criteria": [
+      "前台ITL p99跟随活跃传输驻留时长并与聚合带宽配置解耦（复现驻留规律）",
+      "相同带宽预算下有界分块加门控显著降低前台ITL p99且不显著抬高KV迁移JCT",
+      "回程带宽受限场景条件迁移的双SLO达标占比不低于总是迁移且退化为远端访问时前台不受损"
+    ],
+    "reject_criteria": [
+      "跨节点RDMA上驻留时长与前台延迟不再相关（聚合带宽或传播时延才是主导量）",
+      "门控与分块收益无法迁出主机侧场景，相对聚合带宽公平共享基线无可测增量"
+    ],
+    "limitations": [
+      "全部触发证据止于主机侧单节点或两节点边缘仿真，跨节点多租户结论为外推",
+      "两节点测试台不能代表多租户fabric的公平性与拥塞行为",
+      "本计划为建议，尚未执行任何验证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Synthesis候选有三组独立来源支持（arxiv:2612.22447、arxiv:2612.05921、arxiv:2612.06571三条本期触发记录）且身份与既有含义不同：驻留计价代价模型候选candidate_e7177a845420d9e857e3是按字节/调用/驻留三成分给传输与放置决策计价的代价模型，本候选是网络侧执行面的驻留约束与门控执行回路；PAEO的条件迁移已由idea_4a40070ffdb1a2b15cd2以无线边缘相位编排口径承载，Loom对应idea_004d0974b196c44a7c27的关键性-期限口径，均与本候选的驻留门控机制不同。但适用边界缺失：三条证据全部限于主机侧单节点或两节点边缘仿真，跨节点多租户fabric上相对规避式调度、共置形态与按带宽切片基线的不可替代增量无已发布证据，故记deferred。",
+  "related_candidate_ids": [
+    "candidate_9c28b52b7bc1a2014f19",
+    "candidate_afef19b86ac859009fd9",
+    "candidate_e1fba2e2199b5f31ace7",
+    "candidate_e7177a845420d9e857e3"
+  ],
+  "related_idea_ids": [
+    "idea_4a40070ffdb1a2b15cd2",
+    "idea_004d0974b196c44a7c27",
+    "idea_5d3c423b71e4757fa95e",
+    "idea_f7841984fcce6a274881"
+  ],
+  "first_seen_issue": "2026-12-21",
+  "last_updated_issue": "2026-12-21",
+  "decision_log": [
+    {
+      "event_id": "cand_423263bd858045e43d73_20261221_deferred",
+      "issue_date": "2026-12-21",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建Synthesis候选：BOLT-KV、XPool、PAEO三条同日独立来源证据分别提供驻留实测原语、共用链路门控实例与条件迁移决策，组合机制为任一单记录未提出；因跨节点fabric适用边界缺已发布证据（全部证据止于主机侧单节点或两节点仿真），记deferred待独立网络侧证据。",
+      "evidence_item_ids": [
+        "5d0c154de2c0013891309372",
+        "3d60f5452d9f07a9ab664b60",
+        "77d66d17664767c810a1b117"
+      ],
+      "actor": "agent"
+    }
+  ]
+}
