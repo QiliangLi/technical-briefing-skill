@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_39929c3488649108be87",
+  "identity": {
+    "problem_key": "long_context_kv_full_retrieval_latency",
+    "mechanism_key": "datapath_score_gated_kv_delivery",
+    "target_key": "long_context_kv_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "KV相关性打分应下沉到数据路径硬件做选择性送KV",
+  "problem": "长上下文服务中KV全量检索与全量搬运把TTFT最多推高6倍，而打分与选择在GPU或主机侧执行时自身占用算力与主机内存带宽，元数据往返还加剧PCIe与主机内存争用。",
+  "hypothesis": "把KV相关性打分从GPU/主机下沉到数据路径硬件（SmartNIC与JBOF类存储控制器），在数据路径按页打分并按token预算只送选中KV，能在同等输出质量下显著改善长上下文检索TTFT与吞吐，且新瓶颈（打分硬件内存带宽）可通过多控制器横向扩展。",
+  "mechanism": "KV与打分元数据同存存储介质，SmartNIC本地按页打分后只把选中KV经GPUDirect RDMA送入GPU、元数据不过网；传输量与精度由token预算与选择性共同控制。",
+  "expected_effect": "相对全量检索TTFT最高加速6.6倍、相对GPU-only吞吐最高提升2.7倍、0.1预算下较全量注意力最多差5.7个百分点（NexKV在BF-2加H100实测）。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "d10863ee9f0bf9fbffd773f4",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.33383v1"
+      ],
+      "reason": "NexKV把KV与打分元数据同存S-JBOF闪存、SmartNIC本地按页打分后只送选中KV经GPUDirect RDMA入GPU、元数据不过网：BF-2加H100上相对全量检索TTFT最高加速6.6倍、相对GPU-only吞吐最高提升2.7倍、0.1预算下较全量注意力最多差5.7个百分点；证明打分可离开GPU与主机下沉到数据路径硬件（瓶颈转为SmartNIC内存带宽、12.5 GB/s链路仅承载约5.5 GB/s、BF-4吞吐为投影且未上市）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "打分精度随预算变化的稳定性未知：0.1预算下最多差5.7个百分点，更低预算与更长上下文的精度-预算曲线未给。",
+    "SmartNIC内存带宽成为新瓶颈（12.5 GB/s链路仅承载约5.5 GB/s）后的横向扩展性未验证，BF-4吞吐为投影且未上市。",
+    "打分模型对多模型多任务的泛化与更新机制未测；从存储检索路径迁移到跨节点KV传输链路是否成立未知。",
+    "与GPU侧打分选择性检索（VERKV证书门控）及主机内存池卸载（XM-Sparse）的相对增量无对照数据。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在带SmartNIC的存储节点上复现按页打分加GPUDirect RDMA选择性送KV的原型，扫描预算档位与打分模型。",
+    "inputs": [
+      "长上下文请求集（128K到1M）",
+      "2到3种KV打分模型（注意力近似、页级统计）",
+      "预算档位扫描（0.05、0.1、0.2）",
+      "SmartNIC与JBOF硬件配置"
+    ],
+    "baselines": [
+      "GPU侧全量检索",
+      "GPU侧打分加全量传输",
+      "主机内存池卸载加DMA预取"
+    ],
+    "metrics": [
+      "TTFT",
+      "吞吐",
+      "精度差（任务指标）",
+      "SmartNIC链路承载带宽",
+      "每页打分开销"
+    ],
+    "support_criteria": [
+      "同预算下TTFT与吞吐同时改善且精度差不超过全量注意力的2个百分点，瓶颈可经多控制器扩展缓解。"
+    ],
+    "reject_criteria": [
+      "打分硬件带宽瓶颈不可横向扩展，或精度损失随预算下降超线性恶化。"
+    ],
+    "limitations": [
+      "公开证据限BF-2加H100单机配置与单一模型，跨模型与跨NIC平台需自测。",
+      "BF-4结果为投影，不能作为支持依据。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_dc50c660bcdc3616ec37",
+      "issue_date": "2026-12-25",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "NexKV给出把KV打分下沉到SmartNIC数据路径并按预算选择性送KV的首个已实测机制与量化收益（TTFT最高加速6.6倍、0.1预算精度最多差5.7个百分点），问题（全量检索TTFT膨胀）、机制（数据路径打分门控）与可证伪预期（预算-精度-带宽权衡可扩展）齐备，因此建立Idea；当前没有执行实验。",
+      "evidence_item_ids": [
+        "d10863ee9f0bf9fbffd773f4"
+      ]
+    }
+  ]
+}

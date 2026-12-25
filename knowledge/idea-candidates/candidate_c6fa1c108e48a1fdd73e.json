@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_c6fa1c108e48a1fdd73e",
+  "identity": {
+    "problem_key": "agent_cache_hit_rate_capped_by_transient_decode_replica",
+    "mechanism_key": "decode_side_unique_primary_copy_single_directory_placement_eviction",
+    "target_key": "disaggregated_serving_agent_kv_cache_directory"
+  },
+  "idea_type": "solution_concept",
+  "title": "把decode侧KV副本定为唯一主副本、单目录统一放置与逐出：agent缓存存一轮不再搬字节，命中率到oracle的99%",
+  "problem": "Agentic会话每轮重发全部历史，服务吞吐受agent缓存命中率限制；prefill搬给decode的KV副本被当作瞬态副本再次入库搬运（字节重复移动），运行中请求KV被重复计数，HBM与host副本各自放置与逐出、缺统一权威，命中率难以逼近oracle且容量与带宽被重复搬运占用。",
+  "hypothesis": "若把decode侧KV副本定为每块唯一主副本，复用prefill到decode的搬运副本作为入库副本（存一轮不再搬字节、运行中请求KV只计一次），并由每系统一个目录进程统一决定HBM与host副本的放置与逐出，则agent缓存命中率可逼近oracle，agentic服务吞吐显著提升。",
+  "mechanism": "复用prefill到decode的搬运副本：该副本即每块唯一主副本，存一轮后不再重复搬字节，运行中请求的KV只计一次；每系统一个目录进程统一放置与逐出HBM与host副本。",
+  "target": "单套NVL72系统内disaggregated prefill/decode serving的agentic会话KV缓存（agent cache）放置与逐出管理层",
+  "expected_effect": "命中率到oracle的99%；Vera Rubin上GLM-5.2加Atrium达269,338 tok/s/GPU，较无Atrium升1.68倍；decode调度线程钩子仅占0.25%。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-25",
+    "rationale": "单条已发布记录同时给出问题（agentic会话每轮重发历史、吞吐受缓存命中率限制且副本重复搬运分散管理）、可解释机制（decode侧唯一主副本、复用搬运副本存一轮不搬字节、单目录统一放置与逐出）、目标对象（单系统内agent cache放置与逐出管理）与可检验效应（命中率99% of oracle、1.68倍吞吐、钩子开销0.25%）。"
+  },
+  "evidence": [
+    {
+      "item_id": "3057784ac366c674118f8849",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.38356v1"
+      ],
+      "reason": "《Atrium把decode侧KV副本定为唯一主副本统一管理缓存》给出问题（agentic会话每轮重发历史、吞吐受缓存命中率限制）、机制（复用prefill到decode的搬运副本、存一轮不再搬字节、运行中请求KV只计一次、每系统一个目录进程统一放置与逐出HBM与host副本）与结果（命中率到oracle的99%、GLM-5.2加Atrium达269,338 tok/s/GPU较无Atrium升1.68倍、decode调度线程钩子仅占0.25%）；边界为单套NVL72系统内部、1.68倍按双方各自最高点计算并非同一TTFT目标对比。",
+      "independence_group": "arxiv:2612.38356"
+    }
+  ],
+  "evidence_item_ids": [
+    "3057784ac366c674118f8849"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.38356v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.38356"
+  ],
+  "unknowns": [
+    "1.68倍按双方各自最高点计算，并非同一TTFT目标对比，吞吐收益口径需复核",
+    "范围为单套NVL72系统内部，扩展到多系统或跨节点部署时目录与放置语义如何变化未证",
+    "命中率99% of oracle依赖负载的前缀复用结构，其他agentic负载的适用边界未测",
+    "单一预印本证据，无独立复现"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在带prefill/decode分离与host KV分层的推理服务桩上实现decode侧唯一主副本登记与单目录放置逐出，回放多轮agentic会话，对比常规分离式缓存管理。",
+    "inputs": [
+      "多轮agentic会话回放trace（含每轮输入token数）",
+      "HBM与host缓存容量档位",
+      "并发会话数档位"
+    ],
+    "baselines": [
+      "常规分离式serving的缓存管理（decode副本与agent缓存分开入库搬运）",
+      "无agent缓存的每轮重算"
+    ],
+    "metrics": [
+      "缓存命中率与oracle命中率之比",
+      "tok/s/GPU",
+      "每轮重算token量",
+      "字节搬运总量",
+      "decode调度钩子开销占比"
+    ],
+    "support_criteria": [
+      "同缓存预算下命中率显著接近oracle且tok/s/GPU高于基线",
+      "字节搬运总量低于基线"
+    ],
+    "reject_criteria": [
+      "目录与钩子开销抵消吞吐收益",
+      "命中率未显著高于常规分离式管理"
+    ],
+    "limitations": [
+      "原始证据限于单套NVL72系统内部与GLM-5.2负载，1.68倍非同一TTFT目标对比"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应四要素完整，身份区别于既有候选与Idea（idea_318ebb647547762a1ebc为跨实例内容哈希去重的全局目录与广域回本、idea_0b806c2fb4e9b3165c99为CXL引用克隆跨节点共享、candidate_7d29b5c11609f8edbf6e为淘汰顺序加两级统一逻辑缓存、candidate_ef6e7eec4962980b59fc为集群共享层tenant逐块绑定、candidate_a911dc968f6d5530ba7a为跨域目录同步往返预算门，均非decode侧唯一主副本加单库统一放置逐出与免重复搬字节）；但证据为单一预印本、属单一独立来源组，范围为单套NVL72内部、1.68倍按各自最高点计算并非同一TTFT目标对比，缺独立支持与适用边界，Direct单证据候选记deferred。",
+  "related_candidate_ids": [
+    "candidate_7d29b5c11609f8edbf6e",
+    "candidate_a911dc968f6d5530ba7a"
+  ],
+  "related_idea_ids": [
+    "idea_318ebb647547762a1ebc"
+  ],
+  "first_seen_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_11cd29cef1bfb5feca52",
+      "issue_date": "2026-12-25",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可检验效应四要素完整，身份区别于既有候选与Idea（idea_318ebb647547762a1ebc为跨实例内容哈希去重的全局目录与广域回本、idea_0b806c2fb4e9b3165c99为CXL引用克隆跨节点共享、candidate_7d29b5c11609f8edbf6e为淘汰顺序加两级统一逻辑缓存、candidate_ef6e7eec4962980b59fc为集群共享层tenant逐块绑定、candidate_a911dc968f6d5530ba7a为跨域目录同步往返预算门，均非decode侧唯一主副本加单库统一放置逐出与免重复搬字节）；但证据为单一预印本、属单一独立来源组，范围为单套NVL72内部、1.68倍按各自最高点计算并非同一TTFT目标对比，缺独立支持与适用边界，Direct单证据候选记deferred。",
+      "evidence_item_ids": [
+        "3057784ac366c674118f8849"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

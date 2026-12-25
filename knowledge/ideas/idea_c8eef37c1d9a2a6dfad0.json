@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_c8eef37c1d9a2a6dfad0",
+  "identity": {
+    "problem_key": "node_internal_kv_datapath_contention",
+    "mechanism_key": "schedulable_host_kv_datapath",
+    "target_key": "multi_gpu_inference_node"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "节点内KV数据面（主机内存与PCIe链路）应作为一等可调度资源参与serving调度",
+  "problem": "多GPU推理节点上KV offload/reload与集合通信在主机内存带宽和PCIe链路上争用，现有serving把内存内容管理（驱逐、放置、offload）与通信侧调优分开做，节点内带宽塌缩与重载停顿被当成固定代价；Sluice实测KV重载占TTFT的64%到95%且瓶颈在主机内存而非互连，CoordFlow实测集合通信与KV卸载争抢PCIe引发带宽塌缩。",
+  "hypothesis": "把主机内存与节点内链路当作一等可调度资源——按socket路径比例切分pinned池、方向感知仲裁、chunk级分时独占加可抢占——相对纯内存侧策略与纯通信侧调优，能在不同节点拓扑与卸载压力下稳定压缩reload/卸载期的TTFT与TBT劣化，且收益随争用压力扩大。",
+  "mechanism": "按内存路径与链路拓扑切分KV数据面资源并感知流量方向与关键性做仲裁：pinned池按socket路径数比例切分、分片走socket本地GPU读取，延迟关键reload可暂停后台offload；集合通信按零裕量优先走无冲突轮次、KV与权重卸载用自适应chunk填空闲区间且chunk边界可被实时流抢占；辅以pause gate类上行保护与带宽感知的拉取摊平。",
+  "expected_effect": "重载带宽接近链路理想值（Sluice 8路径聚合254.8升到428.0GB/s、达8链路理想97%）、负载下reload中位TTFT降4.3到4.4倍；卸载压力下TTFT加速1.11到2.16倍、TBT最高1.48倍且调度开销约1.33%；共用上行被显式仲裁时饱和吞吐提升42.0%到62.6%。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "92347d4e3990b7fa9a929197",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.36934v1"
+      ],
+      "reason": "Sluice实测PCIe多GPU节点上KVCache重载占TTFT的64%到95%、瓶颈在主机内存而非互连，按socket路径数比例切分pinned KV池、分片经socket本地GPU读取并做方向感知仲裁（延迟关键reload暂停后台offload、预算25ms）：8路径聚合带宽从254.8升到428.0GB/s、达8链路理想的97%，负载下reload中位TTFT较直连降4.3到4.4倍；直接证明主机内存带宽是节点内KV数据面的首要瓶颈且可经调度恢复（限PCIe多GPU节点、decode每token慢1.2%到4.5%、小传输优势消失、超高速互连芯片未必适用）。"
+    },
+    {
+      "item_id": "3933d72923507412a23d11c8",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.33453v1"
+      ],
+      "reason": "CoordFlow实测商用服务器上集合通信与KV cache卸载争抢PCIe引发带宽塌缩，chunk级分时独占调度（集合通信零裕量优先走无冲突轮次、KV与权重卸载用自适应chunk填空闲区间、chunk边界可被实时流抢占）：三台PCIe服务器相对vLLM与SGLang TTFT加速1.11到2.16倍、TBT最高1.48倍、调度开销占端到端执行1.33%；证明争用治理需要链路侧分时调度而非纯内存侧策略（限服务器内PCIe链路、不含跨节点网络、模型参数量与主机内存容量未给出）。"
+    },
+    {
+      "item_id": "3d60f5452d9f07a9ab664b60",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.05921v1"
+      ],
+      "reason": "XPool把GPU与DRAM主KV做成不相交零冗余副本、令牌级管理压进decode CUDA图并用pause gate保护D2H写回与RDMA共用的上行：四组合活跃decode batch 2.40到3.44倍、饱和吞吐升42.0%到62.6%、3P1D下再增14%；是把主机-设备上行当显式调度资源做带宽仲裁的更早单节点实例（收益限HY4、DeepSeek-V3.2等DSA模型、仅单节点、未报TTFT/TPOT与尾延迟）。"
+    },
+    {
+      "item_id": "2457165c5ca29ad4b09eb2f5",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.22688v1"
+      ],
+      "reason": "Coda的调度器显式感知KV位置与拉取时间，以带宽感知调度把拉取突发摊到多步并用日志结构缓存合并DMA：H100 NVL提速1.30到2.79倍、GH200上2.16到3.44倍、较无损VeriCache高23%到48%；证明拉取时机进入调度目标可获得稳定收益（仅与无损基线比较、调度计划生成平均32.4ms属主机开销）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "跨节点RDMA与多租户争用下的主导瓶颈是否仍在节点内数据面未知：四条机制证据都限单节点PCIe域，不含跨节点网络。",
+    "NVLink、CXL与scale-up互连节点上的适用性未知：Sluice自述超高速互连芯片未必适用，XPool未报TTFT/TPOT与尾延迟。",
+    "decode期代价的累积影响未量化：Sluice每token慢1.2%到4.5%、小传输优势消失，CoordFlow未给模型参数量与主机内存容量。",
+    "与跨节点KV传输调度、主机侧换介质（CENT$/TraCT）及规避调度（xInfer）的相对增量无对照数据。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在2到3种PCIe多GPU节点配置上实现pinned池按路径比例切分加chunk级分时调度的组合原型，接入vLLM或SGLang的KV offload/reload路径。",
+    "inputs": [
+      "多档KV卸载压力（工作集超出显存0.5、1、2倍）",
+      "并发集合通信负载（NCCL all-reduce/all-gather）",
+      "不同socket与PCIe拓扑（路径数2、4、8）",
+      "长短混合上下文请求流"
+    ],
+    "baselines": [
+      "vLLM与SGLang默认内存侧驱逐与offload",
+      "纯通信侧调优（NCCL通道与算法调参）",
+      "不分池不感知方向的直连pinned池"
+    ],
+    "metrics": [
+      "reload中位与P95 TTFT",
+      "TBT/TPOT尾部分位",
+      "聚合带宽与链路理想值占比",
+      "争用期有效带宽塌缩幅度",
+      "调度开销占端到端执行比例"
+    ],
+    "support_criteria": [
+      "在至少两种拓扑与两档卸载压力下，reload期TTFT与TBT劣化同时改善、调度开销不超过2%，且收益随卸载压力单调扩大。"
+    ],
+    "reject_criteria": [
+      "仅在单一拓扑或单一压力点有收益，或decode每token代价随负载放大超过TTFT收益。"
+    ],
+    "limitations": [
+      "公开证据限PCIe多GPU节点，NVLink/CXL互连需另行实测。",
+      "机制数据来自论文自报，需独立复现后方可作为采用依据。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_917b1d8938f570c428b4",
+      "issue_date": "2026-12-25",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "Sluice与CoordFlow在同一期给出节点内KV数据面的瓶颈定位（主机内存带宽、PCIe争用塌缩）与两个已实测调度机制（分池加方向感知仲裁、chunk级分时独占），并与XPool的pause gate上行仲裁、Coda的带宽感知拉取调度形成跨期复现信号，因此建立Idea；当前没有执行实验。",
+      "evidence_item_ids": [
+        "92347d4e3990b7fa9a929197",
+        "3933d72923507412a23d11c8",
+        "3d60f5452d9f07a9ab664b60",
+        "2457165c5ca29ad4b09eb2f5"
+      ]
+    }
+  ]
+}

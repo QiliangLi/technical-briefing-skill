@@ -439,10 +439,16 @@ def test_renderer_adapter_style_tables_and_vendored_cytoscape():
 # the 2026-12-23 issue, whose three judgements cite none (they cite tpn,
 # frontier_exploration and ai_infra_horizontal items), so the judgements
 # lens fell back from (21, 24) to (20, 22) while structure and evolution
-# stayed put.
+# stayed put. The 2026-12-25 materialization (window 2026-12-21/23/25)
+# swapped the 2026-12-19 issue, whose judgement cites three
+# agent_acceleration items, for the 2026-12-25 issue, whose one citing
+# judgement cites two (TREERA and State-Verified RL); both issues carry four
+# agent_acceleration items, so the lens kept its twenty nodes and lost one
+# supports_judgement edge, (20, 22) → (20, 21), while structure and
+# evolution stayed put.
 LENS_REPRO = {
     "topic": "agent_acceleration",
-    "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (20, 22)},
+    "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (20, 21)},
 }
 
 
@@ -617,13 +623,14 @@ def test_lens_layout_is_deterministic_and_has_no_coordinate_voids():
     # of the 2026-11-13 materialization, 11520 as of 2026-12-07, 12160
     # as of 2026-12-14 (level with cross_region at range=all), 12480
     # as of 2026-12-15, 12800 as of 2026-12-17, 13120 as of 2026-12-19,
-    # 13440 as of 2026-12-21 and 13760 as of 2026-12-23 (still level with
-    # cross_region); 14400 leaves headroom for about two more issues at
-    # that pace (320 per issue) while still catching global-index leakage
-    # (a leaked whole-graph row index would sit far above 100k units), so
-    # re-calibrate the cap with its reasoning at the next materialization
-    # if it grows again.
-    assert output["maxAbs"] < 14400, output["maxAbs"]
+    # 13440 as of 2026-12-21, 13760 as of 2026-12-23 and 14080 as of
+    # 2026-12-25 (still level with cross_region: 219 and 197 evolution
+    # nodes); 15040 leaves headroom for two more issues at that pace (320
+    # per issue — four items plus the issue node, one 64px lane each) while
+    # still catching global-index leakage (a leaked whole-graph row index
+    # would sit far above 100k units), so re-calibrate the cap with its
+    # reasoning at the next materialization if it grows again.
+    assert output["maxAbs"] < 15040, output["maxAbs"]
     assert output["violations"] == [], output["violations"]
 
 
@@ -663,7 +670,6 @@ def test_lens_layout_reports_honest_empty_states():
     rows = {(row["topic"], row["lens"]): row for row in output}
     for key in [
         ("dpu_inline", "judgements"),
-        ("storage_media", "judgements"),
     ]:
         assert rows[key]["empty"] is True, key
         assert rows[key]["viewport"] is False, key
@@ -709,10 +715,18 @@ def test_lens_layout_reports_honest_empty_states():
 # the window to 2026-12-19/21/23: the 2026-12-23 issue published an
 # accelerator_io_datapath item (GDS 1.20) and a storage_media item (ReRAM
 # compile-time calibration), so both of those evolution lenses are
-# populated, and its judgements cite two ai_infra_horizontal items, so
-# that topic's judgements lens is populated again; dpu_inline and
-# storage_media keep empty judgements lenses because no judgement in the
-# window cites their items.
+    # populated, and its judgements cite two ai_infra_horizontal items, so
+    # that topic's judgements lens is populated again; dpu_inline and
+    # storage_media keep empty judgements lenses because no judgement in the
+    # window cites their items. The 2026-12-25 materialization moved the
+    # window to 2026-12-21/23/25: the 2026-12-25 issue published a
+    # storage_media item (Dusa) and one of its judgements cites it, so
+    # storage_media's judgements lens is populated; ai_infra_horizontal
+    # keeps its evolution lens through its 2026-12-23/25 items and its
+    # judgements lens through the 2026-12-23 judgements. dpu_inline keeps an
+    # empty judgements lens because no judgement in the window cites its
+    # 2026-12-21 item (CHORYS), although that item keeps its evolution lens
+    # populated.
     for key in [
         ("agent_acceleration", "evolution"),
         ("kv_management", "evolution"),
@@ -722,6 +736,7 @@ def test_lens_layout_reports_honest_empty_states():
         ("ai_infra_horizontal", "judgements"),
         ("accelerator_io_datapath", "evolution"),
         ("storage_media", "evolution"),
+        ("storage_media", "judgements"),
         ("dpu_inline", "evolution"),
     ]:
         assert rows[key]["empty"] is False, key
