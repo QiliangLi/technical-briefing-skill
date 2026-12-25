@@ -45,12 +45,15 @@ only when nothing in the issue is worth their while.
 For every pick, `why` is one sentence in the group's language, at most 120
 characters, written the way one of them would point the document out to a
 colleague: first what it comes down to in plain words, then what it means for
-their work or, for an idea, what they could judge about it. The document's own
-title and summary are printed under your sentence and are dense: do not copy
-their phrasing, translate it. Open with the matter itself, never with a label
-such as 「评审焦点：」 or 「评判点在…」. Every number in `why` must appear in the
-cited document or in the discussion. Write no links, no dates and no names;
-the program adds them.
+their work or, for an idea, what they could judge about it. Say only what the
+cited document itself comes to: borrow no claim from another document and add
+no thought of your own. The document's own title and summary are printed under
+your sentence and are dense: do not copy their phrasing, translate it. Open
+with the matter itself, never with a label or a remark on the pick, such as
+「评审焦点：」 or 「正对群里问的…：」; a pick that answers a message opens with
+what was asked, as the subject of the sentence. Every number in `why` must
+appear in the cited document or in the discussion. Write no links, no dates
+and no names; the program adds them.
 
 Return one JSON object matching `schemas/assistant-alert.schema.json` to the
 output path named in `_task`. Do not send any message, do not call `lark-cli`
