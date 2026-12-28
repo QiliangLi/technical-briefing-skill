@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_b9211b3b3a84d14d0f33",
+  "identity": {
+    "problem_key": "concurrent_agent_sandbox_memory_waste",
+    "mechanism_key": "tool_boundary_memory_reclamation",
+    "target_key": "agent_sandbox_concurrency"
+  },
+  "idea_type": "solution_concept",
+  "title": "以工具调用边界为零预测信号回收活体Agent沙箱内存，扩大并发容量而不拖慢下一次调用",
+  "problem": "数百个并发Agent microVM在等待工具返回或人工审批期间驻留大量内存，粗暴回收会拖慢下一次工具调用，静态预留又浪费单机并发容量。",
+  "hypothesis": "可证伪问题：以工具调用边界（动作进入与返回）为回收触发信号，主机按memcg打分结合MGLRU代龄选受害者、guest在锁下复核交接并保留2MiB THP，能否在不惩罚后继工具执行的前提下显著降低驻留内存并提升单机并发Agent容量？",
+  "mechanism": "回收决策完全由执行相位触发、无需预测模型：主机侧动作进入/返回时给memcg打分并结合MGLRU代龄选页，guest侧在锁下复核交接防误收并保留完整大页；对无收益负载（如浏览器类大驻留工作集）按收益门槛跳过回收。",
+  "expected_effect": "参考已发布实测：OSWorld 768台VM完成720条无失败步轨迹（原版0）、受控回放后继工具执行较legacy balloon降18.2–25.1%；目标是把边界信号回收移植到自有Agent沙箱池，以可核算的时延代价换并发容量。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "73a636975c7e5a506a7c856c",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.40713v1"
+      ],
+      "reason": "直接给出机制与实测：工具调用边界作零预测回收信号，OSWorld 768台VM全程720条无失败步而原版0、受控回放后继工具执行时间降18.2–25.1%（边界为guest handoff对浏览器负载无收益、桌面后继p99升至14.2秒、主机自身开销未实测）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "主机侧回收自身的CPU与时延开销未实测。",
+    "浏览器等大驻留工作负载上边界回收无收益，适用负载边界未划定。",
+    "与暖池复用（11-16 Firepool一线）叠加时回收时机如何选择未对照。"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在自有Agent沙箱池（microVM或容器）上实现动作进入/返回触发的memcg打分回收与复核交接，在并发编码Agent负载上对比静态预留与边界回收。",
+    "inputs": [
+      "自有并发Agent沙箱池与工具调用事件流",
+      "memcg/MGLRU回收打分配置",
+      "后继调用时延与失败轨迹记录",
+      "单机并发容量基线"
+    ],
+    "baselines": [
+      "静态内存预留不回收",
+      "legacy balloon式定期回收",
+      "按时间触发的LRU回收"
+    ],
+    "metrics": [
+      "单机并发Agent数",
+      "后继工具调用时延分布（p50/p99）",
+      "回收引发的失败步数",
+      "主机回收自身CPU开销"
+    ],
+    "support_criteria": [
+      "并发容量提升且后继调用时延与失败步无显著恶化，主机开销可核算。"
+    ],
+    "reject_criteria": [
+      "回收引发后继调用显著变慢或失败步增加，或并发容量无可检提升。"
+    ],
+    "limitations": [
+      "桌面/浏览器类大驻留负载无收益。",
+      "回收收益依赖负载等待期形态，与自有负载分布可能不同。",
+      "microVM与容器的THP语义差异未测。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_8759c99071b413603dc9",
+      "issue_date": "2026-12-28",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "已发布证据给出明确问题（并发Agent microVM等待期驻留内存）与可检验机制（工具调用边界零预测回收、后继执行降18.2–25.1%），建立边界信号资源治理方案概念Idea；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "73a636975c7e5a506a7c856c"
+      ]
+    }
+  ]
+}

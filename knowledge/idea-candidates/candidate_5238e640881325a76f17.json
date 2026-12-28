@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_5238e640881325a76f17",
+  "identity": {
+    "problem_key": "cross_region_kv_transfer_byte_volume",
+    "mechanism_key": "whole_layer_shared_code_compressed_domain_attention",
+    "target_key": "cross_region_kv_transfer_payload"
+  },
+  "idea_type": "solution_concept",
+  "title": "全层共享码压缩域直读把跨域KV载荷降到每token 2KB：发送端只传码、接收端免解压注意",
+  "problem": "跨域搬运长上下文KVCache的字节量随token、层数与头数线性膨胀，bf16全层KV每token约147KB；高压缩KV格式通常止步于驻留层，或在目的地解压、重编码成可读表示，跨域链路要么传大载荷、要么在两端引入额外时延与失真。",
+  "hypothesis": "若每token全层KV被离线线性编解码器压成2KB共享码，且注意力直接在压缩域消费码本条目而不解回bf16，则同一份码可同时充当驻留格式与跨域传输载荷，每token传输字节约降73倍，长上下文质量几乎不损且prefill时延与bf16持平。",
+  "mechanism": "仅离线训练线性编解码器把每token全层KV压成2KB共享码；融合Triton kernel直接对int4码本做注意、不解回bf16，每层只读全码3/8环形切片；可与SnapKV等驱逐叠加到144x。落到跨域链路：发送端编码后只传码，接收端免解压直接在压缩域注意。",
+  "target": "跨域KV传输链路上的全层共享码载荷及两端的编解码与压缩域读取路径。",
+  "expected_effect": "Qwen3-4B的LongBench保留bf16的99.32%，叠加SnapKV达144x仍保留99.37%，24GB L4可服务64路32k并发；跨域搬运每token传输字节约从147KB降到2KB，prefill时延与bf16持平。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-28",
+    "rationale": "单条已发布记录同时给出具体问题（长上下文推理受KV显存与跨域传输字节限制）、可解释机制（全层共享码编码加压缩域直接注意、不解回bf16）、目标对象（跨域KV载荷与两端编解码路径）与可检验效应（质量保留、并发路数与每token传输字节缩减），并明确指出跨域传输路径未实测。"
+  },
+  "evidence": [
+    {
+      "item_id": "70ea93ef1eda9e8da024862c",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.40502v1"
+      ],
+      "reason": "KVBits给出全层共享码格式与压缩域直读机制及量化结果（LongBench保留99.32%、叠加SnapKV达144x、24GB卡服务64路32k并发），并明确跨域搬运场景每token字节约从147KB降到2KB，为跨域KV传输载荷压缩提供直接证据。",
+      "independence_group": "arxiv:2612.40502"
+    }
+  ],
+  "evidence_item_ids": [
+    "70ea93ef1eda9e8da024862c"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.40502v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.40502"
+  ],
+  "unknowns": [
+    "跨域传输路径未有实测：发送端编码时延、真实链路收益与未见任务鲁棒性未验证",
+    "编解码器约3100 token后才回本，短上下文或短会话场景不收益",
+    "实测仅Qwen3-4B与LongBench类基准，跨模型规模与agentic负载未测"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在Qwen3-4B长上下文负载上接入KVBits式共享码格式，仿真WAN链路传输共享码载荷、接收端用融合kernel在压缩域注意，扫描上下文长度与并发，对比bf16原样传输与目的地解压重编码。",
+    "inputs": [
+      "长上下文与跨域会话请求轨迹",
+      "WAN带宽与时延矩阵",
+      "Qwen3-4B及32k级上下文负载"
+    ],
+    "baselines": [
+      "bf16全层KV原样传输",
+      "目的地解压后转驻留量化的传输与驻留格式解耦路径",
+      "SnapKV等驱逐式压缩基线"
+    ],
+    "metrics": [
+      "每token传输字节",
+      "发送端编码时延与编解码回本token数",
+      "LongBench等任务质量保留率",
+      "单卡可服务32k并发路数"
+    ],
+    "support_criteria": [
+      "共享码载荷在质量保留达标时每token传输字节显著低于bf16原样传输",
+      "计入发送端编码时延后端到端时延仍优于解压重编码路径"
+    ],
+    "reject_criteria": [
+      "发送端编码时延使端到端时延劣于原样传输或解压重编码",
+      "未见任务或跨模型质量损失超出可用阈值"
+    ],
+    "limitations": [
+      "原始结果为预印本且未含跨域链路实测",
+      "编解码器回本点约3100 token，短上下文收益有限"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选：仅有单一独立来源组（arXiv 2612.40502），缺独立支持；跨域传输路径未有实测，发送端编码时延与未见任务鲁棒性构成尚未成立的适用边界，按惯例记deferred，待独立证据或人工晋升任务处理。",
+  "related_candidate_ids": [
+    "candidate_3cc1fcfb283bdf858651",
+    "candidate_5b2eac76b34dc8a2d3bb",
+    "candidate_726b07dbca622b39bd2a",
+    "candidate_b27db6db2e24129c59fb"
+  ],
+  "related_idea_ids": [
+    "idea_d994d97852383184acfe",
+    "idea_d3b663d18e0a184127b2"
+  ],
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_91078090d20d7cf4345d",
+      "issue_date": "2026-12-28",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：全层共享码加压缩域直读的跨域传输机制完整，与压缩域直读驻留、接收端免重编码读取等既有身份含义不同，但仅单一独立来源组且跨域路径未实测，记deferred。",
+      "evidence_item_ids": [
+        "70ea93ef1eda9e8da024862c"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

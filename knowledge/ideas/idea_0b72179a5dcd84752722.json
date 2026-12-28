@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_0b72179a5dcd84752722",
+  "identity": {
+    "problem_key": "excess_generated_edits",
+    "mechanism_key": "trajectory_attributed_oracle_replay_pruning",
+    "target_key": "coding_agent_patch_minimality"
+  },
+  "idea_type": "solution_concept",
+  "title": "对Agent补丁做生成后必要性剪枝：按轨迹步骤归因与oracle回放判定单元去留",
+  "problem": "补丁大小不能说明编辑必要性：SWE-bench Verified上Agent补丁中位行数为开发者2.33倍、平均11%代码单元不必要（尽管代码必要性0.887不低于开发者0.864），且多余编辑主要产自Fix与Refine步骤而非探索——压低探索读取不会顺带消除多余编辑，事后也缺一个逐单元的必要性判定手段。",
+  "hypothesis": "可证伪问题：把补丁拆成可独立回退的单元、按行级blame溯源到轨迹步骤角色，再逐单元回退并重跑oracle测试判定必要性后，对不必要单元做生成后剪枝能否在不降低解决率与oracle测试通过率的前提下，把补丁行数显著向开发者水平收敛（中位2.33倍）并把不必要单元比例从约11%显著压低？",
+  "mechanism": "重放已解决轨迹记录行级blame，把补丁单元标注为Explore/Fix/Refine等步骤角色；对每个单元独立回退并重跑oracle测试，测试仍通过的判为不必要并剪除；剪枝优先处理Fix与Refine产出的单元（多余编辑的主要来源），探索侧不做无谓压缩。",
+  "expected_effect": "参考已发布实测：DRA在18个模型7,660条已解决轨迹上量化出2.33倍行数与约11%不必要单元，证明单元级必要性可机械判定；目标是在同基准上剪枝后补丁行数与不必要单元比例显著下降、解决率与oracle测试通过率不降、剪枝的回放重跑成本可核算。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "d1b8cc84800a65be970158df",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.34875v1"
+      ],
+      "reason": "直接给出问题度量与机制可行性：18个模型7,660条已解决轨迹上补丁中位行数为开发者2.33倍、平均11%单元不必要、代码必要性0.887对开发者0.864，多余编辑主产自Fix与Refine；DRA的重放+blame+逐单元回退重跑oracle正是剪枝所需的全套判定件（边界为必要性判定依赖oracle、仅按任务测试会把33%开发者单元判为不必要、只分析成功轨迹）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "必要性判定依赖oracle测试质量，oracle较弱的真任务上剪枝误判率未知。",
+    "逐单元回退重跑的回放成本（每次测试运行的时间与算力）与省下的补丁成本是否合算未量化。",
+    "失败轨迹上的多余编辑分布未测，剪枝对失败案例修复路径的影响未知。",
+    "生成后剪枝与运行期干预（12-23 ProcPilot）在编辑质量上的叠加或替代关系未对照。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "选一个开源编码Agent在SWE-bench Verified子集（约100–300实例）上运行，接入DRA式单元拆分、轨迹步骤标注与逐单元回退重跑oracle的必要性判定，配对对比开启与关闭剪枝。",
+    "inputs": [
+      "开源编码Agent与固定模型后端",
+      "SWE-bench Verified子集及开发者参考补丁",
+      "轨迹blame记录与单元拆分器",
+      "oracle测试回放器与必要性标注"
+    ],
+    "baselines": [
+      "不剪枝的原始补丁",
+      "按补丁行数/文件数截断的朴素缩小",
+      "仅对最大文件做剪枝的启发式"
+    ],
+    "metrics": [
+      "补丁行数中位比（对开发者参考补丁）",
+      "不必要单元比例",
+      "解决率（配对显著性检验）",
+      "oracle测试通过率",
+      "剪枝引入的回放重跑成本（wall time与token）"
+    ],
+    "support_criteria": [
+      "剪枝后解决率与测试通过率无统计可检下降，补丁行数中位比与不必要单元比例显著下降，且回放重跑开销可核算并在净收益内。"
+    ],
+    "reject_criteria": [
+      "剪枝导致解决率或测试通过率显著下降，或不必要单元比例下降不显著，或回放重跑成本超过补丁缩小带来的收益。"
+    ],
+    "limitations": [
+      "oracle不完备时会误判必要性（33%开发者单元案例）。",
+      "仅覆盖成功轨迹，对失败案例外推未验证。",
+      "SWE-bench任务可能已被模型见过。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_5d78fa2ae0d7badeeba5",
+      "issue_date": "2026-12-28",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "已发布证据给出明确问题（多余编辑主产自Fix与Refine、11%单元不必要）与可检验机制（步骤归因+逐单元oracle回放必要性判定），建立生成后剪枝方案概念Idea；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "d1b8cc84800a65be970158df"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_177df7f6bd8dba3f7012",
+  "identity": {
+    "problem_key": "non_cuda_stack_hpc_rewrite_barrier",
+    "mechanism_key": "openmp_openacc_source_level_lowering",
+    "target_key": "tenstorrent_hpc_portability"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "OpenMP/OpenACC标注HPC代码可经源码级编译管线在Tenstorrent上免改码运行并获能耗优势",
+  "problem": "Tenstorrent软件栈面向ML，HPC代码须按Metalium手工重写才能运行，非CUDA加速器上既有HPC代码的迁移成本高；缺免改码路径时，加速器选型只能比较峰值规格，无法评估既有代码的真实可得吞吐与能耗。",
+  "hypothesis": "把OpenMP/OpenACC标注循环提升为张量IR并逐级下沉到Metalium的编译管线，能否让未修改的HPC源码在Tensix核上达到可用吞吐与显著更低的能耗，且优势边界可由负载形状（矩阵引擎原生与逐元素/FFT）与精度对等要求（BF16与FP32）预测？",
+  "mechanism": "管线把标注循环提升为张量IR，经分片、数据移动与硬件层逐级下沉，通信由ttstream方言表达为确定性数据流，末端映射到Metalium API，源码不需修改。",
+  "expected_effect": "未改码GRAM在Blackhole达32880 GFLOP/s、0.10 J，能耗较CPU/GPU非库构建低28至40倍；矩阵引擎原生负载免改码即可用，逐元素与FFT负载明显劣于GPU、精度仅为BF16，提示迁移收益按负载形状与精度口径区分。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "c5daf9dfc1328debcbd809dd",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.39925v1"
+      ],
+      "reason": "EPCC编译管线首次给出Tenstorrent上OpenMP/OpenACC免改码运行的实测口径：未改码GRAM在Blackhole达32880 GFLOP/s、0.10 J、能耗较CPU/GPU非库构建低28至40倍，并给出明确边界（BF16精度与FP32不对等、逐元素与FFT负载明显劣于GPU、物理放置不建模NoC距离、负载差异限制外推）；是『源码级编译管线决定非CUDA加速器HPC可用算力』假设的直接支持与首条证据。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "FP32对等精度路径是否存在或须以多遍模拟获得，且能耗优势能否保持",
+    "逐元素与FFT类负载的劣势幅度及其可否由管线调度策略弥补",
+    "物理放置不建模NoC距离对更大规模多芯粒系统结论的影响",
+    "EPCC以外负载（稀疏线性代数、多物理耦合）的迁移收益未测"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "选一至两个OpenMP/OpenACC标注的矩阵类HPC应用（如稠密线性代数核与格点求解器），经EPCC管线部署到Blackhole，与未改码CPU/GPU非库构建及手写Metalium实现同负载对比。",
+    "inputs": [
+      "EPCC编译管线与Blackhole设备",
+      "OpenMP/OpenACC标注基准（GRAM及一至两个矩阵类HPC应用）",
+      "CPU/GPU非库构建基线与手写Metalium实现"
+    ],
+    "baselines": [
+      "未修改源码的CPU与GPU非库构建",
+      "手写Metalium实现",
+      "厂商库原生路径"
+    ],
+    "metrics": [
+      "端到端吞吐（GFLOP/s）",
+      "每迭代能耗（J）",
+      "FP32/BF16精度对等性误差",
+      "逐元素与FFT负载相对GPU的差距"
+    ],
+    "support_criteria": [
+      "矩阵类负载免改码达到手写实现70%以上吞吐或能耗不劣于基线",
+      "负载形状对优势与劣势的预测方向在新增应用上复现"
+    ],
+    "reject_criteria": [
+      "在FP32对等精度下吞吐或能耗优势消失或逆转"
+    ],
+    "limitations": [
+      "证据限于Blackhole单平台与BF16精度",
+      "负载差异限制结论外推，物理放置不建模NoC距离"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_8b9e793914436f5ab5a2",
+      "issue_date": "2026-12-28",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "首条非CUDA加速器HPC免改码迁移的已发布实测出现：EPCC管线让OpenMP/OpenACC标注代码在Tenstorrent上免改码运行并给出吞吐与能耗口径及负载形状、精度边界；按problem+mechanism+target身份创建为seed，待更多负载与精度口径验证。",
+      "evidence_item_ids": [
+        "c5daf9dfc1328debcbd809dd"
+      ]
+    }
+  ]
+}

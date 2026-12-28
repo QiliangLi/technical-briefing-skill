@@ -444,11 +444,17 @@ def test_renderer_adapter_style_tables_and_vendored_cytoscape():
 # agent_acceleration items, for the 2026-12-25 issue, whose one citing
 # judgement cites two (TREERA and State-Verified RL); both issues carry four
 # agent_acceleration items, so the lens kept its twenty nodes and lost one
-# supports_judgement edge, (20, 22) → (20, 21), while structure and
-# evolution stayed put.
+# supports_judgement edge, (20, 22) → (20, 21), while structure and evolution
+# stayed put. The 2026-12-28 materialization (window 2026-12-23/25/28) swapped
+# the 2026-12-21 issue, whose two citing judgements cite three
+# agent_acceleration items, for the 2026-12-28 issue, whose one citing
+# judgement cites one (the DRA item); both issues carry four
+# agent_acceleration items, so the lens kept its twelve items but lost one
+# judgement node and two supports_judgement edges, (20, 21) → (19, 19), while
+# structure and evolution stayed put.
 LENS_REPRO = {
     "topic": "agent_acceleration",
-    "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (20, 21)},
+    "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (19, 19)},
 }
 
 
@@ -623,13 +629,14 @@ def test_lens_layout_is_deterministic_and_has_no_coordinate_voids():
     # of the 2026-11-13 materialization, 11520 as of 2026-12-07, 12160
     # as of 2026-12-14 (level with cross_region at range=all), 12480
     # as of 2026-12-15, 12800 as of 2026-12-17, 13120 as of 2026-12-19,
-    # 13440 as of 2026-12-21, 13760 as of 2026-12-23 and 14080 as of
-    # 2026-12-25 (still level with cross_region: 219 and 197 evolution
-    # nodes); 15040 leaves headroom for two more issues at that pace (320
-    # per issue — four items plus the issue node, one 64px lane each) while
-    # still catching global-index leakage (a leaked whole-graph row index
-    # would sit far above 100k units), so re-calibrate the cap with its
-    # reasoning at the next materialization if it grows again.
+    # 13440 as of 2026-12-21, 13760 as of 2026-12-23, 14080 as of
+    # 2026-12-25 and 14400 as of 2026-12-28 (still level with cross_region:
+    # 224 and 201 evolution nodes); 15040 leaves headroom for two more
+    # issues at that pace (320 per issue — four items plus the issue node,
+    # one 64px lane each) while still catching global-index leakage (a
+    # leaked whole-graph row index would sit far above 100k units), so
+    # re-calibrate the cap with its reasoning at the next materialization if
+    # it grows again.
     assert output["maxAbs"] < 15040, output["maxAbs"]
     assert output["violations"] == [], output["violations"]
 
@@ -726,7 +733,13 @@ def test_lens_layout_reports_honest_empty_states():
     # judgements lens through the 2026-12-23 judgements. dpu_inline keeps an
     # empty judgements lens because no judgement in the window cites its
     # 2026-12-21 item (CHORYS), although that item keeps its evolution lens
-    # populated.
+    # populated. The 2026-12-28 materialization moved the window to
+    # 2026-12-23/25/28 and flipped none of these states: the 2026-12-28 issue
+    # published dpu_inline, storage_media, tpn and agent_acceleration items,
+    # and its three judgements cite agent_acceleration, tpn and
+    # frontier_exploration items but no dpu_inline or storage_media item
+    # (the 2026-12-25 judgement that cites the Dusa storage_media item is
+    # still in the window).
     for key in [
         ("agent_acceleration", "evolution"),
         ("kv_management", "evolution"),

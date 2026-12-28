@@ -480,6 +480,22 @@
         "https://arxiv.org/abs/2612.31839v1"
       ],
       "reason": "Portix把运行时迁移的KV全量传完再接管解码（32K请求在Llama-3.3-70B上约16.7秒）改为按注意力加权覆盖率0.7选关键KV块先传、目的端到达即恢复解码、其余后台refill并增量释放源端内存：Qwen2.5-32B上handoff时延较Llumnix最多降6.89倍、迁移期KV占用降约30%——为必要KV优先传输分支补上运行时迁移场景的实例级量化，并把源端内存增量释放纳入迁移调度收益；收益依赖长上下文请求与TiDEX选请求、不用TiDEX强制迁移会致质量下降、在线仅迁1.0–1.2%请求。"
+    },
+    {
+      "item_id": "5676ababe1d9a108c519d26c",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.40458v1"
+      ],
+      "reason": "Rivus把远程KV命中慢于重算的交叉点从量化推进到机制：实测Agentic长会话跨节点CPU KVCache命中使prefill减速1.7到2.8倍，把远程KV传输逐层与计算重叠并按计算窗口限速后远程缓存接近本地速度，GLM RAG对齐吞吐时TTFT较Mooncake等三基线降3.0到19.9倍、colocated P99 TTFT降2.2到5.1倍；证明交叉点可由传输-计算重叠与限速调度主动移动（主证据限四节点H200、消融不全、未对照纯调度与主机侧基线）。"
+    },
+    {
+      "item_id": "77d790b238430241da1c05f0",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.30841v1"
+      ],
+      "reason": "EmbedKV量化并移动传输-重算交叉点的带宽侧：未压缩缓存在10Gbit/s下加载比重算还慢（31.5k上下文重算0.96秒），嵌入式码流任意前缀即完整缓存、按带宽与TTFT时限截断后首token0.09秒、67到123倍压缩保持BF16分数的95%；证明按链路带宽连续选择传输码率是把交叉点移向『传优于算』的新杠杆（首token时间按固定带宽建模、无端到端集群验证）。"
     }
   ],
   "evidence_against": [],
@@ -529,7 +545,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-08-02",
-  "last_updated_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-28",
   "decision_log": [
     {
       "event_id": "idea_decision_4f7da6ed9342bd9a8339",
@@ -867,6 +883,18 @@
       "reason": "新增运行时迁移按覆盖率阈值先传关键KV子集、到达即恢复解码的实例级量化（Portix，handoff时延较Llumnix最多降6.89倍）：必要KV优先传输分支扩展到服务迁移场景；状态保持observing，无TiDEX类选择器时渐进迁移的质量边界未量化。",
       "evidence_item_ids": [
         "530b11a752cb64949cdc037d"
+      ]
+    },
+    {
+      "event_id": "idea_decision_9d8518fe97f7b475864f",
+      "issue_date": "2026-12-28",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增两个交叉点移动机制：Rivus跨节点传输-计算重叠加限速（远程命中减速1.7到2.8倍、重叠限速后TTFT较Mooncake类基线降3.0到19.9倍）与EmbedKV带宽自适应码流（10Gbit/s下重算0.96秒对码流0.09秒、67到123倍压缩保95%分数）；状态保持observing，两者均未对照纯调度与主机侧基线、EmbedKV缺集群验证。",
+      "evidence_item_ids": [
+        "5676ababe1d9a108c519d26c",
+        "77d790b238430241da1c05f0"
       ]
     }
   ]

@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_3e40a7e24023691d9d07",
+  "identity": {
+    "problem_key": "distributed_training_state_observability_cost",
+    "mechanism_key": "iteration_periodic_window_capture",
+    "target_key": "large_scale_moe_training_monitoring"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "分布式训练内部状态可观测的干扰开销可由迭代周期窗口捕获压到2%以下",
+  "problem": "分布式LLM训练依赖loss曲线易漏单层或单专家故障；常规观测手段（hooks、NNsight）侵入执行路径，每信号开销7.53–71.42%，真实训练吞吐评估与故障归因缺少低干扰观测工具。",
+  "hypothesis": "利用迭代周期窗口（每迭代重现、D2H不干扰训练）在线捕获内部状态，能否把每信号观测开销压到2%以下并在CUDA Graph回放与更大规模下保持，使训练系统评估可内置低干扰可观测性？",
+  "mechanism": "跟踪每迭代重现、D2H不干扰训练的窗口，先以约1.1TB/s的D2D拷入有界缓冲，慢速主机传输推迟到窗口内完成，CUDA Graph回放下同样有效。",
+  "expected_effect": "三个MoE模型12个组合每信号开销0.002–1.94%、远低于hooks与NNsight的7.53–71.42%；全量捕获低于5%（基线超37%）。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "9620c98fb175c5df35526271",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.29748v1"
+      ],
+      "reason": "MINT以迭代周期窗口在线捕获训练内部状态，三个MoE模型12个组合实测每信号开销0.002–1.94%、全量捕获低于5%，对照hooks与NNsight的7.53–71.42%给出低干扰观测的量化口径；是该Idea的首条直接支持（实测上限32个H100、8192 GPU为仿真投影、稠密模型仅仿真案例）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "超过32卡真实集群的干扰边界（8192 GPU为仿真投影）",
+    "稠密模型与非MoE负载的实测覆盖",
+    "信号集合能否覆盖梯度、专家负载等全部故障归因所需状态",
+    "与生产调度器和重计算机制的相互作用"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在不超过32卡H100上运行一个MoE训练任务，分别开启MINT、hooks与NNsight采集同组内部状态信号并对比。",
+    "inputs": [
+      "MoE训练任务与模型checkpoint",
+      "MINT、hooks、NNsight三种采集配置",
+      "训练吞吐与计时基线"
+    ],
+    "baselines": [
+      "无观测基线吞吐",
+      "hooks采集",
+      "NNsight采集"
+    ],
+    "metrics": [
+      "每信号开销百分比",
+      "全量捕获总开销",
+      "训练吞吐变化",
+      "信号完整性（层数与专家覆盖率）"
+    ],
+    "support_criteria": [
+      "每信号开销不超过2%且吞吐损失可忽略",
+      "CUDA Graph回放下采集有效"
+    ],
+    "reject_criteria": [
+      "开销随模型或规模超线性增长并超过基线观测手段"
+    ],
+    "limitations": [
+      "证据限于32卡H100与三个MoE模型",
+      "稠密模型仅仿真案例"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_4e01c9d2dbba093882d2",
+      "issue_date": "2026-12-28",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "首条把分布式训练内部状态可观测做成低干扰口径的已发布实测：迭代周期窗口捕获把每信号开销压到0.002–1.94%、远低于hooks与NNsight的7.53–71.42%；按problem+mechanism+target身份创建为seed，待更大规模与稠密模型验证。",
+      "evidence_item_ids": [
+        "9620c98fb175c5df35526271"
+      ]
+    }
+  ]
+}

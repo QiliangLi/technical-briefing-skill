@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_280cf136154ed07593c2",
+  "identity": {
+    "problem_key": "agent_call_hol_blocking_ignores_rhythm",
+    "mechanism_key": "call_graph_rhythm_state_gated_mlfq_priority",
+    "target_key": "agent_mixed_load_serving_request_scheduler"
+  },
+  "idea_type": "solution_concept",
+  "title": "从运行中调用图学Agent节奏状态驱动多级队列有界重排：混合负载均延比FCFS降15.2%且不进token生成路径",
+  "problem": "服务引擎把Agent链的每次调用当作独立请求排队，拥堵时队头阻塞；混合负载节奏异质，快慢调用混跑时没有单一静态指标能同时适配所有节奏，静态优先级排序失效。",
+  "hypothesis": "若从运行中调用图在线学习每请求的节奏状态并据此给多级队列分级排序，服务引擎无需单一全局指标即可抑制队头阻塞，降低混合Agent负载的端到端时延。",
+  "mechanism": "元训练的GCN把运行中调用图压缩成17维节奏状态，多级反馈队列按预测剩余服务时间给请求分级；有界TD3策略至多把请求移动一级，且整个控制环路不进入token生成路径；免标签服务可保留83–89%收益。",
+  "target": "混合Agent负载下服务引擎的请求调度器（多级队列优先级重排），作用于请求排队与调度层，不改动模型推理与token生成路径。",
+  "expected_effect": "N-300混合负载均端到端时延134.6秒，比Agent-MLFQ低13.1%、比FCFS低15.2%；免标签服务保留83–89%收益；Chat类负载相对Agent-MLFQ无统计差异，收益集中在节奏异质负载。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-28",
+    "rationale": "Direct模式单证据：iMS证明调用图节奏可作为服务请求优先级的可学习调度信号，是本专题'执行结构/节奏作为调度信号'路线分支的承载候选；本期仅此一条独立来源，先记deferred。"
+  },
+  "evidence": [
+    {
+      "item_id": "b2ce91255c4cb3915b66424b",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.29803v1"
+      ],
+      "reason": "触发项：iMS从调用图读取Agent节奏重排服务优先级，混合负载均延比FCFS降15.2%、比Agent-MLFQ低13.1%，为'从执行结构学习调度信号'提供直接系统证据；其边界为仅报告均时延、KV放置部分关闭。",
+      "independence_group": "arxiv:2612.29803"
+    }
+  ],
+  "evidence_item_ids": [
+    "b2ce91255c4cb3915b66424b"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.29803v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.29803"
+  ],
+  "unknowns": [
+    "原文仅报告均端到端时延，无P95等尾指标，节奏驱动重排对尾时延的影响未知。",
+    "Chat类负载相对Agent-MLFQ无统计差异，收益的负载混合边界未知。",
+    "KV放置部分在全部结果中关闭，节奏状态能否外推到KV放置与网络调度（TPN方向）未验证。",
+    "17维节奏状态与有界TD3在更长调用链、跨服务Agent拓扑上的泛化能力未知。"
+  ],
+  "validation_plan": {
+    "mode": "simulation",
+    "minimal_model": "离散事件队列仿真：单一服务引擎处理带调用图节奏标注的混合Agent负载，用离线标注的节奏状态（预言机或轻量预测器）驱动多级队列分级与至多一级的重排，不建GCN/TD3在线学习。",
+    "inputs": [
+      "混合Agent负载到达序列与调用图拓扑",
+      "每请求节奏类别与剩余服务时间标注",
+      "逐请求服务时长分布"
+    ],
+    "baselines": [
+      "FCFS单队列",
+      "Agent-MLFQ静态多级反馈队列"
+    ],
+    "metrics": [
+      "均端到端时延",
+      "P95/P99尾时延",
+      "队列重排次数与幅度",
+      "Chat类负载时延差"
+    ],
+    "support_criteria": [
+      "节奏驱动分级在混合负载上均时延显著低于FCFS且不劣于Agent-MLFQ",
+      "P95尾时延不劣于Agent-MLFQ"
+    ],
+    "reject_criteria": [
+      "均时延收益消失或尾时延显著恶化",
+      "收益仅集中于个别负载类别而对其余类别无统计差异"
+    ],
+    "limitations": [
+      "仿真不含GCN/TD3在线学习，节奏状态用离线标注近似",
+      "原文未报告尾指标与开启KV放置的配置，无法逐项对齐"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct单证据候选：证据仅本期一条arXiv来源、单一独立来源组，缺独立支持；且原文只报均时延无尾指标、Chat类无统计差异、KV放置关闭，适用边界未定，记deferred待独立支持。",
+  "related_candidate_ids": [
+    "candidate_5eb73656f2719273ee04"
+  ],
+  "related_idea_ids": [
+    "idea_004d0974b196c44a7c27"
+  ],
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "evt_280cf136154ed07593c2_20261228_create",
+      "issue_date": "2026-12-28",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：单一独立来源且边界信息不足（无尾指标、Chat类无差异、KV放置关闭），暂缓待独立支持。",
+      "evidence_item_ids": [
+        "b2ce91255c4cb3915b66424b"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

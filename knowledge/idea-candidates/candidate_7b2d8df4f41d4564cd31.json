@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_7b2d8df4f41d4564cd31",
+  "identity": {
+    "problem_key": "cross_node_cpu_kv_hit_fragmented_rdma_prefill_slowdown",
+    "mechanism_key": "rdma_coalesced_layer_pipelined_rate_limited_kv_transfer",
+    "target_key": "cross_node_cpu_kvcache_agentic_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "跨节点CPU KVCache命中按计算重叠窗口限速并逐层重叠：RDMA去碎片数据面加全局前缀索引控制面让远程缓存近本地速度",
+  "problem": "agentic长会话大量命中远端节点的CPU KVCache，但PagedAttention按页粒度发起碎片化RDMA读取，远程KV传输既不与prefill计算重叠也无速率约束，远程命中反而使prefill减速1.7–2.8倍：跨节点KV命中停留在能取到但用不起的状态，现有Mooncake类命中路径没有把网络侧传输当作可按计算重叠窗口调度的量。",
+  "hypothesis": "若数据面消除PagedAttention的RDMA碎片（把页粒度碎片化读合并为逐层连续传输）并使远程KV传输逐层与计算重叠，网络侧按计算的重叠窗口对跨节点KV传输按需限速，再由全局前缀索引控制面指导放置与限速调度，则远程CPU KVCache命中可接近本地速度，远程命中不再拖慢prefill，且限速不劣化共存流量的时延目标。",
+  "mechanism": "两级机制：(1) 数据面——消除PagedAttention的RDMA碎片，把远程KV传输合并为逐层连续流并与计算逐层重叠，形成传输-计算流水；(2) 控制面——全局前缀索引指导KV放置，网络侧按需限速，使传输速率对齐计算的重叠窗口（消耗速率）而非无约束抢占带宽。",
+  "target": "agentic长会话下服务跨节点CPU KVCache命中的推理集群远程KV数据面与KVCache感知网络调度（tpn专题kv_network_scheduling分支）。",
+  "expected_effect": "可检验预期：较Mooncake等三基线，吞吐对齐时GLM RAG TTFT降3.0–19.9倍、colocated P99 TTFT降2.2–5.1倍；远程CPU KVCache命中接近本地速度，跨节点命中场景prefill减速被消除，限速调度不显著劣化共存背景流量。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-28",
+    "rationale": "单条触发记录5676ababe1d9a108c519d26c（Rivus，2026-12-28）同时给出问题（RDMA碎片与未重叠未限速传输致跨节点CPU KV命中prefill减速1.7–2.8倍）、机制（去碎片逐层重叠数据面加全局前缀索引限速控制面）、目标（跨节点CPU KVCache agentic serving）与可测效果（吞吐对齐时TTFT降3.0–19.9倍），构成单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "5676ababe1d9a108c519d26c",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.40458v1"
+      ],
+      "reason": "单证据机制来源：Rivus实测agentic长会话跨节点CPU KVCache命中使prefill减速1.7–2.8倍，问题定位为PagedAttention的页粒度RDMA碎片化读取未与计算重叠且无速率控制；其数据面去碎片加逐层重叠、控制面全局前缀索引指导放置与按需限速，给出『网络侧按计算重叠窗口限速调度跨节点KV传输』的完整可复现机制，为tpn带宽仲裁提供对照机制；其边界（四节点H200专用集群、消融数据不全、Ascend端到端仅单节点全本地命中）正是本候选待独立支持的部分。",
+      "independence_group": "arxiv:2612.40458"
+    }
+  ],
+  "evidence_item_ids": [
+    "5676ababe1d9a108c519d26c"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.40458v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.40458"
+  ],
+  "unknowns": [
+    "计算重叠窗口限速在共享多租户fabric上与其他流量（权重传输、decode流、其他租户）的仲裁边界：主证据在四节点H200专用集群取得，共存场景未测。",
+    "去碎片、逐层重叠与限速三成分各自的贡献占比未知：原文自述消融数据不全，机制中哪个成分是必要条件未证明。",
+    "全局前缀索引控制面在更多节点与更长会话下的索引规模、更新频率与一致性代价未给出。",
+    "向非H200/非RDMA环境的迁移性未验证：Ascend端到端仅单节点全本地命中，跨节点加速器互联路径无数据。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在小规模RDMA集群（2–4节点，vLLM/SGLang加远程CPU KVCache命中路径）实现三个独立开关：页粒度RDMA读合并为逐层连续传输、传输逐层与计算重叠、按计算重叠窗口限速，与基线做A/B对照。",
+    "inputs": [
+      "agentic长会话与RAG前缀命中trace（远程命中比例可控）",
+      "RDMA链路带宽与时延配置（含受限带宽场景）",
+      "远程CPU KVCache容量与放置配置",
+      "共存背景流量配置（其他租户/权重传输/decode流）"
+    ],
+    "baselines": [
+      "Mooncake类页粒度RDMA命中路径（无去碎片无重叠无限速）",
+      "无限制速的贪心满带宽传输",
+      "远程命中改为本地重算（不取远程KV）",
+      "全本地命中上限（理想界）"
+    ],
+    "metrics": [
+      "prefill TTFT均值与P99",
+      "远程命中取数时延与本地命中时延之比",
+      "传输与计算的重叠率（隐藏比例）",
+      "共存背景流量TTFT/ITL劣化幅度",
+      "吞吐对齐点（相同吞吐下的时延）"
+    ],
+    "support_criteria": [
+      "远程命中prefill减速降到接近本地（如相对全本地命中减速<1.2倍），显著优于Mooncake类基线",
+      "逐层重叠使大部分传输时延被计算隐藏，且去碎片单独可测出增量",
+      "按计算重叠窗口限速相对贪心满带宽不显著劣化共存背景流量"
+    ],
+    "reject_criteria": [
+      "去碎片与逐层重叠后远程命中减速仍≥1.5倍（机制不成立）",
+      "收益无法归因于三成分中的任一可控开关（消融不复现）"
+    ],
+    "limitations": [
+      "复现口径为第三方小集群，无法完全对齐原文四节点H200配置与负载",
+      "限速对多租户fabric公平性的结论超出本基准可测范围",
+      "本计划为建议，尚未执行任何验证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct单证据候选只有一条独立来源组（arxiv:2612.40458），按校准惯例记deferred：机制完整、四要素齐备，但独立支持与适用边界缺失——原文消融数据不全、主证据限于四节点H200专用集群、Ascend端到端仅单节点全本地命中，多租户共存下的限速仲裁边界无已发布证据。与既有身份含义不同：candidate_ef1bcd3c3dd077170914是节点内主机-设备层优先布局与AIV直传，本候选是跨节点RDMA数据面去碎片加网络侧限速；candidate_423263bd858045e43d73以传输驻留为调度量做有界分块与门控切片，本候选的调度量是计算重叠窗口；idea_004d0974b196c44a7c27的关键性-期限口径与本候选的计算重叠窗口限速机制不同。",
+  "related_candidate_ids": [
+    "candidate_ef1bcd3c3dd077170914",
+    "candidate_423263bd858045e43d73"
+  ],
+  "related_idea_ids": [
+    "idea_004d0974b196c44a7c27"
+  ],
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "cand_7b2d8df4f41d4564cd31_20261228_deferred",
+      "issue_date": "2026-12-28",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建Direct单证据候选：Rivus触发记录同时给出问题、机制、目标与可测效果，机制为网络侧按计算重叠窗口限速加去碎片逐层重叠数据面，为tpn带宽仲裁的对照机制；因仅单一独立来源组且适用边界（多租户共存、消融成分贡献、非H200环境）缺失，记deferred待独立网络侧证据。",
+      "evidence_item_ids": [
+        "5676ababe1d9a108c519d26c"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

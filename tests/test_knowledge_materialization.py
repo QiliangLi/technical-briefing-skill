@@ -488,8 +488,8 @@ def test_committed_seed_is_public_path_resolvable_and_honest():
     index = read_json(REPO_ROOT / "knowledge" / "index.json")
     assert index["schema_version"] == 1
     assert len(index["roadmaps"]) == 11
-    assert len(index["ideas"]) == 171
-    assert len(index["idea_candidates"]) == 450
+    assert len(index["ideas"]) == 185
+    assert len(index["idea_candidates"]) == 458
     # The store has been re-materialized issue by issue through the bounded
     # task queue (2026-08-23/26/29 backfill, the 2026-09-03 issue that added
     # the optical_network roadmap, the 2026-09-04/06/10/14 backfill that
@@ -516,9 +516,10 @@ def test_committed_seed_is_public_path_resolvable_and_honest():
     # added thirteen ideas and thirteen candidates, the 2026-12-19 stage
     # that added nine ideas and twenty candidates, the 2026-12-21 stage
     # that added thirteen ideas and eleven candidates, the 2026-12-23
-    # stage that added twenty ideas and twelve candidates and the
-    # 2026-12-25 stage that added fifteen ideas and ten candidates), so
-    # four more category clusters joined the five seed clusters; all of
+    # stage that added twenty ideas and twelve candidates, the 2026-12-25
+    # stage that added fifteen ideas and ten candidates and the 2026-12-28
+    # stage that added fourteen ideas and eight candidates), so four more
+    # category clusters joined the five seed clusters; all of
     # them remain temporary.
     assert len(index["frontier_clusters"]) == 9
     assert all(cluster["status"] == "temporary" for cluster in index["frontier_clusters"])
@@ -528,11 +529,14 @@ def test_committed_seed_is_public_path_resolvable_and_honest():
         assert entry["path"].startswith("knowledge/")
         assert (REPO_ROOT / entry["path"]).is_file()
     # view_mode and stages must agree: an evidence timeline claims no phase,
-    # and a Roadmap needs several records behind each of its stages. Ten
+    # and a Roadmap needs several records behind each of its stages. Nine
     # Topics stayed on evidence timelines through every stage above; the
     # 2026-12-23 stage gave storage_media the first Roadmap (its emerging_nvm
     # branch: three simulation records across three issues for calibrating
-    # analog CIM without retraining).
+    # analog CIM without retraining), and the 2026-12-28 stage gave
+    # dpu_inline the second (its protocol_metadata branch: the
+    # s3_rdma_gpu_datapath stage behind the MinIO, Cloudian and Dell records
+    # of the S3-over-RDMA data plane).
     staged = 0
     for entry in index["roadmaps"]:
         roadmap = read_json(REPO_ROOT / entry["path"])
@@ -545,7 +549,7 @@ def test_committed_seed_is_public_path_resolvable_and_honest():
         assert stages, entry["topic_id"]
         assert all(len(stage["evidence_for"]) >= 2 for stage in stages), entry["topic_id"]
         staged += 1
-    assert staged == 1
+    assert staged == 2
     for entry in index["ideas"]:
         idea = read_json(REPO_ROOT / entry["path"])
         assert idea["validation_plan"]["execution_status"] == "suggestion_only"
@@ -556,7 +560,7 @@ def test_committed_seed_is_public_path_resolvable_and_honest():
     assert all(not str(node["data"]["id"]).startswith("candidate_") for node in graph["nodes"])
     manifest = read_json(REPO_ROOT / "knowledge" / "manifest.json")
     assert manifest["candidate_analysis_state"] == "complete"
-    assert manifest["candidate_counts"] == {"proposed": 38, "accepted": 5, "duplicate": 35, "deferred": 372, "dismissed": 0}
+    assert manifest["candidate_counts"] == {"proposed": 40, "accepted": 5, "duplicate": 35, "deferred": 378, "dismissed": 0}
     backfill = read_json(REPO_ROOT / "knowledge" / "candidate-backfill.json")
     audited = [row for issue in backfill["issues"] for row in issue["items"]]
     assert len(audited) == 264

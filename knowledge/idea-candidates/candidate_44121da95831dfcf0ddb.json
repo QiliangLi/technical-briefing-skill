@@ -1,0 +1,124 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_44121da95831dfcf0ddb",
+  "identity": {
+    "problem_key": "csd_split_assumed_hitrate_unevaluated_endurance",
+    "mechanism_key": "attention_type_admission_gated_csd_kv_placement",
+    "target_key": "million_token_llm_decoding"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "注意力类型写入准入供给CSD拆分的命中率与耐久前提：百万token解码从设计假设变为受保障性质",
+  "problem": "百万 token 上下文的 KV cache 超出 HBM 容量，Rhapsody 把索引器留在 GPU、稀疏注意力下推 CSD、完整历史存 NAND，吞吐达 GPU-only 的 5.8 倍；但该收益建立在 90% 命中率这一设计假设上，NAND 侧耐久与功耗未评估，而 KV 卸载写入量远超闪存耐久预算已是量化事实——按访问历史准入下 SSD 寿命可缩到 3.5 天。",
+  "hypothesis": "若在 CSD 拆分层级的写入路径叠加注意力类型准入（复用潜力低的状态留 DRAM、按 NAND 写入与重算成本决定丢弃或搬运），则进入 NAND 的写入量压缩一至两个数量级、片上热点集中度同步提高，90% 命中率假设与耐久预算从设计假设变为受准入策略保障的性质，拆分收益在真实负载下可部署。",
+  "mechanism": "Rhapsody 的 IDX/SFA 拆分与 LRU、跨层页对齐供给决定读路径的计算下沉；Gandalf 式按注意力类型过滤在写路径上决定哪些 KV 层获准写入 NAND。两者作用于同一 KV 层级的正交两侧：写准入同时改变片内热点集中度与 NAND 写入量，从而同时供给拆分所依赖的命中率前提与耐久预算，这一组合是两条记录各自均未陈述的。",
+  "target": "百万 token 长上下文 LLM 解码的 CSD 承载 KV 层级（GPU 索引器 + CSD 稀疏注意力 + NAND 完整历史库）。",
+  "expected_effect": "准入版相对纯 LRU 供给命中率恶化可控、NAND 写入量下降一个数量级以上（Gandalf 在 SSD 上已示 73 倍）、解码吞吐保持 GPU-only 数倍量级，且耐久折算回到设备年量级；若命中率显著低于假设或耐久仍不可部署，该组合不成立。",
+  "topic_ids": [
+    "storage_media"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-28",
+    "rationale": "触发项 Rhapsody（2026-12-28）的两个未验证边界——命中率假设与耐久预算——正是 Gandalf（2026-12-07）注意力类型准入已量化作用的对象；跨两个 issue 日期组合出单条记录均未陈述的写准入乘计算拆分机制。"
+  },
+  "evidence": [
+    {
+      "item_id": "01233ee41d8be1f1fa9da56f",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14422v1"
+      ],
+      "reason": "Rhapsody 给出 IDX/SFA 注意力拆分下推 CSD 的首个量化样本与 LRU 页对齐供给机制，但其 90% 命中率是设计假设、NAND 耐久与功耗未评估，恰是本候选要靠写准入供给的两个前提。",
+      "independence_group": "arxiv:2612.14422"
+    },
+    {
+      "item_id": "a19115a544668580ed9d86e5",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.30791v1"
+      ],
+      "reason": "Gandalf 证明按注意力类型过滤 KV 卸载写入可使写入量少 73 倍、SSD 寿命从 3.5 天回到 253 天，为 CSD 拆分层级的写入路径提供可量化的准入原语，但其未考虑存内计算拆分。",
+      "independence_group": "arxiv:2610.30791"
+    }
+  ],
+  "evidence_item_ids": [
+    "01233ee41d8be1f1fa9da56f",
+    "a19115a544668580ed9d86e5"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.14422v1",
+    "https://arxiv.org/abs/2610.30791v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.14422",
+    "arxiv:2610.30791"
+  ],
+  "unknowns": [
+    "Gandalf 准入收益依赖混合注意力结构，在标准 MHA/GQA 或非稀疏负载上是否保持 73 倍量级未知。",
+    "写准入改变的热点集中度与 Rhapsody 90% 命中率假设之间的量化关系未测，命中率-准入联动只有两侧各自的数据。",
+    "真实 CSD 器件的耐久与功耗仍无实测，二代设备口径本身为仿真值，本候选验证链上叠加两层仿真假设。"
+  ],
+  "validation_plan": {
+    "mode": "simulation",
+    "minimal_model": "在轨迹驱动 KV 层级模拟器中复现 Rhapsody 的 IDX/SFA 拆分与 LRU 跨层页对齐供给，仅把 NAND 写入路径替换为 Gandalf 式注意力类型准入，单一混合注意力模型加一条百万 token 会话 trace 即可起步。",
+    "inputs": [
+      "百万 token 会话的 KV 访问与写入 trace",
+      "按注意力类型标注的 KV 层复用潜力标签",
+      "CSD NAND 页对齐放置参数与片上 DRAM 缓存预算（BS=16 约 7.5GB 量级）"
+    ],
+    "baselines": [
+      "Rhapsody 原始 LRU 供给（无准入）",
+      "GPU-only 解码",
+      "无计算拆分的纯 SSD 卸载加 Gandalf 准入"
+    ],
+    "metrics": [
+      "命中率与 miss ratio",
+      "NAND 写入量与设备寿命折算",
+      "百万 token 解码吞吐",
+      "片上 DRAM 占用"
+    ],
+    "support_criteria": [
+      "命中率相对纯 LRU 基线恶化可控（如不超过 2%）且达到或接近 90% 假设水平",
+      "NAND 写入量较 LRU 基线下降一个数量级以上",
+      "吞吐保持 GPU-only 数倍且寿命折算回到设备年量级"
+    ],
+    "reject_criteria": [
+      "准入导致命中率显著下滑，吞吐跌回 GPU-only 量级",
+      "写入量下降不足一个数量级或寿命折算仍低于一年",
+      "收益仅在特定混合注意力结构出现，标准 MHA/GQA 上消失"
+    ],
+    "limitations": [
+      "全部为轨迹驱动模拟，无真实 CSD 器件磨损或功耗实测",
+      "二代设备口径本身是仿真值，验证链条叠加两层仿真假设",
+      "结论先限定在混合注意力负载，不外推到标准注意力结构"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "proposed",
+  "disposition_reason": "候选四要素齐备且机制完整：证据来自两个独立来源组、跨 2026-12-07 与 2026-12-28 两个 issue 日期，写准入与计算拆分的组合是两条记录各自未陈述的新机制；与既有 idea_6ce09df062aa6d1dd6f8（拆分可行性本身）和 idea_3f29b296a48a5bac5792（卸载耐久可部署性本身）在问题与机制含义上均不同，且每组独立支持均满足证据资格，故记 proposed 等待人工晋升。",
+  "related_candidate_ids": [
+    "candidate_b09adb01358464ba7fc7",
+    "candidate_fcefe49e41164e5c7080"
+  ],
+  "related_idea_ids": [
+    "idea_6ce09df062aa6d1dd6f8",
+    "idea_3f29b296a48a5bac5792"
+  ],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "candidate_44121da95831dfcf0ddb-2026-12-28-propose",
+      "issue_date": "2026-12-28",
+      "decision": "proposed",
+      "from_disposition": null,
+      "to_disposition": "proposed",
+      "reason": "新建综合候选：跨两个 issue 日期、两个独立来源组的写准入乘 CSD 计算拆分机制，与既有候选和 Idea 身份含义均不同，提交人工晋升。",
+      "evidence_item_ids": [
+        "01233ee41d8be1f1fa9da56f",
+        "a19115a544668580ed9d86e5"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

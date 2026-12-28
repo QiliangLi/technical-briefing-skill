@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_6ce09df062aa6d1dd6f8",
+  "identity": {
+    "problem_key": "long_context_kv_capacity_gap",
+    "mechanism_key": "attention_split_csd_offload",
+    "target_key": "million_token_llm_decoding"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "注意力拆分下推 CSD 能否在实测命中率与耐久约束下兑现百万 token 解码收益",
+  "problem": "百万 token 上下文的 KV cache 超出 HBM 容量，GPU-only 放不下、CSD-only 算不动，NAND 需要以计算存储形态进入推理层级，但收益是否成立取决于注意力稀疏结构而非介质本身。",
+  "hypothesis": "若稀疏注意力的热点集中度足以让约 7.5GB 量级片上 DRAM 承载热点 KV（即 90% 命中率假设在真实负载成立），则把索引器留在 GPU、稀疏注意力下推 CSD 的拆分能在实测命中率与耐久预算内兑现数倍于 GPU-only 的解码吞吐；若真实负载命中率显著低于假设或耐久消耗不可部署，该收益不成立。",
+  "mechanism": "GPU 执行索引密集的 IDX，CSD 执行计算有界的 SFA，LRU 缓存与跨层页对齐放置从 NAND 供给 KV。",
+  "expected_effect": "已发表仿真口径：GLM-5.3 百万 token 吞吐为 CSD-only 的 23 倍、GPU-only 的 5.8 倍；BS=16 约 7.5GB 片上 DRAM 即可承载热点 KV。",
+  "topic_ids": [
+    "storage_media"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "01233ee41d8be1f1fa9da56f",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14422v1"
+      ],
+      "reason": "Rhapsody 给出该拆分的首个量化样本：索引器留 GPU、稀疏注意力下推 CSD、完整历史存 NAND，吞吐达 GPU-only 5.8 倍；但 90% 命中率是设计假设而非实测，二代设备结果为仿真值，耐久与功耗未评估。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "90% 命中率是设计假设而非实测，收益对稀疏 attention 结构的依赖未解耦。",
+    "二代设备结果为仿真值，真实 CSD 器件的耐久与功耗未评估。",
+    "非稀疏注意力模型（如标准 MHA/GQA）下该拆分是否仍有收益未知。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在真实 CSD（或 FPGA 原型盘）上复现 IDX/SFA 拆分：GPU 只跑索引器，稀疏注意力在盘内执行，同一百万 token 请求 trace 下对比三条路径。",
+    "inputs": [
+      "百万 token 真实请求 trace 与注意力稀疏结构统计",
+      "真实 CSD 介质规格（随机读带宽、时延、TBW 耐久）",
+      "拆分方案的 LRU 缓存与跨层页对齐放置参数"
+    ],
+    "baselines": [
+      "GPU-only 全 KV 驻留",
+      "CSD-only 全量下推",
+      "按 90% 命中率假设的仿真口径（Rhapsody 报告值）"
+    ],
+    "metrics": [
+      "实测 KV 命中率",
+      "端到端解码吞吐",
+      "NAND 耐久消耗（写入字节/TBW 占比）",
+      "每 token 能耗"
+    ],
+    "support_criteria": [
+      "实测命中率不低于设计假设且吞吐保持 GPU-only 2 倍以上",
+      "耐久消耗折算寿命回到设备年量级"
+    ],
+    "reject_criteria": [
+      "真实负载命中率显著低于 90% 假设导致收益消失",
+      "耐久或功耗代价使该层级不可部署"
+    ],
+    "limitations": [
+      "二代设备结果目前仅仿真，首轮验证可先用一代器件",
+      "收益与稀疏 attention 结构强耦合，结论不外推到非稀疏模型"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_618c2b9af2723bc8a51d",
+      "issue_date": "2026-12-28",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "本期 Rhapsody 首次给出 NAND 以 CSD 形态承接百万 token KV 的量化样本，问题（长上下文容量缺口）、机制（注意力拆分下推）与目标（百万 token 解码）身份齐备且收益前提（命中率、耐久）可检验，立案为研究假设并置于 seed；无执行仿真或实验。",
+      "evidence_item_ids": [
+        "01233ee41d8be1f1fa9da56f"
+      ]
+    }
+  ]
+}

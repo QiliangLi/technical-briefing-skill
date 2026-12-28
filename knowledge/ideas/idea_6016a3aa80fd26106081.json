@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "identity": {
+    "problem_key": "fixed_memory_kv_overflow_oom",
+    "mechanism_key": "nested_config_weight_burning_schedule",
+    "target_key": "extreme_overflow_context_extension_accuracy"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "嵌套配置权重燃烧换KV容量的溢出区间适用边界假设",
+  "problem": "固定显存内 KV cache 随 token 增长把长上下文生成逼到 OOM，现行容量腾挪（降档回收→下沉→逐出）都在 KV 自身做文章，质量随压缩加深下滑（Godwit 口径：等显存预算数倍溢出时 SnapKV 准确率 0.36，cc77e9b5b01ee280728f0a2c）；缺『拿模型自身换容量』的路线及其与驱逐的适用分界。",
+  "hypothesis": "在支持嵌套配置的模型上，单次生成内不可逆逐级烧权重换 KV 容量（动态规划定燃烧时刻表 + 启动前成功率检查），能否在数倍溢出区间把准确率做到优于 KV 驱逐压缩（对照口径 0.62 对 SnapKV 0.36），且烧权重-驱逐交叉点随溢出比可预测迁移？小溢出区间维持驱逐（原证据：小溢出时驱逐反而更优）；若自有负载极少进入数倍溢出区间，或嵌套收缩的质量损失快于驱逐，则该路线只作显存硬上限场景预案。",
+  "mechanism": "利用 MatFormer 式嵌套配置逐级收缩前馈宽度，动态规划求解单次生成内的燃烧时刻表，不可逆逐级烧权重并把释放显存让给 KV cache；启动前用成功率检查在『烧权重』与『裁剪上下文』间决策，控制器按时刻表执行。",
+  "expected_effect": "Qwen3-8B 单卡可生成上下文从 2,049 token 扩至 38,913 且与预测一致、等显存预算数倍溢出准确率 0.62 对 SnapKV 0.36（对照口径）；自有栈期望在显存硬上限场景按溢出比延长可生成范围，与驱逐组成按溢出比分段的容量策略。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "cc77e9b5b01ee280728f0a2c",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.40182v1"
+      ],
+      "reason": "直接证据：Godwit 用 MatFormer 式嵌套配置在单次生成内不可逆逐级烧权重换 KV 容量，动态规划定燃烧时刻表，Qwen3-8B 单卡上下文从 2,049 token 扩至 38,913 且与预测一致，等显存预算数倍溢出时准确率 0.62 对 SnapKV 0.36；边界：质量仅在 GSM8K 加 filler 上验证、无延迟与吞吐数据，小溢出时驱逐反而更优——交叉点在同一证据内，分段策略以小溢出走驱逐为前提。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "质量仅在 GSM8K 加 filler 上验证，向自有任务分布的迁移未知",
+    "无延迟与吞吐数据，燃烧时刻表的时延代价与生成速度影响未知",
+    "烧权重-驱逐交叉点的溢出比阈值未定量化",
+    "非 MatFormer 式模型需先蒸馏嵌套变体，成本未评估"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "8B 级支持嵌套配置的模型单卡复现燃烧时刻表，与 KV 驱逐压缩在等显存预算、逐档溢出比对比",
+    "inputs": [
+      "溢出比扫描（约 1×–10×）",
+      "GSM8K+filler 与自有长上下文任务集",
+      "嵌套配置层级表与燃烧时刻表求解器"
+    ],
+    "baselines": [
+      "SnapKV 类驱逐压缩",
+      "按输入定预算（210df6b88c43c7bd715ce265 口径）",
+      "直接裁剪上下文",
+      "多极近似 KV 虚拟化（d3b673a3fbdd41b108035da1 口径）"
+    ],
+    "metrics": [
+      "任务准确率",
+      "可生成 token 上限",
+      "燃烧后单步时延",
+      "峰值显存"
+    ],
+    "support_criteria": [
+      "数倍溢出区间准确率优于驱逐且差距不低于对照口径量级",
+      "交叉点溢出比随模型/负载单调可预测"
+    ],
+    "reject_criteria": [
+      "自有溢出分布下烧权重从未优于驱逐压缩",
+      "嵌套收缩质量损失快于驱逐压缩"
+    ],
+    "limitations": [
+      "原证据无延迟与吞吐口径",
+      "质量仅 GSM8K+filler 验证",
+      "单卡 8B、嵌套配置可得性限制"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_653aef52099a4db08d1c",
+      "issue_date": "2026-12-28",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：Godwit 给出『拿模型自身换容量』的路线——嵌套配置单次生成内烧权重把 Qwen3-8B 单卡上下文从 2,049 扩至 38,913 token、数倍溢出准确率 0.62 对 SnapKV 0.36，而小溢出时驱逐更优，烧权重-驱逐交叉点可直接标定容量腾挪策略的适用边界，值得在自有负载按溢出比验证分段策略。",
+      "evidence_item_ids": [
+        "cc77e9b5b01ee280728f0a2c"
+      ]
+    }
+  ],
+  "idea_id": "idea_6016a3aa80fd26106081"
+}

@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_e23782dbd76357526615",
+  "identity": {
+    "problem_key": "layerwise_fprop_dtype_selection_space_explosion",
+    "mechanism_key": "noise_injected_bitwidth_training_threshold_bisection",
+    "target_key": "single_gpu_nvfp4_lora_finetuning"
+  },
+  "idea_type": "solution_concept",
+  "title": "噪声注入训练位宽加阈值二分：一次微调选定LoRA逐层NVFP4混合精度",
+  "problem": "逐层选择Fprop数据类型的组合空间随层数呈O(2^L)指数增长，穷举与人工选型不可扩展；统一高精度吃不到NVFP4加速，统一低精度又伤精度。",
+  "hypothesis": "在方形块FP8权重主干加每token外层尺度的表示上，对逐层位宽参数注入噪声并在LoRA微调中训练，再对阈值二分把mean(b)≤τ的层划为NVFP4 Fprop，可用一次额外微调替代穷举并兑现NVFP4预填充加速。",
+  "mechanism": "权重以方形块FP8主干加每token外层尺度表示；λ=0.04噪声注入使位宽参数可微、训练自动收敛到逐层精度偏好；训练后对阈值τ二分，把mean(b)≤τ的层定为NVFP4 Fprop，其余层保持FP8。",
+  "target": "单卡GPU上的LLM LoRA微调（Qwen2.5 14B/32B量级，NVFP4/MXFP8硬件支持）",
+  "expected_effect": "较QLoRA最高加速2.06x；强基线端到端1.75x/1.95x（14B/32B）且较强基线省25%显存；NVFP4收益集中在prefill，decode无增益。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-28",
+    "rationale": "单条已发表记录同时给出问题（O(2^L)逐层dtype选择空间）、机制（噪声注入位宽训练加阈值二分）、目标与可检验效应。"
+  },
+  "evidence": [
+    {
+      "item_id": "b35b5200d86a1c828032ace2",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.30441v1"
+      ],
+      "reason": "FALQON-AMP给出逐层位宽选择的噪声注入训练与阈值二分机制，及较QLoRA最高2.06x、强基线端到端1.75x/1.95x加速与25%显存节省的可检验效应。",
+      "independence_group": "arxiv:2612.30441"
+    }
+  ],
+  "evidence_item_ids": [
+    "b35b5200d86a1c828032ace2"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.30441v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.30441"
+  ],
+  "unknowns": [
+    "结果仅限Qwen2.5单卡LoRA微调，其他模型族、多卡与全参训练未验证",
+    "位宽图跨数据集Jaccard仅0.731–0.745，逐层位宽选择跨数据集不稳定，换数据集需重跑",
+    "NVFP4收益兑现依赖CUTLASS布局与量化缓存等软件条件，decode无增益的机理未解释",
+    "预印本未经同行评审"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单卡GPU上对Qwen2.5复现噪声注入位宽训练与阈值二分，得到位宽图后测端到端微调墙钟",
+    "inputs": [
+      "Qwen2.5系列权重与LoRA微调数据集",
+      "NVFP4/MXFP8内核栈（CUTLASS布局与量化缓存）",
+      "噪声注入超参λ与阈值二分预算"
+    ],
+    "baselines": [
+      "QLoRA",
+      "统一NVFP4 Fprop",
+      "统一FP8/BF16 LoRA强基线"
+    ],
+    "metrics": [
+      "端到端微调墙钟时间",
+      "峰值显存",
+      "微调后任务准确率或困惑度",
+      "prefill与decode分相耗时",
+      "跨数据集位宽图Jaccard"
+    ],
+    "support_criteria": [
+      "等精度口径下端到端较QLoRA净加速且prefill收益复现",
+      "位宽图跨数据集Jaccard不低于论文水平"
+    ],
+    "reject_criteria": [
+      "换数据集后位宽图失稳且加速消失",
+      "等精度容差外掉点或仅prefill局部微加速而无端到端净胜"
+    ],
+    "limitations": [
+      "复现强依赖厂商内核软件条件",
+      "单模型族单卡范围"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "单条已发表记录、单一独立来源组，结果仅限Qwen2.5单卡LoRA且位宽图跨数据集稳定性不足，缺独立支持与适用边界，先观察。",
+  "related_candidate_ids": [
+    "candidate_677162bb3beb92db288b"
+  ],
+  "related_idea_ids": [
+    "idea_30e35e81d5172a1e7747"
+  ],
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_dc548a3b416165cc471b",
+      "issue_date": "2026-12-28",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "单条已发表记录、单一独立来源组，结果仅限Qwen2.5单卡LoRA且位宽图跨数据集稳定性不足，缺独立支持与适用边界，先观察。",
+      "evidence_item_ids": [
+        "b35b5200d86a1c828032ace2"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

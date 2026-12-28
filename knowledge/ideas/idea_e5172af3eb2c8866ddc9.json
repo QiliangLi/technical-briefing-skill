@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_e5172af3eb2c8866ddc9",
+  "identity": {
+    "problem_key": "agent_benchmark_task_drift",
+    "mechanism_key": "audit_oracle_continuous_benchmark_maintenance",
+    "target_key": "internal_eval_set_validity"
+  },
+  "idea_type": "solution_concept",
+  "title": "把内部评测集当软件维护：agent审计加oracle复核的持续验证能否在缺陷积压前守住评测有效性",
+  "problem": "内部评测集与公开基准一样会随模型改进而漂移：任务说明含糊、参考解失效、缺陷报告积压而不修复，评测结论随之失真；自有评测集目前没有系统化的缺陷发现与修复流程。",
+  "hypothesis": "对自有评测集引入Terminal-Bench式持续维护工作流（agent审计任务说明与oracle重跑参考解两项自动检查常驻CI，修复由agent只产出diff并经人工合并、每任务至多五轮），能在一个维护周期内以可控成本发现并修复评测集缺陷，且修复后被评agent的模型排名保持稳定。",
+  "mechanism": "两项自动检查常驻CI：audit由agent审查任务说明的自足性与可判定性，oracle确认参考解在当前环境仍通过；两项检查只产出修复工单，修复由agent提出diff、人工合并，每任务修复尝试封顶五轮；同时按默认与放宽执行时限两组报告失败构成，度量评测结论对时限预算的敏感性。",
+  "expected_effect": "评测集缺陷被持续暴露而非积压（参考：Terminal-Bench 2.0数月积累逾50条缺陷报告），oracle复核确认的修复使被评agent准确率上升而排名基本不变（参考：修复后19个agent提升超10个百分点、排名ρ=0.958）；执行时限预算敏感面被显式度量（参考：默认预算下超时占失败过半、放宽32倍时限后harness差距大半消除）。",
+  "topic_ids": [
+    "frontier_exploration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "8ae950c58ee8e127fdd6203a",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.08417v1"
+      ],
+      "reason": "主证据：Terminal-Bench 2.0数月积累逾50条缺陷报告后提出持续验证工作流——GitHub Actions跑audit（agent审任务说明）与oracle（确认参考解仍通过）两项检查，agent只产出diff、每次至多五轮修复，发布修复版2.1后19个agent准确率提升超10个百分点、排名ρ=0.958；默认预算下超时占失败过半、放宽32倍时限后harness差距大半消除；boundary明示57.1%精确率只是与自身参与修复集的回溯一致性、只能当分诊工具，且task drift复发。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "audit的57.1%精确率只是与自身参与修复集的回溯一致性，在自有评测集上的前瞻查准率与误报成本未测",
+    "oracle检查要求参考解可自动执行，自有评测集中参考解不可自动运行的任务占比未测",
+    "修复引入的任务漂移（task drift在原工作流仍复发）在持续维护下是否可控未测",
+    "自有评测的执行时限预算敏感面未测（原证据显示默认预算下超时占失败过半）"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "选一个自有评测子集（不少于30个任务，参考解可自动执行）接入audit与oracle两项自动检查与修复工单流，运行至少一个维护周期（如四周）并发布一版修复。",
+    "inputs": [
+      "评测任务清单与可自动执行的参考解",
+      "audit提示词与agent配置",
+      "oracle执行环境",
+      "修复工单与diff合并流程",
+      "执行时限配置（默认与放宽两组）"
+    ],
+    "baselines": [
+      "无维护的静态评测集",
+      "仅人工抽查任务说明",
+      "仅oracle重跑参考解（无audit）"
+    ],
+    "metrics": [
+      "周期内发现缺陷数与audit误报率（人工复核确认）",
+      "oracle确认的修复后任务通过率变化",
+      "修复前后被评agent排名Spearman ρ",
+      "超时占失败比例（按执行时限预算分列）",
+      "每任务修复轮数与人工介入次数"
+    ],
+    "support_criteria": [
+      "缺陷被持续发现且oracle复核确认的修复使被评agent通过率上升",
+      "修复前后模型排名ρ不低于0.9",
+      "每任务平均修复轮数不超过5且人工成本可控"
+    ],
+    "reject_criteria": [
+      "audit误报率高到人工复核成本不可接受",
+      "修复后排名大幅改变且无法归因于缺陷修复",
+      "工单长期无人消费或维护流程中断"
+    ],
+    "limitations": [
+      "原证据限于Terminal-Bench单一基准生态",
+      "audit精确率证据是回溯一致性而非前瞻查准率",
+      "task drift在原工作流中仍复发"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "idea_e5172af3eb2c8866ddc9_created_2026-12-28",
+      "issue_date": "2026-12-28",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "8ae950c58ee8e127fdd6203a给出基准漂移的量化证据（数月逾50条缺陷报告、task drift复发）与可复制的持续维护机制（audit加oracle、agent只产diff、五轮封顶），且修复后排名稳定（ρ=0.958）、时限预算敏感性被显式度量；据此立此方案：把该工作流移植到自有评测集，检验能否以可控成本持续守住评测有效性。",
+      "evidence_item_ids": [
+        "8ae950c58ee8e127fdd6203a"
+      ]
+    }
+  ]
+}

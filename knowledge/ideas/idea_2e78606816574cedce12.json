@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "identity": {
+    "problem_key": "startup_static_partition_load_mismatch",
+    "mechanism_key": "unified_memory_view_dynamic_repartition",
+    "target_key": "mixed_load_serving_time_and_tpot"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "统一内存视图动态重划分替代启动静态划分的混合负载收益假设",
+  "problem": "推理引擎启动时静态划分权重、KVCache 与激活的显存，负载相位变化即失配——轻相位显存闲置、重相位被迫抢占（Infmem 口径：长短混合负载端到端时间较最佳静态 vLLM-offload 基线短 6.14 倍与 9.0 倍，74daa64e92534bb3fd12e1e7）；既有容量谱系『按输入定预算→降档回收→下沉→逐出』都在 KV 池内部操作，未动『划分』本身。",
+  "hypothesis": "在自有长短混合、突发负载上，把权重/KV/激活纳入统一内存视图并动态卸载重划分（hook 追踪逐笔分配、先逐冷内存再按权重优先或 cycle-fit 选 victim、双 cap 超限抢占），能否较最佳静态划分配置把端到端时间缩短到可比量级（对照口径 6.14×/9.0×）且轻相位 TPOT 不劣化？若自有负载相位波动小、静态划分已近最优，或 hook 追踪与重划分自身开销吃掉收益，则该思路只在极端受限场景保留，不改静态配置基线。",
+  "mechanism": "PyTorch hook 追踪每笔显存分配并接管 KVCache 张量形成统一内存视图；相位变化时先逐出冷内存，再按权重优先或 cycle-fit（层序访问周期）选 victim 动态卸载重划分；权重/KV 双 cap 超限即抢占请求；与既有谱系正交——它改变的是池间边界而不是池内去留。",
+  "expected_effect": "长短混合负载端到端时间较最佳静态 vLLM-offload 基线短 6.14×/9.0×、轻相位 p50 TPOT 快 1.38–1.40×（对照口径）；自有栈期望混合相位下抢占与闲置显存同时下降，容量规划从启动期一次性决策变为运行期连续决策。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "74daa64e92534bb3fd12e1e7",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.32023v1"
+      ],
+      "reason": "直接证据：Infmem 把权重、KVCache 与激活纳入统一内存视图动态卸载重划分，hook 追踪逐笔分配并接管 KVCache 张量，先逐冷内存再按权重优先或 cycle-fit 选 victim、双 cap 超限抢占，长短混合负载端到端时间较最佳静态 vLLM-offload 基线短 6.14 倍与 9.0 倍、轻相位 p50 TPOT 快 1.38–1.40 倍；边界：评估模型与显存配置未披露、仅单 GPU 小规模负载，卸载仅 host 内存、SSD 分层未证实，不做前缀复用，收益不能当吞吐或复用证据引用。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "评估模型与显存配置未披露，结论向自有模型/卡型的外推性未知",
+    "卸载目标仅 host 内存，SSD 分层与多卡场景未证实",
+    "不做前缀复用，与 radix/前缀缓存栈共存时对 KV 张量的接管边界",
+    "cycle-fit 对权重层序访问周期假设的依赖及追踪开销占比"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "单 GPU 在 vLLM 或 SGLang 之一复现统一内存视图动态重划分（hook 追踪 + 权重优先 victim），再以自有长短混合与突发流量回放评估",
+    "inputs": [
+      "自有长短混合与突发负载回放",
+      "静态划分配置扫描（权重/KV/激活比例）",
+      "双 cap 阈值与 victim 策略参数",
+      "host 内存卸载带宽实测"
+    ],
+    "baselines": [
+      "最佳静态划分 vLLM-offload",
+      "vLLM 默认静态 sizing",
+      "纯抢占重算",
+      "按输入定预算（210df6b88c43c7bd715ce265 口径）"
+    ],
+    "metrics": [
+      "端到端时间",
+      "轻相位 p50 TPOT",
+      "抢占次数与重算 token 量",
+      "闲置显存占比",
+      "追踪与重划分自身开销"
+    ],
+    "support_criteria": [
+      "混合负载端到端时间显著短于最佳静态划分（对照口径 6.14×/9.0× 量级）",
+      "轻相位 TPOT 不劣化且追踪开销后净收益为正"
+    ],
+    "reject_criteria": [
+      "自有负载相位波动小、端到端时间较静态划分改善<10% 且追踪开销吃掉收益",
+      "与前缀缓存栈共管 KV 张量出现正确性或性能冲突"
+    ],
+    "limitations": [
+      "原证据仅单 GPU 小规模、评估模型与显存配置未披露",
+      "卸载仅 host 内存、无 SSD 与多卡口径",
+      "不做前缀复用，收益不含复用侧"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_a2ff56f5e10945659b3b",
+      "issue_date": "2026-12-28",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：Infmem 证明启动期静态划分是混合负载失配的根因——统一权重/KV/激活视图动态重划分在长短混合负载端到端时间较最佳静态 vLLM-offload 短 6.14×/9.0×、轻相位 TPOT 快 1.38–1.40×，把容量谱系上游的『划分』从静态改为动态，值得在自有栈按混合负载落地验证。",
+      "evidence_item_ids": [
+        "74daa64e92534bb3fd12e1e7"
+      ]
+    }
+  ],
+  "idea_id": "idea_2e78606816574cedce12"
+}
