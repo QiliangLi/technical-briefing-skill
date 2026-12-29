@@ -123,7 +123,7 @@ def insert_raw(
         "title": title,
         "summary": summary,
         "score": 70,
-        "links": {"aihot": f"https://aihot.virxact.com/items/{external_id or raw_id}", "original": url},
+        "links": {"aihot": f"https://aihot.news/items/{external_id or raw_id}", "original": url},
     }
     raw.update(raw_extra or {})
     payload = {
@@ -158,7 +158,7 @@ def insert_raw(
             title,
             summary,
             url,
-            f"https://aihot.virxact.com/items/{external_id or raw_id}",
+            f"https://aihot.news/items/{external_id or raw_id}",
             canonical,
             None if no_published_at else (published_at or _days_ago(age_days)),
             _days_ago(age_days),
@@ -290,7 +290,7 @@ def test_direct_copy_selection_publishes_verbatim_records(tmp_path: Path) -> Non
 
     assert urls == {"https://example.com/kv", "https://example.com/agent", "https://example.com/nand"}
     assert all("AI HOT" not in str(item["source_name"]) for item in items)
-    assert all("virxact" not in str(item["source_name"]) for item in items)
+    assert all("aihot" not in str(item["source_name"]).lower() for item in items)
     assert contract["final_count"] == 3
 
     for item in items:
@@ -303,7 +303,7 @@ def test_direct_copy_selection_publishes_verbatim_records(tmp_path: Path) -> Non
 
     rows = db.fetchall("SELECT * FROM issue_radar_items WHERE issue_id=?", (issue_id,))
     assert len(rows) == 3
-    assert all("virxact" not in str(row["source_name"]) for row in rows)
+    assert all("aihot" not in str(row["source_name"]).lower() for row in rows)
 
     provenance_doc = json.loads(
         (tmp_path / "workspace" / "runs" / run_id / "issue" / "radar-direct.json").read_text(encoding="utf-8")
@@ -641,7 +641,7 @@ def test_upstream_domain_or_relative_url_never_public(tmp_path: Path) -> None:
     insert_raw(db, run_id, url="", title="只有上游链接的观察条目", summary="该条目只有上游链接，不能公开。",
                external_id="cmt-upstream", source_id="aihot")
     candidates = normalized_radar_candidates(service, run_id, {"run_id": run_id, "items": [], "date_to": REFERENCE_DATE})
-    assert all("virxact" not in c["url"] for c in candidates)
+    assert all("aihot" not in c["url"].lower() for c in candidates)
     assert all(c["url"].startswith("http") for c in candidates)
 
 
@@ -679,7 +679,7 @@ def test_variant_fallback_rescues_chinese_summary(tmp_path: Path) -> None:
             "raw-variant", run_id, "aihot", "AI HOT", "B", 1,
             "KVCache 跨节点预填调度器开源",
             "An English abstract with no Chinese sentence for the same item.",
-            "https://example.com/variant", "https://aihot.virxact.com/items/cmt-v",
+            "https://example.com/variant", "https://aihot.news/items/cmt-v",
             "https://example.com/variant", _days_ago(1), _days_ago(1), "[]", "cmt-v", "tpn", "kv",
             99.0, "hash",
             json.dumps({
@@ -751,7 +751,7 @@ def test_release_gate_verifies_dom_summary_and_title_provenance(tmp_path: Path) 
         "title": title,
         "summary": summary,
         "links": {
-            "aihot": "https://aihot.virxact.com/items/cmt-gate",
+            "aihot": "https://aihot.news/items/cmt-gate",
             "original": "https://example.com/gate",
         },
     }
@@ -766,7 +766,7 @@ def test_release_gate_verifies_dom_summary_and_title_provenance(tmp_path: Path) 
             "lane_plan_hash": "plan",
             "lanes": {
                 "selected": {
-                    "url": "https://aihot.virxact.com/api/v1/items?mode=selected",
+                    "url": "https://aihot.news/api/v1/items?mode=selected",
                     "payload": {"items": [raw_item]},
                 }
             },
@@ -905,7 +905,7 @@ def test_release_gate_accepts_pinned_radar_reference_and_checks_three_way(tmp_pa
         "title": title,
         "summary": summary,
         "links": {
-            "aihot": "https://aihot.virxact.com/items/cmt-pin",
+            "aihot": "https://aihot.news/items/cmt-pin",
             "original": "https://example.com/pin",
         },
     }
@@ -918,7 +918,7 @@ def test_release_gate_accepts_pinned_radar_reference_and_checks_three_way(tmp_pa
             "lane_plan_hash": "plan",
             "lanes": {
                 "selected": {
-                    "url": "https://aihot.virxact.com/api/v1/items?mode=selected",
+                    "url": "https://aihot.news/api/v1/items?mode=selected",
                     "payload": {"items": [raw_item]},
                 }
             },
@@ -1016,7 +1016,7 @@ def test_daily_only_radar_passes_release_gate(tmp_path: Path) -> None:
         "title": title,
         "summary": summary,
         "links": {
-            "aihot": "https://aihot.virxact.com/items/cmt-daily",
+            "aihot": "https://aihot.news/items/cmt-daily",
             "original": "https://huggingface.co/blog/dspark",
         },
     }
@@ -1024,7 +1024,7 @@ def test_daily_only_radar_passes_release_gate(tmp_path: Path) -> None:
         tmp_path,
         freeze_lanes={
             "daily": {
-                "url": "https://aihot.virxact.com/api/v1/dailies/latest",
+                "url": "https://aihot.news/api/v1/dailies/latest",
                 "payload": {"report": {"date": REFERENCE_DATE, "sections": [{"label": "模型发布/更新", "items": [entry]}]}},
             }
         },
@@ -1057,11 +1057,11 @@ def test_cross_lane_chinese_fallback_passes_release_gate(tmp_path: Path) -> None
         freeze_lanes={
             "selected": {"url": "s", "payload": {"items": [
                 {"id": "cmt-multi", "title": title, "summary": english,
-                 "links": {"aihot": "https://aihot.virxact.com/items/cmt-multi", "original": original}}
+                 "links": {"aihot": "https://aihot.news/items/cmt-multi", "original": original}}
             ]}},
             "all:tpn:kv:q": {"url": "a", "payload": {"items": [
                 {"id": "cmt-multi", "title": title, "summary": chinese,
-                 "links": {"aihot": "https://aihot.virxact.com/items/cmt-multi", "original": original}}
+                 "links": {"aihot": "https://aihot.news/items/cmt-multi", "original": original}}
             ]}},
         },
         raw_rows=[
@@ -1094,7 +1094,7 @@ def test_missing_hashes_and_category_joint_rewrite_fail_closed(tmp_path: Path) -
     summary = "该推理调度器把长尾请求偏转到空闲解码节点，实测收益显著。"
     original = "https://example.com/chain"
     raw = {"id": "cmt-chain", "title": title, "summary": summary,
-           "links": {"aihot": "https://aihot.virxact.com/items/cmt-chain", "original": original}}
+           "links": {"aihot": "https://aihot.news/items/cmt-chain", "original": original}}
     service, db, run_id, final_groups, html, gate = _build_release_chain(
         tmp_path,
         freeze_lanes={"selected": {"url": "s", "payload": {"items": [raw]}}},
@@ -1184,7 +1184,7 @@ def test_empty_radar_state_rejects_injected_cards(tmp_path: Path) -> None:
         tmp_path / "shadow-empty",
         freeze_lanes={"selected": {"url": "s", "payload": {"items": [
             {"id": "cmt-e", "title": "推理调度器开源发布", "summary": "该推理调度器把长尾请求偏转到空闲解码节点，实测收益显著。",
-             "links": {"aihot": "https://aihot.virxact.com/items/cmt-e", "original": "https://example.com/e"}}
+             "links": {"aihot": "https://aihot.news/items/cmt-e", "original": "https://example.com/e"}}
         ]}}},
         raw_rows=[{"url": "https://example.com/e", "title": "推理调度器开源发布",
                    "summary": "该推理调度器把长尾请求偏转到空闲解码节点，实测收益显著。", "external_id": "cmt-e"}],
@@ -1207,7 +1207,7 @@ def test_copied_run_directory_cannot_replay_into_another_run(tmp_path: Path) -> 
     summary = "该推理调度器把长尾请求偏转到空闲解码节点，实测收益显著。"
     original = "https://example.com/replay"
     raw = {"id": "cmt-replay", "title": title, "summary": summary,
-           "links": {"aihot": "https://aihot.virxact.com/items/cmt-replay", "original": original}}
+           "links": {"aihot": "https://aihot.news/items/cmt-replay", "original": original}}
     root_a = tmp_path / "run-a-root"
     service, db, run_a, final_groups, html, gate = _build_release_chain(
         root_a,
@@ -1232,7 +1232,7 @@ def test_tampered_rule_version_fails(tmp_path: Path) -> None:
     summary = "该推理调度器把长尾请求偏转到空闲解码节点，实测收益显著。"
     original = "https://example.com/ver"
     raw = {"id": "cmt-ver", "title": title, "summary": summary,
-           "links": {"aihot": "https://aihot.virxact.com/items/cmt-ver", "original": original}}
+           "links": {"aihot": "https://aihot.news/items/cmt-ver", "original": original}}
     service, db, run_id, final_groups, html, gate = _build_release_chain(
         tmp_path,
         freeze_lanes={"selected": {"url": "s", "payload": {"items": [raw]}}},
@@ -1256,7 +1256,7 @@ def test_missing_anchors_and_joint_source_name_rewrite_fail(tmp_path: Path) -> N
     summary = "该推理调度器把长尾请求偏转到空闲解码节点，实测收益显著。"
     original = "https://example.com/anchor"
     raw = {"id": "cmt-anchor", "title": title, "summary": summary,
-           "links": {"aihot": "https://aihot.virxact.com/items/cmt-anchor", "original": original}}
+           "links": {"aihot": "https://aihot.news/items/cmt-anchor", "original": original}}
     service, db, run_id, final_groups, html, gate = _build_release_chain(
         tmp_path,
         freeze_lanes={"selected": {"url": "s", "payload": {"items": [raw]}}},
@@ -1332,7 +1332,7 @@ def test_foreign_issue_json_and_db_identity_binding(tmp_path: Path) -> None:
     summary = "该推理调度器把长尾请求偏转到空闲解码节点，实测收益显著。"
     original = "https://example.com/bind"
     raw = {"id": "cmt-bind", "title": title, "summary": summary,
-           "links": {"aihot": "https://aihot.virxact.com/items/cmt-bind", "original": original}}
+           "links": {"aihot": "https://aihot.news/items/cmt-bind", "original": original}}
     service, db, run_id, final_groups, html, gate = _build_release_chain(
         tmp_path,
         freeze_lanes={"selected": {"url": "s", "payload": {"items": [raw]}}},

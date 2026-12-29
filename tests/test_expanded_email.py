@@ -72,6 +72,7 @@ def test_aihot_radar_uses_only_local_seven_day_window_and_deduplicates(tmp_path:
         ("2", "other-run", "aihot", "AI HOT", "B", "OmegaUse OfficeVal", "重复", "https://example.com/b", "https://aihot/b", "https://example.com/b", "2026-08-01T01:00:00Z", "2026-08-01T01:00:00Z", 1, "{}", now_iso()),
         ("3", "old-run", "aihot", "AI HOT", "B", "过期消息", "旧", "https://example.com/old", "https://aihot/old", "https://example.com/old", "2026-07-01T00:00:00Z", "2026-07-01T00:00:00Z", 1, "{}", now_iso()),
         ("4", "old-run", "aihot", "AI HOT", "B", "无原始来源", "丢弃", "https://aihot.virxact.com/items/4", "https://aihot.virxact.com/items/4", "https://aihot.virxact.com/items/4", "2026-08-01T02:00:00Z", "2026-08-01T02:00:00Z", 1, "{}", now_iso()),
+        ("5", "old-run", "aihot", "AI HOT", "B", "新域名无原始来源", "也丢弃", "https://aihot.news/items/5", "https://aihot.news/items/5", "https://aihot.news/items/5", "2026-08-01T03:00:00Z", "2026-08-01T03:00:00Z", 1, "{}", now_iso()),
     ]
     db.executemany(f"INSERT INTO raw_items({','.join(required)}) VALUES ({','.join('?' for _ in required)})", rows)
 

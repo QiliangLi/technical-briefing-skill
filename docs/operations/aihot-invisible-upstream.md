@@ -25,6 +25,14 @@ AI Hot 是不可见的上游编辑与发现服务：
 
 连接器版本：`briefing_skill/adapters/aihot.py::AIHOT_CONNECTOR_VERSION`（当前 3）。
 
+上游域名是 `https://aihot.news`（OpenAPI：`/openapi-v1.json`，Public API 2.0.0）。服务在 2026-12-27 到 12-29 之间从 `aihot.virxact.com` 迁出：旧域名的 DNS 记录被显式删除（`*.virxact.com` 仍有泛解析，唯独 `aihot` 无记录），JSON 接口的路径与结构不变。旧域名仍留在公开痕迹扫描与上游主机判定（`briefing_skill/utils.py::is_aihot_upstream_host`）里，旧 run 的冻结响应与归档里还会出现它。
+
+传输与配额：
+
+- 接口只返回压缩内容：请求不带 `Accept-Encoding: gzip`/`br` 会得到 406 `compression_required`。`HttpClient`（httpx）默认带 gzip，手工探测时 curl 要加 `--compressed`；
+- 开放 API、RSS 与公开 Markdown 共用每 IP 每小时 150 次的配额，每分钟约 60 次以上回 429，超配额暂停 1 小时；
+- 本项目的 lane 计划共 173 个请求（1 selected + 159 个 `mode=all` 关键词 lane，其中 38 个带 `category=paper` 子通道 + daily + hot），在采集开始的一分钟内全部发出，所以每期排在末尾的 lane 都会被限流（2026-12-09 期 23 个、2026-12-27 期 11 个），失败状态随 freeze 保留。把 lane 计划压到配额以内是待定的配置决策。
+
 | Lane | 接口 | 用途 |
 |---|---|---|
 | selected | `GET /api/v1/items?mode=selected&window=24h&limit=50` | 主候选池 |
@@ -39,6 +47,7 @@ AI Hot 是不可见的上游编辑与发现服务：
 - 每个 run 的全部 lane 响应与 lane 计划 hash 一起冻结在 `workspace/runs/<run_id>/source-cache/aihot/freeze.json`；重复 collect 同一 run 时直接回放冻结数据，不再请求上游；
 - 冻结 run 不可变：lane 计划（配置查询变化）在冻结后发生变化的就地重采会直接报 stale-run 错误并要求新建 run——避免"新 freeze + 旧 raw_items"的 run 内状态分裂；
 - 单个 lane 失败只记录错误并继续（结果与错误状态一并冻结），已成功 lane 的结果不受影响；全部 lane 失败才视为 provider 级失败；内部台账写入失败同样不清空已采集结果，错误记入 freeze 的 `ledger_error` 字段；
+- 全部 lane 失败（provider 级失败）时采集器在冻结之前抛错退出：该 run 既没有 freeze 也没有台账行，之后对它重新采集 AI Hot 会联网重新拉取（见「失败与降级」的就地补采）；
 - 台账唯一身份为 `record_id`（绑定完整 lane key），同类型多条 query lane 命中同一 item 会各自留下审计行（存量库在 `Database.init()` 自动重建旧四列唯一约束）；
 - 跨运行响应体缓存在 SQLite `source_state.payload.body`；304 时回放缓存体，新 run 不会拿到空 Radar；旧缓存无响应体时强制重新拉取；
 - `radar_upstream_records` 台账按完整 lane key 记录每条观察（query/topic/direction、ETag、首次抓取时间、是否被采用、radar_id、决策原因），按 run 隔离、upsert 幂等，resume 不覆盖原始抓取身份。
@@ -65,7 +74,7 @@ AI Hot 是不可见的上游编辑与发现服务：
 
 ## 公开痕迹负向扫描
 
-`briefing_skill/public_trace_scan.py` 对以下最终产物扫描 `AI HOT` / `AIHOT` / `aihot.virxact.com` / `links.aihot` / `upstream_provider` / `discovery_source`：
+`briefing_skill/public_trace_scan.py` 对以下最终产物扫描 `AI HOT` / `AIHOT` / `aihot.virxact.com` / `aihot.news` / `links.aihot` / `upstream_provider` / `discovery_source`：
 
 - 发布验证（`Renderer.validate`）：run 目录两份邮件 HTML、`issue/issue.json`、`publication-manifest.json`；
 - 归档（`scripts/archive_sent_issue.py archive`）：归档公开目录六个公开文件（不含 `original/` 快照与内部 run 诊断）。
@@ -78,6 +87,7 @@ AI Hot 是不可见的上游编辑与发现服务：
 - 热点榜无法解析到单条摘要：只记录内部命中，不发布空摘要卡片，不使用 story digest 冒充单一来源摘要；
 - 上游摘要非中文或不完整：尝试其他栏目同一 item 的中文摘要，仍不可用则淘汰；
 - 上游更正/撤回：未发布的 run 重新 collect 产生新冻结版本；已发布归档不静默改写；
+- 上游整源失败后的就地补采（未发布、且没有 freeze 的 run）：修好上游或配置后只对 AI Hot 重新采集，不要用 `briefing.py collect --run`（它会把其他来源也重采一遍并混进新条目）。做法是 `AIHotCollector(config, db, HttpClient(), run_id=<run>, run_dir=<run 目录>).collect()`，再 `CollectionService.persist(run_id, items)`；采集器自己写 freeze 与台账，之后的 `advance` 会为新条目建候选、只对相关性缓存未命中的条目排任务。`collection.json` 不会随补采更新（它只记录当次全量采集的遥测）。已有 freeze 的 run 不能这样补：重采只回放冻结数据，lane 计划变了则报 stale-run 错误；
 - 归档与历史重写全部走临时目录原子替换：组装、校验、痕迹扫描全部通过后才一次性换入正式目录，失败时已发布目录字节不变；交换使用每次唯一的备份名，入口先恢复上一次被中断的 stale 备份，进程崩溃后不会丢失唯一可恢复副本；
 - 公开 URL 必须是具体的原始页面（绝对 http(s)、非上游域名、非站点根地址）。
 
@@ -88,4 +98,4 @@ AI Hot 是不可见的上游编辑与发现服务：
 
 ## 使用范围边界
 
-AI Hot 公开规则允许个人非商业、公益非商业和组织内部使用，且不强制界面署名，但机器响应中的来源与 canonical 信息应保留。本项目：内部保留完整溯源、公开层零痕迹、不做镜像/批量导出/代理接口。若 GitHub Pages 用途转为商业、客户交付、广告赞助或持续大规模公开再分发，上线前需重新确认授权。上游规则 URL 与规则版本应记录在本文件并在变更时复查（2026-08-21 口径）。
+AI Hot 公开规则允许个人非商业、公益非商业和组织内部使用，且不强制界面署名，但机器响应中的来源与 canonical 信息应保留。本项目：内部保留完整溯源、公开层零痕迹、不做镜像/批量导出/代理接口。若 GitHub Pages 用途转为商业、客户交付、广告赞助或持续大规模公开再分发，上线前需重新确认授权。上游规则 URL 与规则版本应记录在本文件并在变更时复查（2026-08-21 口径；2026-12-29 随域名迁移复查，规则 URL 为 `https://aihot.news/terms`，个人非商业、公益非商业与组织内部使用免费的口径不变，另明确了对外的训练、评测、检索增强生成等产品用途须事先取得书面授权）。

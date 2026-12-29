@@ -18,7 +18,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .config import ConfigBundle
 from .db import Database
-from .utils import now_iso, read_json, stable_hash, write_json
+from .utils import is_aihot_upstream_host, now_iso, read_json, stable_hash, write_json
 
 
 @dataclass(frozen=True)
@@ -487,7 +487,7 @@ class EmailService:
             hostname = (parsed_url.hostname or "").lower().rstrip(".")
             if parsed_url.scheme.lower() not in {"http", "https"} or not hostname:
                 continue
-            if hostname == "aihot.virxact.com" or hostname.endswith(".aihot.virxact.com"):
+            if is_aihot_upstream_host(hostname):
                 continue
             published = self._parse_source_time(row.get("published_at"))
             if not published or not (start <= published <= end):

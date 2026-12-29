@@ -14,7 +14,7 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 from .config import ConfigBundle, ConfigError
 from .db import Database
-from .utils import read_json, source_url_is_resolved, write_json
+from .utils import is_aihot_upstream_host, read_json, source_url_is_resolved, write_json
 
 
 class Renderer:
@@ -426,7 +426,7 @@ const fs = require('fs');
         forbidden_links = []
         for link in soup.find_all("a", href=True):
             hostname = (urlparse(str(link["href"])).hostname or "").lower().rstrip(".")
-            if hostname == "aihot.virxact.com" or hostname.endswith(".aihot.virxact.com"):
+            if is_aihot_upstream_host(hostname):
                 forbidden_links.append(str(link["href"]))
         if forbidden_links:
             report["failures"].append("Expanded email contains discovery-source links")

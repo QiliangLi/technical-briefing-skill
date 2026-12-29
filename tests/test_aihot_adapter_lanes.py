@@ -13,8 +13,8 @@ from briefing_skill.config import ConfigBundle
 from briefing_skill.db import Database
 
 
-ENDPOINT = "https://aihot.virxact.com/api/v1/items"
-API_BASE = "https://aihot.virxact.com/api/v1"
+ENDPOINT = "https://aihot.news/api/v1/items"
+API_BASE = "https://aihot.news/api/v1"
 
 
 def _request_key(url: str, params: dict | None) -> str:
@@ -62,9 +62,9 @@ class FakeHttp:
 
 
 def upstream_item(item_id, title, summary, original, *, story=None, reason=None, score=70):
-    links = {"aihot": f"https://aihot.virxact.com/items/{item_id}", "original": original}
+    links = {"aihot": f"https://aihot.news/items/{item_id}", "original": original}
     if story:
-        links["story"] = f"https://aihot.virxact.com/story/{story}"
+        links["story"] = f"https://aihot.news/story/{story}"
     return {
         "id": item_id,
         "title": title,
@@ -140,7 +140,7 @@ def test_daily_and_hot_lanes_merge_into_single_candidates(tmp_path: Path) -> Non
         "title": "投机解码草稿模型推理提速 3.18 倍",
         "summary": "通过投机解码在不改变输出质量的前提下提升 GPU 吞吐，草稿模型约 300M 参数。",
         "links": {
-            "aihot": "https://aihot.virxact.com/items/cmt2",
+            "aihot": "https://aihot.news/items/cmt2",
             "original": "https://huggingface.co/blog/dspark",
         },
     }
@@ -160,7 +160,7 @@ def test_daily_and_hot_lanes_merge_into_single_candidates(tmp_path: Path) -> Non
                     "rank": 1,
                     "id": "cmt1",
                     "title": shared["title"],
-                    "links": {"original": "https://example.com/kv-scheduler", "aihot": "https://aihot.virxact.com/items/cmt1", "story": "https://aihot.virxact.com/story/bca5db53-0103-4fbd-85c6-05d34c5deb4f"},
+                    "links": {"original": "https://example.com/kv-scheduler", "aihot": "https://aihot.news/items/cmt1", "story": "https://aihot.news/story/bca5db53-0103-4fbd-85c6-05d34c5deb4f"},
                     "sourceCount": 10,
                 },
                 {
@@ -321,8 +321,11 @@ def test_freeze_from_other_run_is_not_reused(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("links", "expected"),
     [
-        ({"story": "https://aihot.virxact.com/story/abc-123"}, "abc-123"),
-        ({"aihot": "https://aihot.virxact.com/items/cmt1"}, ""),
+        ({"story": "https://aihot.news/story/abc-123"}, "abc-123"),
+        ({"aihot": "https://aihot.news/items/cmt1"}, ""),
+        # The retired upstream host still appears in frozen payloads of older runs.
+        ({"story": "https://aihot.virxact.com/story/legacy-42"}, "legacy-42"),
+        ({"aihot": "https://aihot.virxact.com/items/cmt-legacy"}, ""),
         ({}, ""),
     ],
 )
@@ -530,7 +533,7 @@ def test_reason_only_item_never_carries_public_summary(tmp_path: Path) -> None:
         "id": "cmt-reason",
         "title": "只有推荐理由的条目",
         "reason": "上游编辑认为该推理调度变化值得关注，推荐理由不是原文摘要。",
-        "links": {"aihot": "https://aihot.virxact.com/items/cmt-reason", "original": "https://example.com/reason"},
+        "links": {"aihot": "https://aihot.news/items/cmt-reason", "original": "https://example.com/reason"},
     }
     http = FakeHttp(
         lane_responses(

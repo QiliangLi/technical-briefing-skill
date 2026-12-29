@@ -22,7 +22,7 @@ from typing import Mapping
 FORBIDDEN_PUBLIC_TRACE_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("AI HOT", re.compile(r"\bai\s*hot\b", re.IGNORECASE)),
     ("AIHOT", re.compile(r"\baihot\b", re.IGNORECASE)),
-    ("aihot.virxact.com", re.compile(r"aihot\s*\.\s*virxact\s*\.\s*com", re.IGNORECASE)),
+    ("aihot.virxact.com / aihot.news", re.compile(r"aihot\s*\.\s*(?:virxact\s*\.\s*com|news)", re.IGNORECASE)),
     ("links.aihot", re.compile(r"links\s*\.\s*aihot", re.IGNORECASE)),
     ("upstream_provider", re.compile(r"upstream_provider", re.IGNORECASE)),
     ("discovery_source=AI HOT", re.compile(r"discovery_source", re.IGNORECASE)),

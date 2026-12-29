@@ -25,7 +25,7 @@ from .config import ConfigBundle
 from .freshness import published_age_days
 from .radar_taxonomy import classify_radar_category
 from .reader_writing_contract import text_contains_chinese
-from .utils import canonicalize_url, content_hash, read_json, stable_hash, write_json
+from .utils import canonicalize_url, content_hash, is_aihot_upstream_host, read_json, stable_hash, write_json
 
 RADAR_DIRECT_COPY_VERSION = 1
 RADAR_TAXONOMY_VERSION = 1
@@ -342,7 +342,7 @@ def _public_url_error(url: str) -> str | None:
     host = (parsed.hostname or "").lower()
     if parsed.scheme not in {"http", "https"} or not host:
         return "not an absolute http(s) URL"
-    if host == "aihot.virxact.com" or host.endswith(".aihot.virxact.com"):
+    if is_aihot_upstream_host(host):
         return "upstream discovery URL"
     path = (parsed.path or "").strip("/")
     query = (parsed.query or "").strip()

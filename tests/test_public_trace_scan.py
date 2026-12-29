@@ -23,6 +23,7 @@ def test_scan_flags_every_forbidden_upstream_trace(tmp_path: Path) -> None:
         "brand": _write(tmp_path / "a.html", "<p>powered by AI HOT</p>"),
         "compact": _write(tmp_path / "b.json", '{"note": "via AIHOT"}'),
         "domain": _write(tmp_path / "c.json", '{"url": "https://aihot.virxact.com/items/x"}'),
+        "domain_new": _write(tmp_path / "c2.json", '{"url": "https://aihot.news/items/x"}'),
         "links": _write(tmp_path / "d.json", '{"links": {"links.aihot": "x"}}'),
         "provider": _write(tmp_path / "e.json", '{"upstream_provider": "aihot"}'),
         "discovery": _write(tmp_path / "f.json", '{"discovery_source": "AI HOT"}'),
@@ -31,7 +32,10 @@ def test_scan_flags_every_forbidden_upstream_trace(tmp_path: Path) -> None:
     joined = "\n".join(errors)
     for label in dirty:
         assert label in joined
-    assert len(errors) >= 6
+    assert len(errors) >= 7
+    # Both the current and the retired upstream host are flagged by the domain pattern.
+    assert "domain_new: public artifact exposes upstream trace 'aihot.virxact.com / aihot.news'" in errors
+    assert "domain: public artifact exposes upstream trace 'aihot.virxact.com / aihot.news'" in errors
 
 
 def test_scan_passes_clean_public_artifacts(tmp_path: Path) -> None:

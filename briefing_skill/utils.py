@@ -185,6 +185,18 @@ def source_url_is_resolved(url: str | None) -> bool:
     return bool(source_identity_key(canonical))
 
 
+# Hosts of the invisible AI HOT discovery upstream. The service moved from
+# aihot.virxact.com to aihot.news (2026-12-29); the retired host stays listed so a
+# cached or archived upstream link can never reach a public artifact.
+AIHOT_UPSTREAM_HOSTS = ("aihot.news", "aihot.virxact.com")
+
+
+def is_aihot_upstream_host(hostname: str | None) -> bool:
+    """Return whether a hostname is the AI HOT upstream or one of its subdomains."""
+    host = (hostname or "").strip().lower().rstrip(".")
+    return any(host == upstream or host.endswith("." + upstream) for upstream in AIHOT_UPSTREAM_HOSTS)
+
+
 def normalize_text(text: str | None) -> str:
     value = unicodedata.normalize("NFKC", text or "").lower()
     value = re.sub(r"\s+", " ", value)
