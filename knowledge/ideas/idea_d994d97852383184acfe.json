@@ -256,6 +256,22 @@
         "https://arxiv.org/abs/2612.40502v1"
       ],
       "reason": "KVBits用离线训练的线性编解码器把每token全层KV压成2KB共享码并在压缩域直接做注意（融合Triton kernel对int4码本注意、不解回bf16、每层只读全码3/8环形切片）：Qwen3-4B的LongBench保留bf16的99.32%、叠加SnapKV达144x仍保留99.37%、24GB L4可服务64路32k并发，若用于跨域搬运每token传输字节约从147KB降到2KB（约73倍）；同时给'压缩率-编解码开销-链路时延'权衡补上在线回本约束——编解码器约3100 token后才回本、prefill时延与bf16持平、跨域传输路径未有实测。"
+    },
+    {
+      "item_id": "ea27f6e88ed77c685be342a4",
+      "issue_date": "2026-12-29",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.36649v1"
+      ],
+      "reason": "EviCastKV免训练地按查询为多模态KV cache做证据选择：用prompt条件化需求加值敏感跨模态覆盖条目、以共享容量事务在固定字节预算内打包并保持位置，另一配置量化共享源存储并逐层重建K/V，匹配容量下COCO CIDEr由107.84升到111.48、初始K/V从FullKV 301.50 MiB降到41.14 MiB；按其项目判断，'先压缩再传'可参照其匹配容量口径估算传输字节与时延收益，为待传字节旋钮新增按查询字节预算档；边界是统计上仅PrefixKV增益确立、单机eager测量未证serving吞吐，逐层重建成本需接收端按完整请求口径自行验证，无WAN数据。"
+    },
+    {
+      "item_id": "fd655ae0faaf875e75a081b3",
+      "issue_date": "2026-12-29",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.35534v1"
+      ],
+      "reason": "SpecZip按方差配bit（PCA加reverse water-filling、capture只跑一次目标模型、GPU写定长码）把drafter训练缓存压16倍放进单节点、接受长度保留99-101%，读取带宽从3.26 GB/s降到0.225 GB/s解除存储带宽限制、训练吞吐高1.95-3.25倍、vLLM解码加速2.27-3.51倍；其项目相关性明确'解压须在接收端GPU上离开关键路径、CPU解压会令压缩反而变慢'，把接收端解压放置补成跨域传输的编解码开销约束；边界是均摊bit方法64倍掉到61.38%、压缩对象是训练缓存而非服务KV cache，无WAN数据。"
     }
   ],
   "evidence_against": [],
@@ -296,7 +312,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-08-02",
-  "last_updated_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-29",
   "decision_log": [
     {
       "event_id": "idea_decision_cbe7507728f18fb83733",
@@ -526,6 +542,18 @@
       "reason": "新增KVBits压缩域注意证据：待传KV字节的压缩档位再降一档（每token约147KB至2KB、约73倍，且编解码后可直接在压缩域做注意而无需解回），长上下文精度保留99%以上、单张24GB卡可服务64路32k并发；其'编解码器约3100 token后才回本'把每次传输的在线编码回本期引入压缩-调度权衡，跨域传输路径仍无实测，状态保持observing。",
       "evidence_item_ids": [
         "70ea93ef1eda9e8da024862c"
+      ]
+    },
+    {
+      "event_id": "idea_decision_e0c016255ee095e1e7fb",
+      "issue_date": "2026-12-29",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增两条载荷压缩证据：EviCastKV按查询在固定字节预算内打包多模态KV（初始K/V从301.50降到41.14 MiB、匹配容量COCO CIDEr 107.84升到111.48），为'先压缩再传'的字节估算补上匹配容量口径；SpecZip按方差配bit把drafter训练缓存压16倍、接受长度保留99-101%并解除存储带宽限制，同时把'解压须在接收端GPU离开关键路径否则CPU解压反而更慢'补成接收端解压成本约束；两者均无WAN实测，状态保持observing。",
+      "evidence_item_ids": [
+        "ea27f6e88ed77c685be342a4",
+        "fd655ae0faaf875e75a081b3"
       ]
     }
   ]

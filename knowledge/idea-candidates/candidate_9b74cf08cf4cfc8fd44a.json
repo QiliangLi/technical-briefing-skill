@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_9b74cf08cf4cfc8fd44a",
+  "identity": {
+    "problem_key": "compressed_kv_transfer_decompression_on_critical_path",
+    "mechanism_key": "pca_variance_bit_allocation_receiver_gpu_offpath_decompression",
+    "target_key": "cross_region_kv_transfer_decompression_placement"
+  },
+  "idea_type": "solution_concept",
+  "title": "跨域KV载荷按方差给主成分配bit、解压落到接收端GPU关键路径外：CPU解压让压缩传输反噬端到端时延",
+  "problem": "跨域搬运压缩KV时字节量的节省不一定兑现成端到端时延：解压若落在接收端关键路径上（尤其CPU解压），压缩传输反而比传原始缓存更慢；同时按均摊bit的高倍率压缩会崩，均摊bit方法在64倍下接受长度掉到61.38%，压得越深质量失守越快。",
+  "hypothesis": "若跨域KV传输载荷用按方差给主成分配bit的格式（PCA旋转加reverse water-filling，GPU写定长码）压缩，并把解压放到接收端GPU、离开传输与prefill关键路径，则16倍级压缩下质量或接受长度保持在99%以上、接收侧读取带宽下降一个数量级以上；同一载荷若由CPU解压，端到端时延将劣于不压缩直传。",
+  "mechanism": "对缓存做一次目标模型capture，PCA把表示旋到主成分基上，按各成分方差用reverse water-filling分配bit，GPU写出定长码；定长码使解压成为接收端GPU上的廉价规则操作，可调度到传输/prefill关键路径之外而不是落在CPU上。落到跨域KV传输：发送端按方差配bit压成定长码载荷，接收端GPU在关键路径外解压或与驻留格式转换重叠。",
+  "target": "跨域KV传输链路的压缩载荷格式与接收端解压放置（GPU还是CPU、关键路径内外）。",
+  "expected_effect": "原始记录在16倍下读取带宽从3.26GB/s降到0.225GB/s、吞吐提升1.95–3.25倍、vLLM解码加速2.27–3.51倍、接受长度保留99–101%；据此预期跨域KV载荷同倍率压缩后传输字节约降16倍，接收端GPU关键路径外解压使端到端时延不劣于原样直传，而CPU解压路径劣于原样直传。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-29",
+    "rationale": "单条已发布记录同时给出具体问题（压缩传输的字节收益被关键路径解压吞噬、均摊bit高倍率失守）、可解释机制（按方差给主成分配bit加GPU定长码、解压落到接收端GPU关键路径外）、目标对象（跨域KV传输载荷与接收端解压放置）与可检验效应（16倍下带宽、吞吐、解码与接受长度的量化），并在project_relevance中明确该结论适用于KVCache跨域传输设计。"
+  },
+  "evidence": [
+    {
+      "item_id": "fd655ae0faaf875e75a081b3",
+      "issue_date": "2026-12-29",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.35534v1"
+      ],
+      "reason": "SpecZip给出按方差配bit（PCA加reverse water-filling）把缓存压成16倍定长码的量化结果：读取带宽从3.26GB/s降到0.225GB/s、训练吞吐高1.95–3.25倍、vLLM解码加速2.27–3.51倍、接受长度保留99–101%；并在project_relevance中明确\"解压须在接收端GPU上离开关键路径、CPU解压会令压缩反而变慢\"的结论可用于KVCache跨域传输设计，直接支撑跨域KV传输载荷的方差配bit格式与接收端解压放置机制。",
+      "independence_group": "arxiv:2611.35534"
+    }
+  ],
+  "evidence_item_ids": [
+    "fd655ae0faaf875e75a081b3"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.35534v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.35534"
+  ],
+  "unknowns": [
+    "压缩对象是drafter训练缓存而非服务KV cache，方差结构是否迁移到跨域KV载荷未验证（记录boundary明示）",
+    "跨域链路端到端未实测：发送端编码耗时、接收端GPU解压与prefill重叠的实际收益未知",
+    "PCA基与方差表按capture一次冻结，长驻会话KV分布漂移后的重capture频率未测",
+    "均摊bit方法在64倍崩到61.38%，可运行倍率窗口（16倍附近）之外的行为未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单一长上下文模型（如Qwen3-4B）上对跨域会话KV缓存做一次capture，用PCA加reverse water-filling按方差配bit压成16倍定长码载荷，仿真WAN链路传输；接收端分别以GPU关键路径外解压与CPU解压两种放置落地，对比bf16原样直传。",
+    "inputs": [
+      "长上下文跨域会话KV缓存与请求轨迹",
+      "WAN带宽与时延矩阵",
+      "接收端GPU与CPU两套解压实现"
+    ],
+    "baselines": [
+      "bf16原样直传",
+      "同倍率均摊bit压缩载荷",
+      "CPU解压的压缩直传"
+    ],
+    "metrics": [
+      "每token传输字节",
+      "接收侧读取与解压带宽及其在关键路径上的时延",
+      "端到端TTFT与解码吞吐",
+      "接受长度或任务质量保留率"
+    ],
+    "support_criteria": [
+      "16倍级压缩下接受长度或任务质量保留在99%以上",
+      "GPU关键路径外解压的端到端时延不劣于bf16直传且显著优于CPU解压路径"
+    ],
+    "reject_criteria": [
+      "CPU解压或GPU在路径解压使压缩直传的端到端时延劣于bf16直传",
+      "16倍级下质量保留跌破可用阈值"
+    ],
+    "limitations": [
+      "原始证据来自drafter训练缓存压缩而非服务KV cache",
+      "仅单一独立来源组（arXiv单篇），跨域路径未有实测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选：仅单一独立来源组（arXiv 2611.35534），且压缩对象是drafter训练缓存而非服务KV cache，跨域端到端与解压放置未有实测，按惯例记deferred，待独立证据或人工晋升任务处理。",
+  "related_candidate_ids": [
+    "candidate_5238e640881325a76f17",
+    "candidate_726b07dbca622b39bd2a",
+    "candidate_e5563020923e9d940d63",
+    "candidate_b27db6db2e24129c59fb"
+  ],
+  "related_idea_ids": [
+    "idea_d994d97852383184acfe",
+    "idea_ccd7c31638762666a2c6"
+  ],
+  "first_seen_issue": "2026-12-29",
+  "last_updated_issue": "2026-12-29",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_d7c99379634be97fc6ac",
+      "issue_date": "2026-12-29",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：方差配bit载荷加接收端GPU离路径解压的跨域传输机制完整，与压缩域免解压直读、传输/驻留格式解耦、逐层逐头配额规划等既有身份含义不同，但仅单一独立来源组且压缩对象非服务KV，记deferred。",
+      "evidence_item_ids": [
+        "fd655ae0faaf875e75a081b3"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

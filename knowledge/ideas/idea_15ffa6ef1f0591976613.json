@@ -96,6 +96,14 @@
         "https://arxiv.org/abs/2612.16084v1"
       ],
       "reason": "APRO-MoE在真实单节点平台补充『嵌套精度+SSD按需补取』分支的系统实测：每个专家常驻可执行的Q4低精度基、精度升级才读SSD并复用Q4索引少读39.13%数据、按门控权重累积值选专家升精度、按频率定GPU或CPU放置，Qwen3.5-122B与397B上prefill吞吐达最快基线的10.04至20.94倍、解码为llama.cpp的2.12至2.62倍、MMLU损失控制在0.28个百分点（inferred：与SSD-LLaMA专家流水线、Tideway统一池同属慢速层容量兜底机理，但把换入粒度从整权重块细化为精度增量、把SSD读量与精度需求绑定；仅单节点单GPU、收益依赖Gen5级SSD带宽、无集群数据）。"
+    },
+    {
+      "item_id": "616885756e47de8156fe36f5",
+      "issue_date": "2026-12-29",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.32038v1"
+      ],
+      "reason": "FlashUVM在GH200超级芯片上补充『主机内存作慢速层』分支的真实硬件实测：传统UVM缺页路径只能用NVLink-C2C不足10%带宽，把权重与KV cache注册为持久pinned内存后备、预建DMA映射与GPU页表并预分配HBM槽位后，稳态解码互联带宽149.4 GB/s（对照gpu_ext 48.3、ObservUVM 35.0），对应用托管的FineMoE TPOT平均降20.5%；与SSD-LLaMA/Tideway/APRO-MoE同属容量墙分层驻留机理但慢速层为主机内存、瓶颈在缺页路径而非介质带宽（属跨记录推断inferred）；仅单一GH200、vLLM 0.16与四个MoE模型，摘要级44.4%平均降幅口径无法复核。"
     }
   ],
   "evidence_against": [],
@@ -109,7 +117,8 @@
     "统一池加跨层去重加阶段化布局（Tideway）相对SSD专家流水线（SSD-LLaMA）的增量收益未拆解：Tideway逐项最快基线身份未披露、无功耗数据、仅单卡RTX 5090与三个MoE模型，记录未给绝对解码token/s，两相位收益（TTFT平均2.40倍、TPOT约1.61倍）能否外推到万亿级模型未知",
     "GPU发起的CPU专家交接与单XPU graph路径仅单平台单模型验证（Intel B60），其一致性修复与任务级能耗收益（16.7J→12.4J）能否外推到其他CPU–GPU混合推理栈与更大模型未知",
     "Myla的几何平均加速1.35倍与每美元吞吐3.2倍为摘要级声明、逐系统主评测设置未公开，其对统一池分层（Tideway）或SSD专家流水线（SSD-LLaMA）基线的相对位置未知，且仅覆盖老旧平台batch-one本地推理",
-    "嵌套精度卸载的SSD读放大与Gen5级带宽依赖在多卡并发与集群下的保持率未测，APRO-MoE的10.04至20.94倍prefill加速为单节点单GPU且逐项最快基线口径未披露"
+    "嵌套精度卸载的SSD读放大与Gen5级带宽依赖在多卡并发与集群下的保持率未测，APRO-MoE的10.04至20.94倍prefill加速为单节点单GPU且逐项最快基线口径未披露",
+    "超级芯片UVM快路径（FlashUVM稳态解码互联带宽149.4 GB/s）仅单一GH200、vLLM 0.16与四个MoE模型验证，摘要级44.4%平均降幅口径无法复核，向多卡集群与更大模型的保持率未知"
   ],
   "validation_plan": {
     "mode": "prototype",
@@ -147,7 +156,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-08-11",
-  "last_updated_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-29",
   "decision_log": [
     {
       "event_id": "idea_decision_b61e77e3d02da265f95a",
@@ -217,6 +226,17 @@
       "reason": "新增APRO-MoE作为MoE专家权重容量墙在单节点本地服务上的『嵌套精度+SSD按需补取』分支实测：Q4基常驻可执行、精度升级才读SSD且复用Q4索引少读39.13%数据，prefill较最快基线10.04至20.94倍、解码较llama.cpp 2.12至2.62倍、MMLU损失0.28个百分点；与SSD-LLaMA专家流水线、Tideway统一池同属分层驻留机理但把慢速层读量细化到精度增量（属跨记录推断inferred）；状态保持observing，仅单节点单GPU、依赖Gen5级SSD带宽、无集群数据。",
       "evidence_item_ids": [
         "12ad5ed87ea9f94202fc8e9c"
+      ]
+    },
+    {
+      "event_id": "idea_decision_4c8d7f99237c963e5e21",
+      "issue_date": "2026-12-29",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增FlashUVM作为容量墙分层驻留机理在GH200超级芯片上的『主机内存慢速层+缺页路径重构』分支实测：持久pinned注册加预建DMA映射使稳态解码互联带宽149.4 GB/s（对照48.3/35.0）、FineMoE TPOT平均降20.5%，说明标称C2C带宽要靠软件缺页路径兑现（属跨记录推断inferred）；状态保持observing，仅单节点单引擎与四个MoE模型验证。",
+      "evidence_item_ids": [
+        "616885756e47de8156fe36f5"
       ]
     }
   ]

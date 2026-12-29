@@ -451,10 +451,17 @@ def test_renderer_adapter_style_tables_and_vendored_cytoscape():
 # judgement cites one (the DRA item); both issues carry four
 # agent_acceleration items, so the lens kept its twelve items but lost one
 # judgement node and two supports_judgement edges, (20, 21) → (19, 19), while
-# structure and evolution stayed put.
+# structure and evolution stayed put. The 2026-12-29 materialization (window
+# 2026-12-25/28/29) swapped the 2026-12-23 issue, whose four
+# agent_acceleration items no judgement cites, for the 2026-12-29 issue, which
+# also carries four agent_acceleration items and whose three judgements
+# include two that cite one each (the planner-without-tools intent contract
+# and the recovery-hint refusal bypass), so the lens kept its twelve items
+# but gained two judgement nodes and two supports_judgement edges,
+# (19, 19) → (21, 21), while structure and evolution stayed put.
 LENS_REPRO = {
     "topic": "agent_acceleration",
-    "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (19, 19)},
+    "counts": {"structure": (5, 4), "evolution": (20, 28), "judgements": (21, 21)},
 }
 
 
@@ -630,14 +637,14 @@ def test_lens_layout_is_deterministic_and_has_no_coordinate_voids():
     # as of 2026-12-14 (level with cross_region at range=all), 12480
     # as of 2026-12-15, 12800 as of 2026-12-17, 13120 as of 2026-12-19,
     # 13440 as of 2026-12-21, 13760 as of 2026-12-23, 14080 as of
-    # 2026-12-25 and 14400 as of 2026-12-28 (still level with cross_region:
-    # 224 and 201 evolution nodes); 15040 leaves headroom for two more
-    # issues at that pace (320 per issue — four items plus the issue node,
-    # one 64px lane each) while still catching global-index leakage (a
-    # leaked whole-graph row index would sit far above 100k units), so
-    # re-calibrate the cap with its reasoning at the next materialization if
-    # it grows again.
-    assert output["maxAbs"] < 15040, output["maxAbs"]
+    # 2026-12-25 and 14400 as of 2026-12-28, then 14720 as of 2026-12-29
+    # (still level with cross_region: 229 and 204 evolution nodes); 15680
+    # leaves headroom for three more issues at that pace (320 per issue —
+    # four items plus the issue node, one 64px lane each) while still
+    # catching global-index leakage (a leaked whole-graph row index would sit
+    # far above 100k units), so re-calibrate the cap with its reasoning at
+    # the next materialization if it grows again.
+    assert output["maxAbs"] < 15680, output["maxAbs"]
     assert output["violations"] == [], output["violations"]
 
 
@@ -677,6 +684,7 @@ def test_lens_layout_reports_honest_empty_states():
     rows = {(row["topic"], row["lens"]): row for row in output}
     for key in [
         ("dpu_inline", "judgements"),
+        ("accelerator_io_datapath", "evolution"),
     ]:
         assert rows[key]["empty"] is True, key
         assert rows[key]["viewport"] is False, key
@@ -739,7 +747,17 @@ def test_lens_layout_reports_honest_empty_states():
     # and its three judgements cite agent_acceleration, tpn and
     # frontier_exploration items but no dpu_inline or storage_media item
     # (the 2026-12-25 judgement that cites the Dusa storage_media item is
-    # still in the window).
+    # still in the window). The 2026-12-29 materialization moved the window
+    # to 2026-12-25/28/29, dropping the 2026-12-23 issue: it carried the
+    # latest accelerator_io_datapath item (GDS 1.20) and the latest
+    # memory_dsa item, so accelerator_io_datapath's evolution lens is empty
+    # again (memory_dsa's too, which is not probed here). The 2026-12-29
+    # issue published agent_acceleration, frontier_exploration,
+    # ai_chip_accelerator, tpn and cross_region items, and its three
+    # judgements cite only agent_acceleration and frontier_exploration items,
+    # so every other probed state is unchanged: ai_infra_horizontal and
+    # storage_media keep their populated lenses through the 2026-12-25 issue
+    # and tpn through the 2026-12-28 issue.
     for key in [
         ("agent_acceleration", "evolution"),
         ("kv_management", "evolution"),
@@ -747,7 +765,6 @@ def test_lens_layout_reports_honest_empty_states():
         ("tpn", "judgements"),
         ("ai_infra_horizontal", "evolution"),
         ("ai_infra_horizontal", "judgements"),
-        ("accelerator_io_datapath", "evolution"),
         ("storage_media", "evolution"),
         ("storage_media", "judgements"),
         ("dpu_inline", "evolution"),
