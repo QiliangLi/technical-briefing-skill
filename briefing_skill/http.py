@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import math
 import time
+from collections.abc import Callable
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -93,15 +94,43 @@ class HttpClient:
     def close(self) -> None:
         self.client.close()
 
-    def get(self, url: str, *, headers: dict[str, str] | None = None, params: dict[str, Any] | None = None, retries: int = 3) -> Any:
+    def get(
+        self,
+        url: str,
+        *,
+        headers: dict[str, str] | None = None,
+        params: dict[str, Any] | None = None,
+        retries: int = 3,
+        before_request: Callable[[], None] | None = None,
+        no_retry_statuses: tuple[int, ...] = (),
+    ) -> Any:
+        """GET with 429/5xx retries.
+
+        ``before_request`` runs immediately before every attempt, retries
+        included, so a caller can account for each request it really sends.
+        ``no_retry_statuses`` lists retryable-looking statuses that must be
+        handed back on the first answer instead of being retried (AI HOT
+        answers 566/567 while an address is over its hourly quota).
+        """
         if retries < 1:
             raise ValueError("retries must be at least 1")
         if self.transport == "requests":
-            return self._get_requests(url, headers=headers, params=params, retries=retries)
+            return self._get_requests(
+                url,
+                headers=headers,
+                params=params,
+                retries=retries,
+                before_request=before_request,
+                no_retry_statuses=no_retry_statuses,
+            )
         for attempt in range(retries):
             try:
+                if before_request is not None:
+                    before_request()
                 response = self.client.get(url, headers=headers, params=params)
-                retryable = response.status_code == 429 or response.status_code >= 500
+                retryable = (
+                    response.status_code == 429 or response.status_code >= 500
+                ) and response.status_code not in no_retry_statuses
                 if retryable and attempt + 1 < retries:
                     fallback = 5.0 if response.status_code == 429 else float(2**attempt)
                     time.sleep(retry_after_seconds(response.headers.get("Retry-After"), fallback=fallback))
@@ -120,11 +149,24 @@ class HttpClient:
                 raise HttpRetryError(url=url, attempts=retries, cause=exc) from exc
         raise HttpRetryError(url=url, attempts=retries)
 
-    def _get_requests(self, url: str, *, headers: dict[str, str] | None, params: dict[str, Any] | None, retries: int):
+    def _get_requests(
+        self,
+        url: str,
+        *,
+        headers: dict[str, str] | None,
+        params: dict[str, Any] | None,
+        retries: int,
+        before_request: Callable[[], None] | None = None,
+        no_retry_statuses: tuple[int, ...] = (),
+    ):
         for attempt in range(retries):
             try:
+                if before_request is not None:
+                    before_request()
                 response = self.client.get(url, headers=headers, params=params, timeout=self.timeout)
-                retryable = response.status_code == 429 or response.status_code >= 500
+                retryable = (
+                    response.status_code == 429 or response.status_code >= 500
+                ) and response.status_code not in no_retry_statuses
                 if retryable and attempt + 1 < retries:
                     fallback = 5.0 if response.status_code == 429 else float(2**attempt)
                     time.sleep(retry_after_seconds(response.headers.get("Retry-After"), fallback=fallback))

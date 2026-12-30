@@ -289,6 +289,7 @@ AI HOT是隐形上游编辑与发现服务，接入四条栏目lane：
 
 - 每个run把全部lane响应冻结在`workspace/runs/<run_id>/source-cache/aihot/freeze.json`，resume/重渲染只读冻结数据，绝不重新请求上游；
 - ETag 304从跨运行响应缓存物化内容，新run不会因为上游未变化而拿到空Radar；
+- 上游按每IP每小时150次限流（API、RSS、Markdown共用），超限的本机地址被封1小时；lane计划约170个请求，所以采集器自己按滚动小时记账并限速（`config/sources.yaml`的`rate_limit`），selected/daily/hot排最前，超出预算的lane等窗口释放后再采。AI HOT采集因此约需1小时（通常被YeeKal的采集时长盖住），freeze里超出预算的lane其`retrieved_at`会比前面的晚约1小时，属预期。采集进行中不要从本机手工探测AI HOT；补采一律经过采集器（它会自动等待），不要绕过它批量请求；
 - 每条lane观察都写入内部`radar_upstream_records`台账（provider、item/story ID、内容hash、原始payload、是否采用与原因），该台账永不进入归档或Pages；
 - AI HOT对Agent语义加速、Coding Agent、KVCache/Prefill-Decode、AI芯片与跨域Cache等方向提高查询优先级。
 

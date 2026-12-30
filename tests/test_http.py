@@ -135,6 +135,84 @@ def test_requests_transport_returns_success_and_wraps_transport_errors(monkeypat
     assert sleeps == [1.0]
 
 
+def test_before_request_runs_before_every_attempt_including_retries(monkeypatch):
+    attempts = []
+    hooks = []
+    monkeypatch.setattr("briefing_skill.http.time.sleep", lambda _: None)
+
+    def handler(request):
+        attempts.append(request)
+        return httpx.Response(429, headers={"Retry-After": "1"}, request=request)
+
+    client = _client(handler)
+    try:
+        with pytest.raises(HttpRetryError):
+            client.get("https://example.com/limited", retries=3, before_request=lambda: hooks.append(1))
+    finally:
+        client.close()
+
+    assert len(attempts) == 3
+    assert len(hooks) == 3
+
+
+def test_before_request_can_refuse_to_send(monkeypatch):
+    def refused():
+        raise RuntimeError("quota exhausted")
+
+    client = _client(lambda request: httpx.Response(200, request=request))
+    try:
+        with pytest.raises(RuntimeError, match="quota exhausted"):
+            client.get("https://example.com/limited", retries=3, before_request=refused)
+    finally:
+        client.close()
+
+
+def test_no_retry_statuses_hands_back_the_first_answer(monkeypatch):
+    attempts = []
+    sleeps = []
+    monkeypatch.setattr("briefing_skill.http.time.sleep", sleeps.append)
+
+    def handler(request):
+        attempts.append(request)
+        return httpx.Response(567, request=request)
+
+    client = _client(handler)
+    try:
+        response = client.get(
+            "https://aihot.news/api/v1/items",
+            retries=3,
+            no_retry_statuses=(566, 567),
+        )
+    finally:
+        client.close()
+
+    assert response.status_code == 567
+    assert len(attempts) == 1
+    assert sleeps == []
+
+
+def test_requests_transport_honours_before_request_and_no_retry_statuses():
+    from briefing_skill.http import HttpClient
+
+    hooks = []
+    session = _FakeRequestsSession([_FakeRequestsResponse(567)])
+    client = HttpClient(transport="requests")
+    client.client = session
+    try:
+        response = client.get(
+            "https://example.com/limited",
+            retries=3,
+            before_request=lambda: hooks.append(1),
+            no_retry_statuses=(566, 567),
+        )
+    finally:
+        client.close()
+
+    assert response.status_code == 567
+    assert len(session.calls) == 1
+    assert hooks == [1]
+
+
 def test_unknown_transport_is_rejected():
     from briefing_skill.http import HttpClient
 

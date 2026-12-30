@@ -30,8 +30,13 @@ AI Hot 是不可见的上游编辑与发现服务：
 传输与配额：
 
 - 接口只返回压缩内容：请求不带 `Accept-Encoding: gzip`/`br` 会得到 406 `compression_required`。`HttpClient`（httpx）默认带 gzip，手工探测时 curl 要加 `--compressed`；
-- 开放 API、RSS 与公开 Markdown 共用每 IP 每小时 150 次的配额，每分钟约 60 次以上回 429，超配额暂停 1 小时；
-- 本项目的 lane 计划共 173 个请求（1 selected + 159 个 `mode=all` 关键词 lane，其中 38 个带 `category=paper` 子通道 + daily + hot），在采集开始的一分钟内全部发出，所以每期排在末尾的 lane 都会被限流（2026-12-09 期 23 个、2026-12-27 期 11 个），失败状态随 freeze 保留。把 lane 计划压到配额以内是待定的配置决策。
+- 开放 API、RSS 与公开 Markdown 共用每 IP 每小时 150 次的配额（上游 OpenAPI 与 `/api/v1/agent` 的说明，2026-12-30 复核），每分钟约 60 次以上回 429（带 `Retry-After`），超配额的本机地址被暂停访问 1 小时（566/567，无 `Retry-After`）；
+- 本项目的 lane 计划共 173 个请求（1 selected + 130 个 `mode=all` 关键词 lane + 40 个 `category=paper` 子通道 + daily + hot，2026-12-30 按现行配置点数），超过一小时配额，所以采集器在客户端镜像这份配额（`config/sources.yaml` 的 `rate_limit`，设计记录见 `docs/history/designs/2026-12-30-aihot-hourly-request-budget.md`）：
+  - 执行顺序是 selected → daily → hot → 关键词 lane（按配置专题顺序）。系统 lane 直接喂雷达，无论后面的计划怎样都在第一小时的预算内；
+  - 每个实际发出的请求（含重试与 304 重取）都按滚动小时记账，持久化在 `source_state` 的 `aihot:request_log`（只保留最近一小时的发送时间戳与封禁截止时间），预算属于本机地址而不是 run：同一小时内的补采、resume 共用；每小时只用 `hourly_request_limit - hourly_reserve` 个名额，余量留给不经过采集器的手工探测；每分钟不超过 `per_minute_limit`；
+  - 超出预算的 lane 等最早的请求满一小时后再发，累计等待不超过 `overflow_wait_minutes`。按默认值 AI HOT 的采集约需 62 分钟（145 个请求按 55/分钟约 2.6 分钟发完，其余 28 个等窗口释放），而不是以前一分钟内发完、末尾 20 个左右 lane 失败并把本机地址封 1 小时。采集阶段的总时长仍由最慢的来源决定（YeeKal 通常 75–99 分钟）；
+  - 等待会超过允许时长时，剩余 lane 记 `AIHotQuotaExceeded: … (lane not attempted)`，不再发请求；上游回 566/567 时不重试，记 `blocked_until`，当前 lane 记 `AIHotQuotaBlocked: upstream HTTP 567…`，剩余 lane 同样记「lane not attempted」，同一小时内之后的采集在封禁解除前也不再发请求；
+  - 手工探测与补采同样占这份配额：要补采就经过采集器（`AIHotCollector(...).collect()` 会自动等待），不要绕过它批量请求；curl 探测控制在余量以内。2026-12-29 期及之前的 run 里，freeze 末尾 lane 的 `HttpRetryError: … status=567` 是旧做法留下的，属历史状态。
 
 | Lane | 接口 | 用途 |
 |---|---|---|
@@ -40,14 +45,14 @@ AI Hot 是不可见的上游编辑与发现服务：
 | daily | `GET /api/v1/dailies/latest` | 补充遗漏条目（需 title+summary+original 三要素） |
 | hot | `GET /api/v1/hot-topics` | 热点权重与 story 身份；无单条摘要不产出卡片 |
 
-配置见 `config/sources.yaml`（`hot_topics_enabled` / `daily_enabled` 可独立关闭）。
+配置见 `config/sources.yaml`（`hot_topics_enabled` / `daily_enabled` 可独立关闭；`rate_limit` 是上面的小时预算）。执行顺序为 selected → daily → hot → 关键词 lane。
 
 ## 冻结、缓存与幂等
 
 - 每个 run 的全部 lane 响应与 lane 计划 hash 一起冻结在 `workspace/runs/<run_id>/source-cache/aihot/freeze.json`；重复 collect 同一 run 时直接回放冻结数据，不再请求上游；
 - 冻结 run 不可变：lane 计划（配置查询变化）在冻结后发生变化的就地重采会直接报 stale-run 错误并要求新建 run——避免"新 freeze + 旧 raw_items"的 run 内状态分裂；
 - 单个 lane 失败只记录错误并继续（结果与错误状态一并冻结），已成功 lane 的结果不受影响；全部 lane 失败才视为 provider 级失败；内部台账写入失败同样不清空已采集结果，错误记入 freeze 的 `ledger_error` 字段；
-- 全部 lane 失败（provider 级失败）时采集器在冻结之前抛错退出：该 run 既没有 freeze 也没有台账行，之后对它重新采集 AI Hot 会联网重新拉取（见「失败与降级」的就地补采）；
+- 全部 lane 失败（provider 级失败）时采集器在冻结之前抛错退出：该 run 既没有 freeze 也没有台账行，之后对它重新采集 AI Hot 会联网重新拉取（见「失败与降级」的就地补采）；本机地址因超配额被封（第一个请求就回 566/567）时同样走这条路径，请求台账里的 `blocked_until` 会让之后的采集在封禁结束前不发请求；
 - 台账唯一身份为 `record_id`（绑定完整 lane key），同类型多条 query lane 命中同一 item 会各自留下审计行（存量库在 `Database.init()` 自动重建旧四列唯一约束）；
 - 跨运行响应体缓存在 SQLite `source_state.payload.body`；304 时回放缓存体，新 run 不会拿到空 Radar；旧缓存无响应体时强制重新拉取；
 - `radar_upstream_records` 台账按完整 lane key 记录每条观察（query/topic/direction、ETag、首次抓取时间、是否被采用、radar_id、决策原因），按 run 隔离、upsert 幂等，resume 不覆盖原始抓取身份。
@@ -84,10 +89,11 @@ AI Hot 是不可见的上游编辑与发现服务：
 ## 失败与降级
 
 - AI Hot API 失败：保留其他来源，Radar 允许减量，不得复制上一期内容填充，不得在渲染阶段联网补救；
+- freeze 里有 lane 带 `AIHotQuotaExceeded` / `AIHotQuotaBlocked` 错误：说明那一小时的配额（或上游封禁）没等到，系统 lane 已在最前面。要补这些 lane，过一小时后用与下一条「就地补采」相同的采集器调用重采——冻结 run 只回放不联网，所以只能对没有 freeze 的 run 这样补；有 freeze 的 run 需要按运维留档里的做法先备份 freeze、把带 error 的 lane 置空后让采集器按原 lane 计划重写 freeze；
 - 热点榜无法解析到单条摘要：只记录内部命中，不发布空摘要卡片，不使用 story digest 冒充单一来源摘要；
 - 上游摘要非中文或不完整：尝试其他栏目同一 item 的中文摘要，仍不可用则淘汰；
 - 上游更正/撤回：未发布的 run 重新 collect 产生新冻结版本；已发布归档不静默改写；
-- 上游整源失败后的就地补采（未发布、且没有 freeze 的 run）：修好上游或配置后只对 AI Hot 重新采集，不要用 `briefing.py collect --run`（它会把其他来源也重采一遍并混进新条目）。做法是 `AIHotCollector(config, db, HttpClient(), run_id=<run>, run_dir=<run 目录>).collect()`，再 `CollectionService.persist(run_id, items)`；采集器自己写 freeze 与台账，之后的 `advance` 会为新条目建候选、只对相关性缓存未命中的条目排任务。`collection.json` 不会随补采更新（它只记录当次全量采集的遥测）。已有 freeze 的 run 不能这样补：重采只回放冻结数据，lane 计划变了则报 stale-run 错误；
+- 上游整源失败后的就地补采（未发布、且没有 freeze 的 run）：修好上游或配置后只对 AI Hot 重新采集，不要用 `briefing.py collect --run`（它会把其他来源也重采一遍并混进新条目）。做法是 `AIHotCollector(config, db, HttpClient(), run_id=<run>, run_dir=<run 目录>).collect()`，再 `CollectionService.persist(run_id, items)`；采集器自己写 freeze 与台账，并按「传输与配额」里的小时预算发请求（同一小时内名额已用完时会等待，不会去撞上游的封禁），之后的 `advance` 会为新条目建候选、只对相关性缓存未命中的条目排任务。`collection.json` 不会随补采更新（它只记录当次全量采集的遥测）。已有 freeze 的 run 不能这样补：重采只回放冻结数据，lane 计划变了则报 stale-run 错误；
 - 归档与历史重写全部走临时目录原子替换：组装、校验、痕迹扫描全部通过后才一次性换入正式目录，失败时已发布目录字节不变；交换使用每次唯一的备份名，入口先恢复上一次被中断的 stale 备份，进程崩溃后不会丢失唯一可恢复副本；
 - 公开 URL 必须是具体的原始页面（绝对 http(s)、非上游域名、非站点根地址）。
 

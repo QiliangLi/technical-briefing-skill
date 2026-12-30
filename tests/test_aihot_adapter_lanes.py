@@ -52,7 +52,10 @@ class FakeHttp:
         self.responses = responses
         self.calls: list[tuple[str, dict]] = []
 
-    def get(self, url, *, params=None, headers=None, retries=3):
+    def get(self, url, *, params=None, headers=None, retries=3, before_request=None, no_retry_statuses=()):
+        # Mirrors HttpClient.get: the budget hook runs before every attempt.
+        if before_request is not None:
+            before_request()
         key = _request_key(url, params)
         self.calls.append((key, dict(headers or {})))
         value = self.responses[key]
@@ -240,14 +243,23 @@ def test_304_without_cached_body_forces_refetch(tmp_path: Path) -> None:
     }
 
     class TwoPhaseHttp(FakeHttp):
-        def get(self, url, *, params=None, headers=None, retries=3):
+        def get(self, url, *, params=None, headers=None, retries=3, before_request=None, no_retry_statuses=()):
             key = _request_key(url, params)
             if key == SELECTED_URL:
+                if before_request is not None:
+                    before_request()
                 self.calls.append((key, dict(headers or {})))
                 if headers:
                     return Response(status=304, headers={"ETag": "tag-legacy"})
                 return Response({"items": [fresh]}, headers={"ETag": "tag-new"})
-            return super().get(url, params=params, headers=headers, retries=retries)
+            return super().get(
+                url,
+                params=params,
+                headers=headers,
+                retries=retries,
+                before_request=before_request,
+                no_retry_statuses=no_retry_statuses,
+            )
 
     collector, db, _ = make_collector(TwoPhaseHttp(responses), tmp_path)
     db.upsert_source_state(f"aihot:{SELECTED_URL}", etag="tag-legacy", payload={"params": {}})
@@ -757,3 +769,247 @@ def test_ledger_status_sidecar_resolves_and_records_across_resume(tmp_path: Path
         db_module.Database.upsert_radar_upstream_records = original
     status = json.loads(status_path.read_text(encoding="utf-8"))
     assert "simulated ledger failure" in status["last_error"]
+
+
+# ---------------------------------------------------------------------------
+# Hourly request budget: the client-side mirror of AI HOT's per-address quota
+
+
+class FakeTime:
+    """Clock/sleep pair for the request budget: sleeping only advances the clock."""
+
+    def __init__(self, start: float = 1_800_000_000.0) -> None:
+        self.now = start
+        self.sleeps: list[float] = []
+
+    def time(self) -> float:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(float(seconds))
+        self.now += max(0.0, float(seconds))
+
+
+BUDGET_QUERIES = ["inference engine", "gpu cluster", "llm serving", "collective communication"]
+
+
+def _query_key(query: str) -> str:
+    return _request_key(
+        ENDPOINT, {"mode": "all", "window": "7d", "by": "timeline", "limit": 15, "q": query}
+    )
+
+
+def _lane_key(query: str) -> str:
+    return f"all:tpn:kv:{query}"
+
+
+def _budget_config(queries: list[str], rate_limit: dict | None) -> ConfigBundle:
+    source = {
+        "id": "aihot",
+        "type": "aihot",
+        "enabled": True,
+        "endpoint": ENDPOINT,
+        "api_base": API_BASE,
+        "window": "7d",
+        "base_selected_limit": 50,
+        "query_limits": {"medium": 15},
+        "hot_topics_enabled": True,
+        "daily_enabled": True,
+    }
+    if rate_limit is not None:
+        source["rate_limit"] = rate_limit
+    return ConfigBundle(
+        topics={
+            "topics": [
+                {
+                    "id": "tpn",
+                    "name": "TPN",
+                    "aihot_priority": "medium",
+                    "directions": [{"id": "kv", "aihot_queries": queries}],
+                }
+            ]
+        },
+        sources={"sources": [source]},
+        scoring={},
+        settings={},
+        email={},
+    )
+
+
+def _query_responses(queries: list[str], *, block_at: int | None = None) -> dict:
+    responses = lane_responses()
+    for index, query in enumerate(queries):
+        responses[_query_key(query)] = (
+            Response(status=567) if index == block_at else Response({"items": []})
+        )
+    return responses
+
+
+def _budget_collector(config, responses, tmp_path: Path, run_id: str):
+    http = FakeHttp(responses)
+    db = Database(tmp_path / "briefing.sqlite")
+    db.init()
+    run_dir = tmp_path / "runs" / run_id
+    run_dir.mkdir(parents=True, exist_ok=True)
+    db.create_run(run_id, "COLLECTING")
+    return AIHotCollector(config, db, http, run_id=run_id, run_dir=run_dir), http, db, run_dir
+
+
+def _lane_errors(run_dir: Path) -> dict[str, str]:
+    freeze = json.loads((run_dir / "source-cache" / "aihot" / "freeze.json").read_text())
+    return {key: str(value.get("error")) for key, value in freeze["lanes"].items() if value.get("error")}
+
+
+def test_lane_plan_puts_system_lanes_before_keyword_lanes(tmp_path: Path) -> None:
+    collector, _, _ = make_collector(FakeHttp({}), tmp_path)
+    assert [lane["key"] for lane in collector._planned_lanes()] == ["selected", "daily", "hot"]
+
+    keyword, http, _, _ = _budget_collector(_budget_config(BUDGET_QUERIES[:2], None), {}, tmp_path, "run-order")
+    plan = [lane["key"] for lane in keyword._planned_lanes()]
+    assert plan[:3] == ["selected", "daily", "hot"]
+    assert [key.split(":", 1)[0] for key in plan[3:]] == ["all", "all"]
+    assert http.calls == []  # planning never requests
+
+
+def test_lanes_beyond_hourly_budget_wait_for_the_rolling_hour_then_succeed(tmp_path, monkeypatch) -> None:
+    fake = FakeTime()
+    monkeypatch.setattr("briefing_skill.adapters.aihot.time", fake)
+    config = _budget_config(
+        BUDGET_QUERIES,
+        {"hourly_request_limit": 5, "hourly_reserve": 0, "per_minute_limit": 60, "overflow_wait_minutes": 65},
+    )
+    collector, http, db, run_dir = _budget_collector(config, _query_responses(BUDGET_QUERIES), tmp_path, "run-wait")
+
+    items = collector.collect()
+
+    # 3 system lanes + 4 keyword lanes against a budget of 5 per hour: two lanes
+    # had to wait for the oldest request to leave the rolling window.
+    assert _lane_errors(run_dir) == {}
+    assert len(http.calls) == 7
+    hour_waits = [seconds for seconds in fake.sleeps if seconds >= 3600]
+    assert len(hour_waits) == 1
+    assert fake.now >= FakeTime().now + 3600
+    # The persisted log only keeps the rolling hour, so the first five
+    # requests (now an hour old) are gone and the two waited ones remain.
+    log = db.get_source_state("aihot:request_log")["payload"]
+    assert len(log["sent_at"]) == 2
+    assert all(fake.now - 3600 < value <= fake.now for value in log["sent_at"])
+    assert log["blocked_until"] is None
+    # The waited lanes are frozen with their real (later) retrieval time.
+    freeze = json.loads((run_dir / "source-cache" / "aihot" / "freeze.json").read_text())
+    waited = freeze["lanes"][_lane_key(BUDGET_QUERIES[3])]["retrieved_at"]
+    assert waited > freeze["lanes"]["selected"]["retrieved_at"]
+
+
+def test_requests_are_paced_per_minute(tmp_path, monkeypatch) -> None:
+    fake = FakeTime()
+    monkeypatch.setattr("briefing_skill.adapters.aihot.time", fake)
+    config = _budget_config(
+        BUDGET_QUERIES,
+        {"hourly_request_limit": 150, "hourly_reserve": 5, "per_minute_limit": 2, "overflow_wait_minutes": 65},
+    )
+    collector, http, _, run_dir = _budget_collector(config, _query_responses(BUDGET_QUERIES), tmp_path, "run-minute")
+
+    collector.collect()
+
+    assert _lane_errors(run_dir) == {}
+    assert len(http.calls) == 7
+    # Two requests go out at once, then every further pair waits a minute.
+    minute_waits = [seconds for seconds in fake.sleeps if 60 <= seconds < 61]
+    assert len(minute_waits) == 3
+    assert [seconds for seconds in fake.sleeps if seconds >= 3600] == []
+
+
+def test_overflow_beyond_allowed_wait_fails_remaining_lanes_without_requests(tmp_path, monkeypatch) -> None:
+    fake = FakeTime()
+    monkeypatch.setattr("briefing_skill.adapters.aihot.time", fake)
+    config = _budget_config(
+        BUDGET_QUERIES,
+        {"hourly_request_limit": 5, "hourly_reserve": 0, "per_minute_limit": 60, "overflow_wait_minutes": 30},
+    )
+    collector, http, db, run_dir = _budget_collector(config, _query_responses(BUDGET_QUERIES), tmp_path, "run-giveup")
+
+    items = collector.collect()
+
+    assert len(http.calls) == 5
+    assert fake.sleeps == []
+    errors = _lane_errors(run_dir)
+    assert set(errors) == {_lane_key(BUDGET_QUERIES[2]), _lane_key(BUDGET_QUERIES[3])}
+    assert all(error.startswith("AIHotQuotaExceeded: ") for error in errors.values())
+    assert errors[_lane_key(BUDGET_QUERIES[3])].endswith("(lane not attempted)")
+    # The five lanes that fitted are frozen and successful.
+    freeze = json.loads((run_dir / "source-cache" / "aihot" / "freeze.json").read_text())
+    assert sum(1 for value in freeze["lanes"].values() if value.get("payload") is not None) == 5
+
+    # A different run in the same hour shares the address budget through the
+    # persisted request log: nothing is sent while no slot can free in time.
+    second, http2, _, _ = _budget_collector(config, _query_responses(BUDGET_QUERIES), tmp_path, "run-giveup-2")
+    with pytest.raises(RuntimeError, match="AI Hot provider failure"):
+        second.collect()
+    assert http2.calls == []
+
+
+def test_upstream_quota_block_stops_requests_for_the_hour(tmp_path, monkeypatch) -> None:
+    fake = FakeTime()
+    monkeypatch.setattr("briefing_skill.adapters.aihot.time", fake)
+    config = _budget_config(BUDGET_QUERIES, None)  # production defaults from config/sources.yaml
+    collector, http, db, run_dir = _budget_collector(
+        config, _query_responses(BUDGET_QUERIES, block_at=1), tmp_path, "run-blocked"
+    )
+
+    collector.collect()
+
+    # selected, daily, hot, the first keyword lane, then the blocked answer;
+    # nothing else is sent, not even a retry of the blocked lane.
+    assert len(http.calls) == 5
+    assert fake.sleeps == []
+    errors = _lane_errors(run_dir)
+    assert set(errors) == {_lane_key(query) for query in BUDGET_QUERIES[1:]}
+    assert errors[_lane_key(BUDGET_QUERIES[1])].startswith("AIHotQuotaBlocked: upstream HTTP 567")
+    assert errors[_lane_key(BUDGET_QUERIES[2])].endswith("(lane not attempted)")
+    log = db.get_source_state("aihot:request_log")["payload"]
+    assert log["blocked_until"] == fake.now + 3600
+
+    # The block outlives the collector: a later run in the same hour does not
+    # send anything while the block stands and the wait is not allowed.
+    short = _budget_config(
+        BUDGET_QUERIES,
+        {"hourly_request_limit": 150, "hourly_reserve": 5, "per_minute_limit": 55, "overflow_wait_minutes": 30},
+    )
+    later, http2, _, _ = _budget_collector(short, _query_responses(BUDGET_QUERIES), tmp_path, "run-blocked-2")
+    with pytest.raises(RuntimeError, match="AI Hot provider failure"):
+        later.collect()
+    assert http2.calls == []
+
+
+def test_request_budget_can_be_disabled(tmp_path, monkeypatch) -> None:
+    fake = FakeTime()
+    monkeypatch.setattr("briefing_skill.adapters.aihot.time", fake)
+    config = _budget_config(
+        BUDGET_QUERIES,
+        {"hourly_request_limit": 0, "hourly_reserve": 5, "per_minute_limit": 55, "overflow_wait_minutes": 65},
+    )
+    collector, http, db, run_dir = _budget_collector(config, _query_responses(BUDGET_QUERIES), tmp_path, "run-off")
+
+    collector.collect()
+
+    assert len(http.calls) == 7
+    assert fake.sleeps == []
+    assert db.get_source_state("aihot:request_log") is None
+
+
+def test_hourly_reserve_leaves_room_for_requests_outside_the_collector(tmp_path, monkeypatch) -> None:
+    fake = FakeTime()
+    monkeypatch.setattr("briefing_skill.adapters.aihot.time", fake)
+    config = _budget_config(
+        BUDGET_QUERIES,
+        {"hourly_request_limit": 7, "hourly_reserve": 2, "per_minute_limit": 60, "overflow_wait_minutes": 30},
+    )
+    collector, http, _, run_dir = _budget_collector(config, _query_responses(BUDGET_QUERIES), tmp_path, "run-reserve")
+
+    collector.collect()
+
+    # Seven lanes would fit the published limit, but two slots stay free, so
+    # the last two lanes are refused once the wait is not allowed.
+    assert len(http.calls) == 5
+    assert len(_lane_errors(run_dir)) == 2

@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import logging
 import re
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 from urllib.parse import urlencode
@@ -28,6 +30,15 @@ LOGGER = logging.getLogger(__name__)
 # freeze file from an older connector is refetched instead of replayed.
 AIHOT_CONNECTOR_VERSION = 3
 AIHOT_PROVIDER = "aihot"
+
+# While a client address is over its hourly quota the upstream answers 566/567
+# without Retry-After and keeps doing so for an hour. A retry would only spend
+# more of the blocked window, so these statuses come back on the first try.
+AIHOT_QUOTA_BLOCK_STATUSES = (566, 567)
+# ``source_state`` key holding the request timestamps sent from this address in
+# the last hour; the quota belongs to the address, not to a run, so supplements
+# and resumes in the same hour share the same budget.
+AIHOT_REQUEST_LOG_KEY = "aihot:request_log"
 
 # Public copy may only come from these upstream fields. `reason` is the AI Hot
 # editorial recommendation: internal ordering/ledger only, never reader copy.
@@ -152,6 +163,104 @@ def _summary_variant(raw: dict[str, Any]) -> dict[str, str] | None:
     return None
 
 
+class AIHotQuotaBlocked(RuntimeError):
+    """The upstream refused a request because this address is over its hourly quota."""
+
+
+class AIHotQuotaExceeded(RuntimeError):
+    """The client-side budget has no free request slot within the allowed wait."""
+
+
+class _HourlyRequestBudget:
+    """Client-side mirror of AI HOT's published per-address quota.
+
+    AI HOT counts 150 requests per hour per address across its API, RSS and
+    Markdown endpoints, blocks the address for an hour once that is exceeded,
+    and answers 429 above roughly 60 requests a minute. The lane plan needs
+    about 170 requests per run, so instead of tripping the block the collector
+    records every request it really sends, keeps a reserve for probes that do
+    not pass through this code, and waits for the oldest request to leave the
+    rolling hour before sending the next one. The window is assumed to roll:
+    waiting for our own oldest timestamp is safe whether the upstream counts a
+    rolling hour or a fixed one.
+    """
+
+    def __init__(
+        self,
+        *,
+        hourly_limit: int,
+        reserve: int,
+        per_minute_limit: int,
+        max_wait_seconds: float,
+        sent_at: list[float] | None = None,
+        blocked_until: float | None = None,
+        on_change: Callable[[], None] | None = None,
+    ):
+        self.hourly_limit = int(hourly_limit)
+        self.reserve = max(0, int(reserve))
+        self.per_minute_limit = max(1, int(per_minute_limit))
+        self.max_wait_seconds = max(0.0, float(max_wait_seconds))
+        self.sent_at = sorted(float(value) for value in sent_at or [])
+        self.blocked_until = float(blocked_until) if blocked_until else None
+        self.on_change = on_change
+        self.waited_seconds = 0.0
+
+    @property
+    def hourly_budget(self) -> int:
+        return max(1, self.hourly_limit - self.reserve)
+
+    def _prune(self, now: float) -> None:
+        horizon = now - 3600.0
+        self.sent_at = [value for value in self.sent_at if value > horizon]
+        if self.blocked_until is not None and self.blocked_until <= now:
+            self.blocked_until = None
+
+    def acquire(self) -> None:
+        """Block until one request may be sent, then count it.
+
+        Raises ``AIHotQuotaExceeded`` when the next free slot lies beyond the
+        allowed wait, so the caller can fail the remaining lanes without
+        sending anything. A sleep is always a fraction of a second longer than
+        the slot needs, never shorter.
+        """
+        while True:
+            now = time.time()
+            self._prune(now)
+            ready_at = now
+            if len(self.sent_at) >= self.hourly_budget:
+                ready_at = max(ready_at, self.sent_at[0] + 3600.0)
+            minute = [value for value in self.sent_at if value > now - 60.0]
+            if len(minute) >= self.per_minute_limit:
+                ready_at = max(ready_at, minute[0] + 60.0)
+            if self.blocked_until is not None:
+                ready_at = max(ready_at, self.blocked_until)
+            wait = ready_at - now
+            if wait <= 0:
+                break
+            if wait > self.max_wait_seconds - self.waited_seconds:
+                raise AIHotQuotaExceeded(
+                    f"next free request slot is {wait:.0f}s away, beyond the allowed wait of "
+                    f"{self.max_wait_seconds:.0f}s ({len(self.sent_at)}/{self.hourly_budget} requests "
+                    f"used this hour, {self.waited_seconds:.0f}s already waited)"
+                )
+            LOGGER.info(
+                "AI HOT hourly budget used (%d/%d); waiting %.0fs for a free request slot",
+                len(self.sent_at),
+                self.hourly_budget,
+                wait,
+            )
+            time.sleep(wait + 0.05)
+            self.waited_seconds += wait
+        self.sent_at.append(time.time())
+        if self.on_change is not None:
+            self.on_change()
+
+    def mark_blocked(self, seconds: float) -> None:
+        self.blocked_until = time.time() + float(seconds)
+        if self.on_change is not None:
+            self.on_change()
+
+
 class AIHotCollector:
     """AI HOT v1 multi-lane collector.
 
@@ -168,6 +277,15 @@ class AIHotCollector:
     results of lanes that already succeeded; only a total provider failure
     raises. All lane observations land in ``radar_upstream_records`` with the
     full lane key/query context for internal traceability.
+
+    Live requests stay inside the upstream's per-address quota (see
+    ``_HourlyRequestBudget``): the system lanes (selected, daily, hot) go
+    first, every request is counted against a rolling hour and paced per
+    minute, and lanes beyond the hourly budget wait for the window to free a
+    slot instead of tripping the one-hour block. When the upstream still
+    answers 566/567, or the wait would exceed ``overflow_wait_minutes``, the
+    remaining lanes are recorded as not attempted and no further request is
+    sent in that hour.
     """
 
     def __init__(
@@ -191,6 +309,15 @@ class AIHotCollector:
         self._frozen_lanes: dict[str, dict[str, Any]] | None = None
         self._lane_fetches: dict[str, dict[str, Any]] = {}
         self._upstream_records: dict[str, dict[str, Any]] = {}
+        rate_limit = self.source.get("rate_limit") or {}
+        self._rate_limit = {
+            "hourly_request_limit": int(rate_limit.get("hourly_request_limit", 150)),
+            "hourly_reserve": int(rate_limit.get("hourly_reserve", 5)),
+            "per_minute_limit": int(rate_limit.get("per_minute_limit", 55)),
+            "overflow_wait_minutes": float(rate_limit.get("overflow_wait_minutes", 65)),
+        }
+        self._budget: _HourlyRequestBudget | None = None
+        self._quota_stop: str | None = None
 
     # ------------------------------------------------------------------ plan
 
@@ -210,6 +337,13 @@ class AIHotCollector:
                 "boost": 0.0,
             }
         )
+        # The system lanes feed the radar directly (hot weights, daily items),
+        # so they go before the keyword lanes: whatever happens to the rest of
+        # the plan, they sit inside the first hour's request budget.
+        if self.source.get("daily_enabled", True):
+            lanes.append(self._daily_lane)
+        if self.source.get("hot_topics_enabled", True):
+            lanes.append(self._hot_lane)
         query_limits = self.source.get("query_limits", {})
         for topic in self.config.topic_list():
             priority_name = str(topic.get("aihot_priority", "low"))
@@ -256,32 +390,6 @@ class AIHotCollector:
                             "boost": 22.0 * boost,
                         }
                     )
-        if self.source.get("daily_enabled", True):
-            lanes.append(
-                {
-                    "key": "daily",
-                    "lane": "daily",
-                    "url": f"{self.api_base}/dailies/latest",
-                    "params": {},
-                    "topic_hint": "",
-                    "direction_hint": "",
-                    "query": "",
-                    "boost": 0.0,
-                }
-            )
-        if self.source.get("hot_topics_enabled", True):
-            lanes.append(
-                {
-                    "key": "hot",
-                    "lane": "hot",
-                    "url": f"{self.api_base}/hot-topics",
-                    "params": {},
-                    "topic_hint": "",
-                    "direction_hint": "",
-                    "query": "",
-                    "boost": 0.0,
-                }
-            )
         return lanes
 
     def _lane_plan_hash(self, lanes: list[dict[str, Any]]) -> str:
@@ -315,6 +423,17 @@ class AIHotCollector:
         lane_errors: dict[str, str] = {}
         succeeded_lanes: set[str] = set()
         for lane in plan:
+            if self._quota_stop:
+                # Every further request this hour would be refused, or would
+                # trip the upstream block; fail the lane without sending.
+                error = f"{self._quota_stop} (lane not attempted)"
+                lane_errors[lane["key"]] = error
+                self._lane_fetches[lane["key"]] = {
+                    "url": lane["url"],
+                    "retrieved_at": now_iso(),
+                    "error": error,
+                }
+                continue
             try:
                 payload = self._fetch_lane(lane)
                 if self._lane_fetches.get(lane["key"], {}).get("error"):
@@ -327,6 +446,15 @@ class AIHotCollector:
                     items.extend(self._collect_daily_lane(lane, payload))
                 else:
                     items.extend(self._collect_items_lane(lane, payload))
+            except (AIHotQuotaBlocked, AIHotQuotaExceeded) as exc:
+                self._quota_stop = f"{type(exc).__name__}: {exc}"
+                lane_errors[lane["key"]] = self._quota_stop
+                self._lane_fetches[lane["key"]] = {
+                    "url": lane["url"],
+                    "retrieved_at": now_iso(),
+                    "error": self._quota_stop,
+                }
+                LOGGER.warning("AI HOT stopping lane requests for this hour: %s", exc)
             except Exception as exc:
                 lane_errors[lane["key"]] = f"{type(exc).__name__}: {exc}"
                 self._lane_fetches[lane["key"]] = {
@@ -440,7 +568,7 @@ class AIHotCollector:
         state_key = f"aihot:{full_url}"
         state = self.db.get_source_state(state_key) or {}
         headers = {"If-None-Match": state["etag"]} if state.get("etag") else None
-        response = self.http.get(url, params=params or None, headers=headers)
+        response = self._live_get(url, params, headers)
         from_cache = False
         if response.status_code == 304:
             body = (state.get("payload") or {}).get("body")
@@ -449,7 +577,7 @@ class AIHotCollector:
                 # cached body must never surface as "no content this run";
                 # force a full fetch instead.
                 LOGGER.warning("AI HOT 304 without cached body, refetching: %s", full_url)
-                response = self.http.get(url, params=params or None)
+                response = self._live_get(url, params, None)
                 response.raise_for_status()
                 payload = response.json()
             else:
@@ -474,6 +602,75 @@ class AIHotCollector:
             "payload": payload,
         }
         return payload
+
+    # ------------------------------------------------------------- request budget
+
+    def _live_get(self, url: str, params: dict[str, Any], headers: dict[str, str] | None):
+        """One conditional lane request; every attempt is counted against the hourly budget."""
+        response = self.http.get(
+            url,
+            params=params or None,
+            headers=headers,
+            before_request=self._before_live_request,
+            no_retry_statuses=AIHOT_QUOTA_BLOCK_STATUSES,
+        )
+        if response.status_code in AIHOT_QUOTA_BLOCK_STATUSES:
+            budget = self._ensure_budget()
+            if budget is not None:
+                budget.mark_blocked(3600.0)
+            raise AIHotQuotaBlocked(
+                f"upstream HTTP {response.status_code}: this address is over its hourly AI HOT quota "
+                "and stays blocked for about an hour"
+            )
+        return response
+
+    def _ensure_budget(self) -> _HourlyRequestBudget | None:
+        if self._budget is not None:
+            return self._budget
+        if self._rate_limit["hourly_request_limit"] <= 0:
+            # ``hourly_request_limit: 0`` disables the client-side mirror.
+            return None
+        payload = (self.db.get_source_state(AIHOT_REQUEST_LOG_KEY) or {}).get("payload") or {}
+        self._budget = _HourlyRequestBudget(
+            hourly_limit=self._rate_limit["hourly_request_limit"],
+            reserve=self._rate_limit["hourly_reserve"],
+            per_minute_limit=self._rate_limit["per_minute_limit"],
+            max_wait_seconds=self._rate_limit["overflow_wait_minutes"] * 60.0,
+            sent_at=list(payload.get("sent_at") or []),
+            blocked_until=payload.get("blocked_until"),
+            on_change=self._persist_request_log,
+        )
+        return self._budget
+
+    def _persist_request_log(self) -> None:
+        if self._budget is None:
+            return
+        self.db.upsert_source_state(
+            AIHOT_REQUEST_LOG_KEY,
+            payload={
+                "schema": 1,
+                "sent_at": self._budget.sent_at,
+                "blocked_until": self._budget.blocked_until,
+            },
+        )
+
+    def _before_live_request(self) -> None:
+        budget = self._ensure_budget()
+        if budget is not None:
+            budget.acquire()
+
+    @property
+    def _daily_lane(self) -> dict[str, Any]:
+        return {
+            "key": "daily",
+            "lane": "daily",
+            "url": f"{self.api_base}/dailies/latest",
+            "params": {},
+            "topic_hint": "",
+            "direction_hint": "",
+            "query": "",
+            "boost": 0.0,
+        }
 
     def _collect_items_lane(self, lane: dict[str, Any], payload: dict[str, Any]) -> list[CollectedItem]:
         result: list[CollectedItem] = []
