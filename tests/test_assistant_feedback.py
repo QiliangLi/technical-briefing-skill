@@ -115,6 +115,21 @@ def test_fb_07_each_card_is_sent_once_and_the_week_is_held(world):
     assert later["sent"] == ["h"] and len(world.transport.sent) == 4
 
 
+def test_fb_09_a_push_booked_without_a_calendar_date_holds_neither_the_week_nor_its_idea(world):
+    # The end-to-end exercise of 2026-11-28 booked four cards under the issue "e2e".
+    publish(world, {"a": idea("a", log=[moved("a")]), "z": idea("z")})
+    world.store.execute(
+        "INSERT INTO registry(message_id, idea_id, issue_date, pushed_at) VALUES('om_e2e_card', 'z', 'e2e', '2026-11-28T21:01:19')"
+    )
+
+    plan = feedback.prepare(world.root, world.config, world.state, world.store, ISSUE, world.now)
+    assert plan["selection"]["revived"] == ["z"]  # not parked as shown this week
+
+    report = push(world)
+    assert report["sent"] == ["a", "z"]  # the weekly interval did not trip on the undated row
+    assert [row["issue_date"] for row in world.store.fetchall("SELECT issue_date FROM registry WHERE idea_id='z'")] == ["e2e", ISSUE]
+
+
 # ---- the card and its copy ----
 
 

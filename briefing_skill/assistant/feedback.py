@@ -68,6 +68,19 @@ def _priority(idea: dict[str, Any], issue: str) -> tuple[int, int, str]:
     return (not _moved(idea, issue), rank, idea["idea_id"])
 
 
+def _issue_date(value: Any) -> date | None:
+    """The calendar day of a registry row, or ``None`` for a push that carries no date.
+
+    The end-to-end exercise books its cards under the issue ``e2e``; such a row
+    must neither hold the weekly interval nor park its idea as just shown.
+    """
+
+    try:
+        return date.fromisoformat(str(value or ""))
+    except ValueError:
+        return None
+
+
 def select(
     ideas: dict[str, dict[str, Any]],
     answered: set[str],
@@ -231,6 +244,8 @@ def prepare(
         raise FeedbackError("No ideas under knowledge/ideas; run the knowledge stage first")
     pushed: dict[str, str] = {}
     for row in store.fetchall(f"SELECT idea_id, issue_date FROM registry WHERE {NOT_PENDING}", (outbox.PENDING_CARD + "%",)):
+        if _issue_date(row["issue_date"]) is None:
+            continue
         pushed[row["idea_id"]] = min(pushed.get(row["idea_id"], row["issue_date"]), row["issue_date"])
     answered = {row["idea_id"] for row in store.fetchall("SELECT DISTINCT idea_id FROM feedback WHERE idea_id IS NOT NULL")}
     selection = select(ideas, answered, pushed, issue)
@@ -282,12 +297,19 @@ def push(
         return report
     if not config.chat_whitelist:
         return {**report, "error": "No group is whitelisted; run `python briefing.py assistant chat add <chat_id>` first"}
-    last = store.fetchone(
-        f"SELECT MAX(issue_date) AS issue_date FROM registry WHERE {NOT_PENDING} AND issue_date <> ?", (outbox.PENDING_CARD + "%", issue)
-    )
-    if last and last["issue_date"] and date.fromisoformat(issue) - date.fromisoformat(last["issue_date"]) < timedelta(days=PUSH_INTERVAL_DAYS):
-        earliest = date.fromisoformat(last["issue_date"]) + timedelta(days=PUSH_INTERVAL_DAYS)
-        return {**report, "error": f"Cards were pushed for issue {last['issue_date']}; the next push is for an issue on or after {earliest}"}
+    today = date.fromisoformat(issue)
+    shown_on = [
+        day
+        for day in (
+            _issue_date(row["issue_date"])
+            for row in store.fetchall(f"SELECT DISTINCT issue_date FROM registry WHERE {NOT_PENDING}", (outbox.PENDING_CARD + "%",))
+        )
+        if day is not None and day != today
+    ]
+    last = max(shown_on) if shown_on else None
+    if last and today - last < timedelta(days=PUSH_INTERVAL_DAYS):
+        earliest = last + timedelta(days=PUSH_INTERVAL_DAYS)
+        return {**report, "error": f"Cards were pushed for issue {last.isoformat()}; the next push is for an issue on or after {earliest}"}
 
     chat_id = config.chat_whitelist[0]
     with store.transaction() as connection:

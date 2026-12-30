@@ -176,7 +176,7 @@ Candidate 发现细节与升格门禁见「Idea Candidate 发现与升格」一�
 python briefing.py assistant index build
 ```
 
-距上一次推送至少七天时，把几条 idea 发成卡片让同事评判。推送是外发动作，和发信一样必须带 `--confirm-send`，且由你本人确认：
+距上一次推送至少七天时，把几条 idea 发成卡片让同事评判。推送是外发动作，必须带 `--confirm-send`。2026-12-30起用户常设授权：知识阶段结束、索引重建后，只要距上次推送满七天且有值得评审的idea，Agent自行判断后直接推送，不必再等本人逐次确认；仍受「两次推送至少隔七天、同一期不重发、每次至多三张」约束，推送后要汇报推了哪几张。邮件发送不在此授权内，仍须本人确认：
 
 ```bash
 python briefing.py feedback prepare --issue <date>   # 选卡，并给没有通俗文案的 idea 排「卡片文案」任务
