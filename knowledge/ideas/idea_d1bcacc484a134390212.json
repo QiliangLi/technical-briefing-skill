@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_d1bcacc484a134390212",
+  "identity": {
+    "problem_key": "embedding_retrieval_io_bottleneck",
+    "mechanism_key": "nand_in_array_similarity_compute",
+    "target_key": "rag_agent_retrieval"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "NAND 阵列内相似度计算能否在真实器件上兑现向量检索的数量级收益",
+  "problem": "RAG 与具身智能体的向量检索随库容扩大（数十万到百万条级）后，向量数据在 NAND 介质与主机处理器之间的搬运成为时延与能耗瓶颈；3D NAND 容量大但没有算力，主机侧重排与搬运占比可达检索时间的 70%。",
+  "hypothesis": "若把相似度计算留在 NAND 阵列内部——用双界相似度感知裁剪候选、pSLC 页存检索键配片内计算引擎、或阈值匹配加跨阵列分层归约——使检索不把原始向量搬到主机，则可在召回率与主机基线相当的前提下，获得相对 CPU IVF 检索一个数量级以上的吞吐与能效收益，并在非仿真的真实器件或高保真原型上复现。",
+  "mechanism": "三条互补路径：D-NOVA 用双界相似度感知让 IVF 检索全程留在 3D NAND 阵列；FlashX 在 pSLC 页存 FP16 检索键、TLC 存潜变量，每 plane 交错运行片内计算引擎使相似度计算跟上 pSLC 读取速度；CAIMS 复用 3D NAND 阈值匹配，离线选阈值、在线调整，把局部二值匹配结果分层归约为全局可比相似度分数。",
+  "expected_effect": "相对 CPU IVF 基线：检索吞吐提升一个数量级以上（已发表仿真口径为 22-41 倍，稳态 QPS 达 481-679 倍），能耗下降一个数量级以上，召回率损失在 1 个百分点内；经验库可扩至约百万条且单 die 搜索吞吐达 GB/s 量级。",
+  "topic_ids": [
+    "storage_media"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "5e5601d31bb47ed22d7bfb57",
+      "issue_date": "2026-08-11",
+      "source_urls": [
+        "https://arxiv.org/abs/2607.17538v1"
+      ],
+      "reason": "D-NOVA 用双界相似度感知把 IVF 向量检索直接做进 3D NAND 阵列，仿真较 CPU 快 41.7 倍、能效 71 倍，确立阵列内检索路径；但基于 QLC NAND 仿真、无流片。"
+    },
+    {
+      "item_id": "5687a25f0e9f121f90233e9b",
+      "issue_date": "2026-08-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2607.17538v1"
+      ],
+      "reason": "D-NOVA 扩展口径：稳态 QPS 为 CPU 的 481-679 倍、消除约占检索时间 70% 的主机重排；仍是周期级模型加电路仿真、非实测盘，说明收益口径全部来自建模。"
+    },
+    {
+      "item_id": "38901360618ed1ecf7ea2761",
+      "issue_date": "2026-10-18",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.16161v1"
+      ],
+      "reason": "伯克利把 LLM 解码搬入闪存存内计算，LongBench 保持 FP16 全 KV 基线 99% 得分、KV 流量压缩 15 倍，证明量化加字典压缩在闪存阵列内计算可保精度；但 3.1-6.8 倍收益来自解析模型而非实测器件。"
+    },
+    {
+      "item_id": "338288fac6923023a9aa4b3b",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.25580v1"
+      ],
+      "reason": "FlashX 在 CBA NAND 内并行检索约百万条具身经验库，每 die 搜索吞吐 5.46 GB/s 为 Lincoln-TLC 的 3.00 倍、估算端到端较 SSD 检索加速 1.29-3.95 倍；片内时序来自 RTL 仿真、端到端为估算，未见真实芯片实测。"
+    },
+    {
+      "item_id": "6abfdebfa2dfe16102086ab5",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.25141v1"
+      ],
+      "reason": "CAIMS 解决多 CAM 阵列缺少全局可比相似度的问题，RAG 负载建模 SSD 上吞吐最高为 CPU IVF 的 22.3 倍、能效最高 426.6 倍且精度相当；但小数据集上 IVF 更快，全部结果来自建模 SSD。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "全部已发表证据来自仿真器、RTL 或解析建模，无任何真实 NAND 阵列内检索芯片实测。",
+    "耐久影响、写放大与多租户并发下的行为完全未覆盖。",
+    "CAIMS 在小数据集上慢于主机 IVF，收益成立的库容下限未知。",
+    "pSLC 混合布局的写入成本与检索键更新策略对寿命的影响未知。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在周期级 SSD/NAND 仿真器（FEMU 或同类 NAND 时序模型，参数按公开实测重标定）中复现最小检索通路：单 die、单 plane，实现阈值匹配加分层归约（CAIMS 路径）与 pSLC/TLC 双页布局（FlashX 路径），各一条即可。",
+    "inputs": [
+      "百万条级标准 RAG embedding 数据集（如 Wikipedia-DPR 口径）",
+      "具身智能体经验库访问回放 trace",
+      "公开测量的 QLC/pSLC NAND 读时序与能耗参数表"
+    ],
+    "baselines": [
+      "主机 CPU IVF/Faiss 检索",
+      "REIS 类已有盘内加速方案",
+      "GPU HNSW 检索（作为高基线参照）"
+    ],
+    "metrics": [
+      "检索吞吐（QPS）",
+      "每比特检索能耗",
+      "召回率@k 与端到端 RAG 任务得分",
+      "片上外设与 SRAM 面积开销"
+    ],
+    "support_criteria": [
+      "相对 CPU IVF 基线吞吐提升不低于 10 倍且召回率损失不超过 1 个百分点",
+      "能耗低于 CPU 基线一个数量级以上"
+    ],
+    "reject_criteria": [
+      "在公开 NAND 时序参数下吞吐与召回阈值无法同时满足",
+      "收益仅在小数据集配置出现、在百万条级消失"
+    ],
+    "limitations": [
+      "无真实 CBA NAND 芯片，结论停留在仿真或原型口径",
+      "耐久、写放大与多租户并发未覆盖",
+      "小数据集上主机 IVF 更快的区间需单独标注"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-08-11",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_1514cabf25b4c8904f43",
+      "issue_date": "2026-12-07",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "阵列内相似度检索模式自 2026-08-11 D-NOVA 起跨四个月累积到五条已发表记录，本期 FlashX 与 CAIMS 两条独立工作同期出现且机制可相互对照，立案为研究假设并置于观察状态；全部证据为仿真口径，故不进入 ready_for_validation。",
+      "evidence_item_ids": [
+        "5e5601d31bb47ed22d7bfb57",
+        "5687a25f0e9f121f90233e9b",
+        "38901360618ed1ecf7ea2761",
+        "338288fac6923023a9aa4b3b",
+        "6abfdebfa2dfe16102086ab5"
+      ]
+    }
+  ]
+}

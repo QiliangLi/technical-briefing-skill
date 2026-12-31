@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_ad0ba5cd5e52becfd741",
+  "identity": {
+    "problem_key": "hdc_encode_classify_cpu_memory_data_movement",
+    "mechanism_key": "hbm_stack_bitwise_encode_mux_signflip_integer_only",
+    "target_key": "hbm_stack_hdc_inference_training"
+  },
+  "idea_type": "solution_concept",
+  "title": "HELIOS把HDC编码与分类整体驻留HBM栈内：DRAM批量位运算编码加多路选择/符号翻转与integer-only训练，转为点积主导的计算受限",
+  "problem": "超维度计算（HDC）的编码阶段受处理器与内存间数据搬运限制，且既有存内方案只把编码放进内存、分类仍回退到CPU执行，跨片搬运成为端到端时延与能耗的主导项。",
+  "hypothesis": "若把HDC的编码与分类整体驻留在HBM栈内——编码用DRAM并行批量位运算加三行激活在内存内完成，推理用多路选择与符号翻转替代乘法器，训练用integer-only单遍整数加法，并按bank粒度映射数据——则工作负载从搬运受限转为以点积为主的计算受限，端到端时延与能耗显著下降。",
+  "mechanism": "在HBM栈内以DRAM并行批量位运算加三行激活完成内存内编码；推理侧以多路选择与符号翻转替代乘法器实现分类；训练侧采用integer-only单遍整数加法；数据按bank粒度映射以匹配DRAM并行性。",
+  "target": "HBM栈内超维度计算（HDC）推理与训练的存内/近存加速器数据通路。",
+  "expected_effect": "推理相对CPU软件仿真基线最高1247.6倍、相对GPU最高100倍；每样本能耗从最高5.7mJ降至7.37µJ，降低超过三个数量级（均为仿真与综合估算口径）。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-15",
+    "rationale": "单条已发表记录同时给出四要素：问题（HDC编码受处理器与内存间搬运限制、既有存内方案分类仍依赖CPU）、可解释机制（DRAM并行批量位运算加三行激活的内存内编码、多路选择与符号翻转替代乘法器、integer-only单遍整数加法训练、bank粒度映射）、目标对象（HBM栈内HDC推理与训练加速）与可检验效应（相对CPU最高1247.6倍、相对GPU最高100倍，每样本能耗自5.7mJ降至7.37µJ），故立单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "f1bc3431198b80017dcfc001",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.15743v1"
+      ],
+      "reason": "该记录同时给出问题（HDC编码受处理器与内存间数据搬运限制，既有存内方案分类仍依赖CPU）、机制（DRAM并行批量位运算加三行激活在内存内编码，推理以多路选择与符号翻转替代乘法器，训练用integer-only单遍整数加法，按bank粒度映射）、目标（HBM栈内HDC推理与训练加速）与可检验效应（相对CPU软件仿真基线最高1247.6倍、相对GPU最高100倍，每样本能耗自最高5.7mJ降至7.37µJ），并给出边界（全部为仿真与综合估算、无芯片实测；基线为Torchhd软件仿真、对比口径不对称）。",
+      "independence_group": "arxiv:2612.15743"
+    }
+  ],
+  "evidence_item_ids": [
+    "f1bc3431198b80017dcfc001"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.15743v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.15743"
+  ],
+  "unknowns": [
+    "结论全部来自仿真与综合估算，无芯片实测；基线为Torchhd软件仿真，对比口径不对称，加速比与能耗数字不可直接外推到真实部署",
+    "容量占用与精度权衡未量化，编码位宽与bank粒度映射对精度的影响未知",
+    "收益主要来自消除片外搬运，对计算密集型或非HDC负载的适用性未验证",
+    "单一arXiv v1预印本构成唯一独立分组，无独立复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "用HDC推理与训练基准工作负载对照三版：Torchhd类CPU软件仿真基线、GPU基线，以及在周期/能耗综合评估中的HBM栈内存内数据通路（批量位运算编码、多路选择/符号翻转推理、integer-only训练、bank粒度映射），测量端到端时延与每样本能耗。",
+    "inputs": [
+      "HDC编码与分类基准工作负载（含训练与推理两阶段）",
+      "HBM栈内存内数据通路的综合（synthesis）模型与能耗参数",
+      "Torchhd类CPU软件仿真基线与GPU基线"
+    ],
+    "baselines": [
+      "CPU软件仿真基线（Torchhd）",
+      "GPU实现基线"
+    ],
+    "metrics": [
+      "端到端推理与训练时延（相对基线加速比）",
+      "每样本能耗",
+      "容量占用与精度变化（编码位宽、bank映射敏感性）"
+    ],
+    "support_criteria": [
+      "在对称口径（相同基线与精度约束）下复现出相对CPU/GPU的显著加速，且每样本能耗下降两个数量级以上、精度损失可控"
+    ],
+    "reject_criteria": [
+      "换用对称基线或计入容量与精度代价后，加速与能耗收益大幅缩水",
+      "bank粒度映射在更大规模下出现容量或带宽瓶颈使收益消失"
+    ],
+    "limitations": [
+      "现有证据全部为仿真与综合估算，无芯片实测；流片或实测验证前不可视为已兑现",
+      "仅覆盖HDC类负载，不可外推到通用AI负载"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应四要素齐备，身份三元组（hdc_encode_classify_cpu_memory_data_movement + hbm_stack_bitwise_encode_mux_signflip_integer_only + hbm_stack_hdc_inference_training）与全部既有候选和Idea含义不同：最接近的存内计算候选PolyPUM（candidate_e252652be2a4fc4f2853）针对PUD数表示选择，与HDC编码分类整栈内移属不同问题与机制；参数文件冲突清单中的同日新候选亦无存内或HDC身份。但Direct模式单证据仅arXiv v1预印本一个独立分组，结论全部来自仿真与综合估算、无芯片实测，基线为Torchhd软件仿真、对比口径不对称，容量与精度权衡未量化，缺独立支持与适用边界，先记deferred观察。",
+  "related_candidate_ids": [
+    "candidate_e252652be2a4fc4f2853"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_ad0ba5cd5e52becfd741",
+      "issue_date": "2026-12-15",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Direct单证据四要素齐备，身份与既有候选及Idea含义均不同；但仅arXiv v1预印本一个独立分组，结论全部来自仿真与综合估算、无芯片实测且基线口径不对称，适用边界未探明，记deferred观察。",
+      "evidence_item_ids": [
+        "f1bc3431198b80017dcfc001"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

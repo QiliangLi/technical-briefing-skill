@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_45fa49ccb091e3cb64d4",
+  "identity": {
+    "problem_key": "gb10_memory_traffic_online_measurement_gap",
+    "mechanism_key": "independent_process_l2_counter_sampling",
+    "target_key": "gb10_llm_inference_memory_traffic_measurement"
+  },
+  "idea_type": "solution_concept",
+  "title": "GB10无C2C遥测时用独立进程L2计数器免插桩测GPU内存流量",
+  "problem": "GB10不暴露C2C流量计数器，GPU实际搬运的字节数无法在线测得；LLM decode的KV cache访存量与带宽利用率只能推测，缺少免插桩、不依赖厂商计数器的在线测量手段。",
+  "hypothesis": "若从独立进程周期采样少量L2 sector计数器，区分copy引擎与内核读写并扣除idle背景，即可在无C2C遥测的硬件上免插桩在线量化推理负载的内存流量与带宽利用率，已知体积的测量误差可控制在极低水平。",
+  "mechanism": "每10毫秒经CUPTI采样5个L2 sector计数器，分计copy引擎与内核的读写扇区；由独立reader进程免插桩读数并扣除idle背景流量，得到工作负载级内存流量与带宽利用率估计。",
+  "target": "GB10（无C2C遥测硬件）上LLM推理（vLLM decode）的内存流量与带宽利用率在线测量",
+  "expected_effect": "已知体积拷贝的测量误差最低0.005%；外部观测vLLM解码Mistral 7B每token读13.47 GiB、读写合计226 GB/s，约为标称273 GB/s的83%，可据此量化decode访存强度与带宽余量。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-25",
+    "rationale": "本期单条触发记录即给出无C2C遥测硬件上免插桩内存流量测量的机制与量化误差，单一来源已完整支持该候选，故按单证据立候补。"
+  },
+  "evidence": [
+    {
+      "item_id": "ba91e0f9c9f70a35fa3d2c86",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.29915v1"
+      ],
+      "reason": "该记录给出无C2C遥测硬件上免插桩内存流量测量的完整机制：每10毫秒经CUPTI采样5个L2 sector计数器，分计copy引擎与内核读写，独立reader进程读数并扣除idle背景；已知体积误差最低0.005%，外部观测vLLM解码Mistral 7B每token读13.47 GiB、读写合计226 GB/s（约标称273 GB/s的83%），问题、机制、目标与可检验效应齐备，且与既有候选/Idea的测量类身份（带宽供给门控、时间归因）含义不同。",
+      "independence_group": "arxiv:2611.29915"
+    }
+  ],
+  "evidence_item_ids": [
+    "ba91e0f9c9f70a35fa3d2c86"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.29915v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.29915"
+  ],
+  "unknowns": [
+    "测的是L2观测流量而非C2C线上字节，两者偏差未量化",
+    "写回缓存可能重复计数重复写，多计规模与影响未知",
+    "仅在两台GB10与单一驱动上验证，跨硬件与跨驱动版本适用性未建立",
+    "10毫秒采样间隔对短突发访流的分辨能力未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在一台GB10上对已知字节量的拷贝负载与vLLM decode负载运行该L2计数器采样工具，与已知体积及引擎侧可得计数对照。",
+    "inputs": [
+      "已知字节量的拷贝负载",
+      "vLLM解码Mistral 7B负载",
+      "5个L2 sector计数器配置",
+      "idle背景采样基线"
+    ],
+    "baselines": [
+      "已知拷贝体积真值",
+      "引擎侧或CUPTI活动计数可得处的报告字节数"
+    ],
+    "metrics": [
+      "体积测量相对误差",
+      "带宽利用率估计",
+      "独立进程采样开销"
+    ],
+    "support_criteria": [
+      "已知体积误差保持在报告量级（≤0.01%）",
+      "decode带宽读数与标称带宽之比在重复运行间稳定复现"
+    ],
+    "reject_criteria": [
+      "写回重复计数使误差超出可用范围",
+      "真实serving负载下独立进程读数显著偏离引擎侧可得计数"
+    ],
+    "limitations": [
+      "仅两台GB10与单一驱动验证",
+      "测L2观测流量而非C2C线上字节",
+      "写回缓存可能多计重复写"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制与量化效应完整，但证据为单一独立来源组（同一篇arXiv论文），且仅在两台GB10与单一驱动上验证，L2观测流量与C2C线上字节的偏差及跨硬件适用边界未知，按Direct单证据惯例先延期观察。",
+  "related_candidate_ids": [
+    "candidate_7e5f3d5ed416713cee98"
+  ],
+  "related_idea_ids": [
+    "idea_c8eef37c1d9a2a6dfad0"
+  ],
+  "first_seen_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_45fa49ccb091e3cb64d4_20261225_deferred",
+      "issue_date": "2026-12-25",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制与量化效应完整，但证据为单一独立来源组（同一篇arXiv论文），且仅在两台GB10与单一驱动上验证，L2观测流量与C2C线上字节的偏差及跨硬件适用边界未知，按Direct单证据惯例先延期观察。",
+      "evidence_item_ids": [
+        "ba91e0f9c9f70a35fa3d2c86"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

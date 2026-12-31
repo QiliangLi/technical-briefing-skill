@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_137271ab69933baffb2b",
+  "identity": {
+    "problem_key": "sandbox_fanout_creation_image_pull_bottleneck",
+    "mechanism_key": "top_tag_image_cache_warm_pool_prewarm",
+    "target_key": "agentic_sandbox_fanout_provisioning"
+  },
+  "idea_type": "solution_concept",
+  "title": "镜像热度缓存加warm pool预热解耦fan-out沙箱创建与镜像拉取：top-100缓存把平均pull时延221.6ms降到49.1ms、20%预热降创建时延中位6.3–32.7%",
+  "problem": "Agentic沙箱在大规模下既贵又难管，批量fan-out创建（并行评测、批量rollout、任务群发）时每个沙箱实例都要拉取OCI镜像，镜像拉取时延直接叠加进创建时延；万级同创造成镜像仓库与网络热点，创建时延的中位与尾部被拉取环节主导；若资源配置再与OCI镜像绑定，扩缩容与预热进一步受限。ROCK三个月约1,800万沙箱的画像说明该环节有明确的工程杠杆，但缓存深度与预热比例缺少可迁移的泛化参数。",
+  "hypothesis": "若托管沙箱平台把镜像供给与沙箱创建解耦——按使用热度缓存镜像tag、按负载画像预拉取、并用warm pool维持一定比例预热就绪的沙箱实例——则fan-out创建时延主要由缓存覆盖与预热比例决定：缓存top-100热tag把平均pull时延从221.6ms降到49.1ms，20%预热比例把创建时延中位降低6.3%–32.7%；预热比例可以成为fan-out场景的显式调参旋钮，而无需逐沙箱冷拉镜像。",
+  "mechanism": "三级供给机制支撑万级fan-out创建：(1)热度缓存——按tag使用频次缓存top-100热tag，使多数拉取命中本地缓存；(2)预拉取——按负载画像提前把镜像分发到节点；(3)warm pool——维持约20%预热就绪的沙箱实例池，创建请求直接取用；Admin2网关加可插拔Operator调度让资源配置独立于OCI镜像，扩缩容与预热不绑定镜像格式。",
+  "target": "托管沙箱平台的环境供给路径：Admin2式入口网关、镜像缓存与预拉取调度、warm pool管理器；万级fan-out创建场景（批量评测、并行rollout、任务群发）的沙箱创建时延。",
+  "expected_effect": "缓存top-100镜像tag使平均pull时延从221.6ms降到49.1ms（约4.5倍）；20%预热比例使创建时延中位降低6.3%–32.7%；三个月约1,800万沙箱轨迹给出负载画像，20%预热比例可作fan-out场景参数起点。跨簇扩容收益不可外推：模拟假设远端容量无限且不计数据访问成本，不构成跨域传输收益证据。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-25",
+    "rationale": "单条已发布证据同时给出问题、机制、目标与可测效果：ROCK把沙箱执行变成托管集群服务并跨轮保留执行上下文，Admin2网关加可插拔Operator调度让资源配置独立于OCI镜像，镜像缓存、预拉取与warm pool支撑万级fan-out创建，模拟回放量化了缓存与预热收益；本候选把「热度缓存+预拉取+部分预热池决定fan-out创建时延」立为待验证的供给机制假设。"
+  },
+  "evidence": [
+    {
+      "item_id": "f94c7735db7c157867c8e4d6",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.38219v1"
+      ],
+      "reason": "ROCK生产画像给出镜像供给与沙箱创建解耦的机制原型与量化效果：缓存top-100镜像tag把平均pull时延从221.6ms降到49.1ms，20%预热比例把创建时延中位降低6.3%–32.7%，镜像缓存、预拉取与warm pool支撑万级fan-out创建，三个月约1,800万沙箱轨迹提供负载画像，为「fan-out创建时延由缓存覆盖与预热比例决定」同时提供问题、机制、目标与可测效果。边界：跨簇扩容模拟假设远端容量无限且不计数据访问成本，不能作为跨域传输收益证据。",
+      "independence_group": "arxiv:2612.38219"
+    }
+  ],
+  "evidence_item_ids": [
+    "f94c7735db7c157867c8e4d6"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.38219v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.38219"
+  ],
+  "unknowns": [
+    "20%预热比例与top-100缓存深度是ROCK单平台负载画像的经验值，迁移到其他fan-out负载的命中率与收益未知",
+    "warm pool的常驻资源成本与回收策略未量化：预热实例闲置多久、成本与收益的平衡点未知",
+    "跨簇扩容模拟假设远端容量无限且不计数据访问成本，跨集群/跨区域预热分发的一般化收益未知",
+    "镜像热度随任务分布漂移，缓存与预热策略的更新周期与失效行为未说明",
+    "单一预印本的平台自画像，无独立复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单机或小集群容器运行时上重放fan-out创建负载：实现top-K镜像tag缓存、预拉取与可调比例warm pool，扫描预热比例与缓存深度，对比逐沙箱冷拉镜像的现状",
+    "inputs": [
+      "带镜像tag与创建时间戳的fan-out创建trace",
+      "预热比例扫描（重点覆盖20%附近）",
+      "缓存深度扫描（top-K镜像tag）",
+      "镜像仓库与节点间的网络档位"
+    ],
+    "baselines": [
+      "逐沙箱冷拉镜像（无缓存无预热）",
+      "仅热度缓存无预热池",
+      "仅预热池无热度缓存",
+      "全量预热（收益上限对照）"
+    ],
+    "metrics": [
+      "平均与p95镜像pull时延",
+      "创建时延中位与尾部",
+      "warm pool命中率",
+      "预热常驻成本（空闲预热实例×时长）",
+      "缓存命中率随负载分布漂移的衰减"
+    ],
+    "support_criteria": [
+      "top-K缓存把平均pull时延降到冷拉基线的约1/4（对标221.6→49.1ms量级）",
+      "20%附近的预热比例把创建时延中位显著降低（对标6.3%–32.7%）且收益随预热比例单调至饱和",
+      "fan-out规模增大时warm pool命中率与尾时延保持稳定"
+    ],
+    "reject_criteria": [
+      "缓存命中率随任务分布漂移快速衰减，收益不持续",
+      "预热比例收益平坦或需接近全量预热才显著，常驻成本超过时延收益",
+      "突发fan-out下预热池耗尽，尾时延反而高于按需冷拉基线"
+    ],
+    "limitations": [
+      "原记录的跨簇扩容模拟假设远端容量无限且不计数据访问成本，验证不含跨域传输收益主张",
+      "三个月画像来自单一平台负载，外推到其他负载未验证",
+      "回放负载不建模镜像热度漂移与多租户干扰"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选，仅一个独立来源组：镜像热度缓存、预拉取与warm pool预热在ROCK生产画像的模拟回放上有量化支持（top-100缓存使平均pull时延221.6ms→49.1ms、20%预热使创建时延中位降6.3%–32.7%），问题、机制、目标与可测效果齐备；但20%比例与top-100深度是单平台负载经验值，跨簇扩容模拟假设远端容量无限且不计数据访问成本，跨集群/跨区域泛化零覆盖，且为单一预印本无独立复现；按Direct惯例记deferred，待独立支持或项目内实测后再议晋升。",
+  "related_candidate_ids": [
+    "candidate_5b91ec8f2a53fffc6c7d",
+    "candidate_b245016c1edea791b0e3"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "dec_deferred_137271ab69933baffb2b_20261225",
+      "issue_date": "2026-12-25",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发项提供「热度缓存+预拉取+warm pool预热」解耦镜像拉取与沙箱创建时延的机制原型与生产画像（top-100缓存221.6→49.1ms、20%预热降创建时延中位6.3–32.7%）；预热参数为单平台经验值、跨簇泛化零证据，按Direct惯例记deferred。仅建议验证，不执行任何实验。",
+      "evidence_item_ids": [
+        "f94c7735db7c157867c8e4d6"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

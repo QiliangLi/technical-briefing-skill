@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_3021f95b13cb3c5aa623",
+  "identity": {
+    "problem_key": "separate_prefix_sparse_kv_pools_duplicate_and_drop",
+    "mechanism_key": "unified_kv_pool_with_inplace_radix_promotion",
+    "target_key": "agent_rack_throughput_and_prefix_hit_rate"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "统一 KVCache 池加 decode 页原地提升的前缀复用收益假设",
+  "problem": "分布式前缀缓存与 decode 稀疏卸载两套池各自为政：同一 KV 在两池重复存储、容量不足时互相挤占丢弃，命中率收益无法完整兑换为端到端吞吐；池间页迁移缺统一抽象，路由与元数据协调开销又易被压进每步 decode 关键路径。",
+  "hypothesis": "在机架级部署（如 3P3D 域）把前缀缓存池与 decode 稀疏卸载池合为单一 KVCache 池、统一页抽象，并用 decode 生成页原地提升进全局前缀 radix tree、元数据分层使路由协调不进每步 decode，能否在自有 agent 负载上把前缀命中率提升兑换为吞吐与 TTFT 同向增益（参照已发表口径：命中率 50.9%→93.2%、吞吐 2.90×、mean TTFT 降 71.5%）且 TPOT 恶化不超过个位数百分比？若原地提升在自有负载上命中率增益有限、或 TPOT 代价随并发放大超过收益，则统一池只适合命中率主导的负载、decode 稀疏检索应保留独立池。",
+  "mechanism": "统一页抽象同时服务前缀复用与稀疏检索两条读路径；decode 新生成页不拷贝、原地提升为全局前缀 radix tree 节点，任务语义 KV 天然进入复用池；元数据分层（机架级路由＋本地页表）让跨卡/跨节点协调不阻塞每步 decode。",
+  "expected_effect": "自有 agent 负载前缀命中率显著提升（参照 50.9%→93.2%）并兑换吞吐约 2–3 倍、mean TTFT 降 70% 量级；两池重复存储消除后 KV 总显存占用下降；TPOT 略升但换来更大 decode batch，整体吞吐仍为正收益。",
+  "evidence_for": [
+    {
+      "item_id": "1475c22646ec9d483310017a",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.31925v1"
+      ],
+      "reason": "直接证据：MonoKV 在 Ascend SuperPOD 上把分布式前缀缓存与 decode 稀疏卸载合为机架级单一 KVCache 池，统一页抽象＋decode 页原地提升进全局 radix tree＋元数据分层路由，AgentX 3P3D 吞吐 2.90×、mean TTFT 降 71.5%、前缀命中率 50.9%→93.2%，Open-SWE 吞吐 1.96×；边界：TPOT 略高于基线但换来更大 decode batch、收益在 3P3D 机架域内测得。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "decode 页原地提升在自有负载任务语义多样性下命中率增益是否复现",
+    "统一池合并后稀疏检索路径的读放大与命中率变化",
+    "TPOT 代价随并发与 decode batch 放大的曲线",
+    "非 Ascend 互联（自有集群 NVLink/RDMA 口径）下机架域统一池的元数据分层开销",
+    "合并后单一池内前缀复用与稀疏驻留的容量竞争与驱逐次序"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "自有 GPU 集群单机架域内的 vLLM/SGLang＋共享 KV 存储层，复刻统一页抽象与原地提升路径",
+    "inputs": [
+      "自有 agent 轨迹（工具调用与 KV 访问序列）",
+      "现行分立双池配置的命中率与资源占用基线",
+      "并发 8/16/32 阶梯与 decode batch 扫描"
+    ],
+    "baselines": [
+      "分立前缀缓存池＋独立稀疏卸载池（现行配置）",
+      "统一池但拷贝式页提升（非原地）",
+      "理想全命中上界（oracle 前缀命中）"
+    ],
+    "metrics": [
+      "前缀命中率与稀疏检索命中率",
+      "端到端吞吐与 mean/TPOT TTFT",
+      "TPOT",
+      "KV 总显存占用与重复存储量"
+    ],
+    "support_criteria": [
+      "前缀命中率提升≥20 个百分点且吞吐≥1.5 倍",
+      "mean TTFT 降≥30%",
+      "TPOT 恶化≤5%",
+      "两池重复存储消除"
+    ],
+    "reject_criteria": [
+      "前缀命中率提升<10 个百分点或吞吐无增益",
+      "TPOT 恶化>10% 且吞吐无补偿",
+      "稀疏检索任务质量下降超出容忍"
+    ],
+    "limitations": [
+      "原证据限 3P3D 机架域与 Ascend 互联环境",
+      "TPOT 换 batch 的收益结构强负载依赖",
+      "AgentX/Open-SWE 两类负载之外未覆盖"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_830e5ef2e69e0d23e9d9",
+      "issue_date": "2026-12-23",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：MonoKV 统一 KVCache 池加 decode 页原地提升把前缀命中率 50.9%→93.2% 兑换为吞吐 2.90×、mean TTFT 降 71.5%，补全命中率到端到端收益的量化链，值得在自有 agent 负载验证统一池与原地提升的复现性及 TPOT 代价。",
+      "evidence_item_ids": [
+        "1475c22646ec9d483310017a"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_16d5b281d5d5daa482f9",
+  "identity": {
+    "problem_key": "native_fp64_pipeline_gap",
+    "mechanism_key": "low_precision_split_emulation",
+    "target_key": "fp64_math_on_ai_accelerators"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "AI加速器原生FP64空缺可由低精度矩阵引擎切片仿真补齐并反超原生吞吐",
+  "problem": "厂商把AI加速器的原生FP64流水线削减甚至移除（面积与功耗让位给INT8/FP8矩阵引擎），科学计算与稀疏求解所需的FP64矩阵乘在这些芯片上出现硬件空缺，常规结论是『AI加速器干不了FP64』；Ozaki式分解已在HPC语境给出低精度模拟fp64的路径，但分解路径的工程成本、正确舍入证明与真实AI加速器上的兑现率仍不明确，按规格表精度档位选型会系统性错判FP64负载的可部署性。",
+  "hypothesis": "把FP64矩阵乘拆成多个INT8或FP8精确切片、用低精度矩阵引擎执行并在引擎内完成折叠与舍入，可以在正确舍入约束下达到甚至超过原生FP64硬件吞吐；兑现率由分解路径工程、引擎峰值与负载的可复用结构决定，而不是由规格表上的精度档位决定。",
+  "mechanism": "按Ozaki方案II把FP64积分解为s个精确低精度乘积加重构：convert-once剩余面工作区、双limb规约GEMM、SIMT残差与按形状切换模数系统的route menu；稀疏侧以双层Roofline在INT8仿真与原生FP64间按负载路由，昇腾以Cube-Vector流水线完成折叠与舍入。",
+  "expected_effect": "在无原生FP64或FP64极弱的AI加速器上把FP64 GEMM与SpMM从不可用变为可用且吞吐反超原生FP64参考（Arc Pro B60 DGEMM达原生12–28倍、RTX 4090/5090计算受限稀疏矩阵超过硬件FP64峰值），把选型判据从『精度档位够不够』改为『切片仿真路径是否已工程化』。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "b454200ef7114520e8758338",
+      "issue_date": "2026-09-18",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.09095v1"
+      ],
+      "reason": "Ozaki 2.5把FP8张量核模拟fp64的分解路径工程化：convert-once剩余面工作区、两limb规约GEMM与SIMT残差按形状切换模数系统，Rubin roof约473 TFLOPS下大dense输出约达roof一半、求解器常用形状接近roof、求解器形状值1.6–1.9倍（全部为模型投影未测新内核、精度继承仅对round-to-nearest有证明、truncation是义务）；给出『切片仿真换吞吐』的路径菜单与诚实上限。"
+    },
+    {
+      "item_id": "e2a6a174f52647117cbf7ea9",
+      "issue_date": "2026-10-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.26945v1"
+      ],
+      "reason": "Intel Arc Pro B60用Ozaki方案II把FP64分解为s个精确INT8乘积加中国剩余重构，DGEMM实测最高21.1 TFLOP/s达原生FP64的12–28倍、ZGEMM最高27.4 TFLOP/s，标度良好输入s≥16时100%正确舍入（共享指数最坏输入需s=20–24且吞吐大降、小矩阵原生FP64更快、单板预印本测量）；首次在廉价AI GPU上实测反超原生FP64并给出正确舍入边界。"
+    },
+    {
+      "item_id": "a2e36a67a2018886c9266b4b",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.22735v1"
+      ],
+      "reason": "EmuSpMM把FP64拆八个INT8切片零膨胀仿真并以双层Roofline在INT8仿真与原生FP64间路由，昇腾侧以Cube-Vector流水线完成折叠与舍入，RTX 4090/5090上517个计算受限稀疏矩阵超过硬件FP64峰值、fixedA对四原生库加速1.70–2.27倍（需可复用稀疏结构摊销主机预处理、昇腾910B3中位有效吞吐仅约0.058 TF/s约为Cube天花板2%）；把机理从稠密GEMM扩展到稀疏矩阵乘并暴露昇腾侧兑现率短板。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "FP32与FP16等中间精度的切片仿真可行性未覆盖（三条证据全部针对FP64目标）",
+    "昇腾侧中位有效吞吐仅约Cube天花板的2%，瓶颈在主机预处理、折叠舍入流水线还是负载结构未拆解",
+    "能耗与主机预处理CPU开销未测量，端到端收益可能被摊销条件吞噬",
+    "共享指数等最坏输入的模数规模（s=20–24）使吞吐大降，最坏输入判据尚未工程化",
+    "Ozaki 2.5路线全部为模型投影未测新内核，与Arc与EmuSpMM实测之间的口径差距未对齐"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在RTX 4090级GPU与昇腾910B3上各跑一个Ozaki式INT8切片FP64 GEMM与SpMM内核（复用s≥16模数系统），扫描稠密与稀疏形状各10–20个。",
+    "inputs": [
+      "FP64 GEMM/SpMM测试矩阵集（含计算受限与带宽受限、可复用与不可复用稀疏结构）",
+      "INT8切片分解与重构内核（SYCL/CUDA与AscendC各一）",
+      "s（模数个数）8–24扫描配置",
+      "原生FP64参考实现（cuBLAS/cuSPARSE与昇腾原生库）"
+    ],
+    "baselines": [
+      "原生FP64库吞吐与精度",
+      "FP32参考精度上限",
+      "未经convert-once优化的朴素分解变体"
+    ],
+    "metrics": [
+      "TFLOP/s或有效稀疏吞吐",
+      "相对FP64参考的ulp误差与正确舍入率",
+      "主机预处理时间占比",
+      "能效（有条件时）"
+    ],
+    "support_criteria": [
+      "计算受限形状上切片仿真不低于原生FP64参考的1.5倍",
+      "s≥16时正确舍入率不低于95%且与Arc实测100%口径一致",
+      "主机预处理占比随矩阵复用下降且可预测"
+    ],
+    "reject_criteria": [
+      "最坏输入类在s≤24内无法满足精度且吞吐低于原生FP64",
+      "昇腾侧有效吞吐持续低于Cube天花板5%且无法归因到可修的路径工程"
+    ],
+    "limitations": [
+      "仅覆盖FP64目标的仿真，不含FP32与混合精度目标；无能耗计量平台时能效项降级为可选"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-09-18",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_a08c21fc7b1d10ef3cbe",
+      "issue_date": "2026-12-17",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "Ozaki 2.5（FP8模拟fp64路径工程与诚实上限）、Arc Pro B60（INT8模拟FP64达原生12–28倍且100%正确舍入）与本期EmuSpMM（INT8切片仿真FP64稀疏矩阵乘反超硬件FP64峰值）跨三期收敛于同一机理：原生FP64流水线被削减的AI加速器可用低精度矩阵引擎切片仿真补齐，兑现率由分解路径工程与负载复用结构决定而非精度档位；按problem+mechanism+target身份创建为正式Idea并保持observing，三条证据聚合同一机理属跨记录推断(inferred)。",
+      "evidence_item_ids": [
+        "a2e36a67a2018886c9266b4b",
+        "b454200ef7114520e8758338",
+        "e2a6a174f52647117cbf7ea9"
+      ]
+    }
+  ]
+}

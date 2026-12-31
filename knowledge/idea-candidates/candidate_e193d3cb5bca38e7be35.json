@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_e193d3cb5bca38e7be35",
+  "identity": {
+    "problem_key": "runtime_migration_full_kv_transfer_decode_blocking",
+    "mechanism_key": "attention_coverage_gated_subset_first_progressive_migration",
+    "target_key": "multi_instance_runtime_kv_migration"
+  },
+  "idea_type": "solution_concept",
+  "title": "Portix渐进式KV迁移：注意力覆盖门控的关键子集先传、到达即恢复解码、后台refill与源端增量释放",
+  "problem": "多实例LLM服务的运行时迁移（重调度、负载均衡）把请求KV缓存当作必须整体传完才能接管的整块负载：32K请求在Llama-3.3-70B上迁移约需16.7秒，期间目的端无法开工解码、源端显存被整体钉住，handoff阻塞时延与迁移期KV占用都由全量传输决定。",
+  "hypothesis": "利用注意力权重的时间稀疏稳定性，在传输前按注意力加权覆盖率阈值（0.7）选出关键KV块优先传输，目的端收到该关键子集即恢复解码、其余KV后台refill、源端内存随之增量释放，则运行时迁移的阻塞时延与迁移期KV占用可大幅下降且解码质量不降。",
+  "mechanism": "发送端按注意力加权覆盖率阈值0.7选出关键KV块先传；目的端一收到关键子集即恢复解码，剩余KV在后台refill；源端内存随传输增量释放。迁移从全量传完再接管变为子集到达即接管，阻塞时间由关键子集的传输时间而非全量KV决定，迁移期KV占用随增量释放下降（源报告约30%）。",
+  "target": "多实例LLM推理服务的运行时请求迁移路径（源实例到目的实例的KV交接与解码接管，Llumnix式运行时重调度场景）。",
+  "expected_effect": "handoff阻塞时延较全量迁移后接管的基线明显缩短（源报告Qwen2.5-32B上较Llumnix最多降6.89倍），迁移期KV占用下降（源报告约30%），恢复后解码质量不因子集先到而下降。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-23",
+    "rationale": "Direct模式单条已发布记录同时给出问题（运行时迁移须全量KV传完才能接管解码）、可解释机制（注意力加权覆盖率门控关键子集先传、到达即恢复解码、后台refill与源端增量释放）、目标对象与可检验效应；与P/D交接侧的主机权威排序补取（candidate_c8428382ea225164c364）、按需稀疏压缩预留传输（candidate_ac114558ae64d984a62f）的对象与语义不同，身份无重复。"
+  },
+  "evidence": [
+    {
+      "item_id": "530b11a752cb64949cdc037d",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.31839v1"
+      ],
+      "reason": "Portix给出完整机制与量化结果：按注意力加权覆盖率阈值0.7选关键KV块先传、目的端收到即恢复解码、其余后台refill、源端内存增量释放；Qwen2.5-32B上handoff时延较Llumnix最多降6.89倍、迁移期KV占用降约30%；并给出边界（收益依赖长上下文请求与TiDEX选请求、在线仅迁1.0–1.2%请求）。",
+      "independence_group": "arxiv:2612.31839"
+    }
+  ],
+  "evidence_item_ids": [
+    "530b11a752cb64949cdc037d"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.31839v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.31839"
+  ],
+  "unknowns": [
+    "注意力加权覆盖率阈值0.7在其他模型、注意力形态与负载（短上下文、多轮会话）下是否仍保证恢复后质量不降",
+    "不用TiDEX式请求筛选而强制迁移时质量下降的幅度与可迁移请求占比边界（在线仅迁1.0–1.2%请求）",
+    "后台refill与源端增量释放在多请求并发迁移时对同机其他请求解码时延的影响",
+    "关键子集选取所需注意力统计在传输前的计算与同步开销"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在双实例开源推理引擎间实现关键子集先传的请求迁移原型：源端按注意力加权覆盖率阈值选块先传，目的端收到关键子集即恢复解码并后台refill，源端随之增量释放。",
+    "inputs": [
+      "32K级长上下文请求负载",
+      "Qwen2.5-32B与Llama-3.3-70B档模型",
+      "重调度/负载均衡触发的迁移事件",
+      "覆盖率阈值扫描（如0.5/0.7/0.9）"
+    ],
+    "baselines": [
+      "Llumnix式全量KV迁移后接管解码",
+      "不迁移就地继续解码"
+    ],
+    "metrics": [
+      "handoff阻塞时延",
+      "迁移期KV占用峰值",
+      "恢复后解码质量（任务指标）",
+      "refill期间其他请求TPOT与TTFT抖动"
+    ],
+    "support_criteria": [
+      "关键子集到达即恢复解码的handoff时延显著低于全量迁移且质量损失在设定阈值内",
+      "迁移期KV占用下降与源端增量释放在长上下文负载上可复现"
+    ],
+    "reject_criteria": [
+      "覆盖率阈值在非长上下文或无请求筛选负载上导致质量下降超出阈值",
+      "子集选取与refill调度开销吞没时延收益"
+    ],
+    "limitations": [
+      "单篇论文证据、独立来源组仅一个，结果需复现",
+      "收益依赖长上下文请求与TiDEX式请求筛选，在线仅迁1.0–1.2%请求",
+      "未运行任何实验，以上仅为建议"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct单证据候选：问题、机制、目标与可检验效应齐备，但仅Portix一篇arXiv来源、单一独立来源组，收益依赖长上下文与TiDEX式请求筛选的适用边界未经独立验证，缺独立支持，故暂缓待多源支持。",
+  "related_candidate_ids": [
+    "candidate_c8428382ea225164c364",
+    "candidate_ac114558ae64d984a62f",
+    "candidate_9b7d3ff1f874dbee1686"
+  ],
+  "related_idea_ids": [
+    "idea_3210449905dccfbab27b"
+  ],
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_f0e4f5b0c6e83796e4e7",
+      "issue_date": "2026-12-23",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Direct单证据候选：问题、机制、目标与可检验效应齐备，但仅Portix一篇arXiv来源、单一独立来源组，收益依赖长上下文与TiDEX式请求筛选的适用边界未经独立验证，缺独立支持，故暂缓待多源支持。",
+      "evidence_item_ids": [
+        "530b11a752cb64949cdc037d"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

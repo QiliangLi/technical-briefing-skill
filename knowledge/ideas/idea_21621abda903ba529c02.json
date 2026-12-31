@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_21621abda903ba529c02",
+  "identity": {
+    "problem_key": "vlm_agent_cache_transfer_volume",
+    "mechanism_key": "lightweight_intermediate_representation_remote_recompute",
+    "target_key": "cross_region_vlm_agent_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "跨域VLM视频Agent传提示无关的轻量token表示远端重建，替代整段KV cache传输",
+  "problem": "跨域共享Agent Cache时VLM与视频Agent的KV cache体积巨大（TokenBox实测量化一小时视频vision token仅0.47GB、比压缩KV cache小42倍，而帧物化最多占TTFT的80%），直接传整段KV在广域链路上字节与时延都难以回本，全量远端重算又丢弃已支付的近端计算；缺的是'跨域该传什么表示'的判定，而非是否传输或压缩多少。",
+  "hypothesis": "在跨域VLM/视频Agent负载中，优先传输提示无关的轻量中间表示（如量化vision token）并在接收端按链路状态选择重算边界重建，相比传压缩KV cache与远端全量重算两个极端，能在答案质量与帧一致性不降的前提下把跨域传输字节降低一个数量级以上并压低远端TTFT P95。",
+  "mechanism": "按TokenBox式联合缓存把vision token与KV cache分池、容量按命中率划分；跨域传输时优先传量化vision token等小体积提示无关表示，接收端对token命中仅取回并prefill、KV命中按链路带宽与RTT选择重算边界，轻表示与KV按命中率动态划分容量。",
+  "expected_effect": "跨域视频Agent会话在同等goodput与质量下，跨域传输字节较传KV cache降低一个数量级以上（单机先例为42倍），远端首token时延低于全量重算，容量在轻表示与KV之间按命中率自动划分。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "760ed8fa1fe8ec44c3295ccb",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.40534v1"
+      ],
+      "reason": "TokenBox单机实测给出表示选择先例：vision token与KV cache联合缓存（token命中仅取回并prefill、KV命中按链路选重算边界、容量按命中率划分），goodput达最佳基线LMCache + Emb的1.1-1.9倍，量化一小时视频vision token仅0.47GB、比压缩KV cache小42倍，说明小体积提示无关表示可在不牺牲服务目标的情况下替代大体积KV；其项目相关性明确指向跨域共享Agent Cache宜选小体积提示无关中间表示；边界是未测WAN路径、重算边界与跨编码器换算细节不可见、45.6%与7x仍为摘要级，跨域结论属外推。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "真实WAN带宽与RTT下传轻量表示对传KV的字节-时延优势是否保持数量级差距",
+    "远端从vision token重建或对接KV cache的跨编码器换算精度损失（TokenBox细节不可见）",
+    "提示无关表示在未见查询与长会话上的质量退化边界"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在vLLM/SGLang类服务栈上回放视频Agent会话，实现三条跨域传输路径——传量化vision token远端prefill重建、传压缩KV cache、远端全量重算——并在模拟WAN带宽与RTT档位下对比。",
+    "inputs": [
+      "视频Agent会话回放负载（含重复帧访问与未见查询）",
+      "模拟WAN带宽与RTT档位扫描",
+      "vision token量化参数与轻表示/KV容量划分配置"
+    ],
+    "baselines": [
+      "传压缩KV cache（LMCache式）",
+      "远端全量重算",
+      "TokenBox单机联合缓存（无WAN注入）"
+    ],
+    "metrics": [
+      "跨域传输字节",
+      "远端首token时延TTFT P95",
+      "goodput",
+      "答案质量与帧一致性得分"
+    ],
+    "support_criteria": [
+      "传轻量表示在跨域传输字节较传KV降一个数量级以上的同时，goodput与质量不劣于传KV基线",
+      "远端TTFT P95低于全量重算基线"
+    ],
+    "reject_criteria": [
+      "跨编码器重建精度损失超过质量容忍",
+      "远端prefill成本吞掉字节节省使总时延劣于传KV基线"
+    ],
+    "limitations": [
+      "TokenBox重算边界与跨编码器换算细节不可见、45.6%与7x仍为摘要级",
+      "模拟WAN不覆盖真实拥塞、丢包与多租户竞争"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_6d502399e000ada66b56",
+      "issue_date": "2026-12-28",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "TokenBox在单机给出'传小体积提示无关中间表示替代传KV'的实测先例（goodput为最佳基线1.1-1.9倍、量化vision token比压缩KV小42倍），其项目相关性明确指向跨域共享Agent Cache的表示选择；与传输准入判据Idea（是否传）和增量残差压缩Idea（待传字节压多少）身份不同，另立新Idea覆盖'传什么表示'；其边界未测WAN，仅建议验证，不执行任何仿真或实验。",
+      "evidence_item_ids": [
+        "760ed8fa1fe8ec44c3295ccb"
+      ]
+    }
+  ]
+}

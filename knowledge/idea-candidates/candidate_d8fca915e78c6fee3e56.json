@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_d8fca915e78c6fee3e56",
+  "identity": {
+    "problem_key": "agent_kv_pool_dram_cost_ssd_roundtrip",
+    "mechanism_key": "dram_staged_rdma_addressable_ssd_global_directory",
+    "target_key": "cxl_hybrid_memory_agent_kv_pool"
+  },
+  "idea_type": "solution_concept",
+  "title": "设备DRAM显式staging加全局Hash目录让CXL混合内存KV池以约29%池成本单往返检索TB级Agent共享KV层",
+  "problem": "Agent式服务的KV复用把服务成本转移到上下文的保留与检索：共享KV池若全用DRAM则单位成本过高，若直接下沉SSD则每次检索需两次往返、吞吐不可用，缺少容量、成本与可服务吞吐同时可接受的池化层。",
+  "hypothesis": "以CXL设备DRAM作显式staging层把SSD容量整体变成RDMA可寻址，配合全局Hash目录定位与放置感知调度，可在约三成于DRAM-only的池成本下维持接近DRAM-only的服务吞吐。",
+  "mechanism": "设备DRAM作为显式staging使SSD容量整体可RDMA寻址，消除SSD检索的两次往返；全局目录按Hash定位KV块；放置感知NUMA与网卡拓扑选择就近数据路径；合并后的KV直写GPU显存。",
+  "target": "面向Agent式推理服务的CXL混合内存远程KV缓存池（池化基础设施层，含目录与放置调度软件）。",
+  "expected_effect": "以约29%的池成本提供TB级共享KV层；三负载保持DRAM-only吞吐的82.7%、95.2%、75.5%，较GPU prefix caching高20.1%、8.0%、1.76倍；代价是吞吐仍逊于DRAM-only，Opus负载平均TTFT升20.77%。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-09",
+    "rationale": "Direct模式：由本期唯一触发证据立候选，该记录同时给出问题、机制、目标对象、可测效果与适用边界。"
+  },
+  "evidence": [
+    {
+      "item_id": "769ef19f0f6426073512e3f4",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.07902v1"
+      ],
+      "reason": "该记录给出完整的\"问题-机制-效果-边界\"链：Agent式服务KV复用把成本转移到上下文保留与检索，DRAM-only池单位成本过高而直接下沉SSD需两次往返；机制上以设备DRAM作显式staging使SSD容量整体RDMA可寻址，配合全局Hash目录、NUMA与网卡拓扑感知放置及合并后直写显存；效果上以约29%池成本承载TB级共享KV层并给出三负载吞吐数字；边界明示吞吐逊于DRAM-only且成本依赖每控制器$5K报价假设。",
+      "independence_group": "arxiv:2612.07902"
+    }
+  ],
+  "evidence_item_ids": [
+    "769ef19f0f6426073512e3f4"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.07902v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.07902"
+  ],
+  "unknowns": [
+    "每控制器$5K报价假设变动时约29%池成本优势还剩多少",
+    "非CXL平台（纯PCIe/NVMe直连）上staging层单往返RDMA寻址是否仍成立",
+    "Agent负载的上下文命中率与长度分布如何移动成本-吞吐权衡",
+    "Opus类长上下文负载TTFT升20.77%能否被放置感知调度进一步缓解"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在可获得的CXL内存设备或其仿真环境上搭建两节点最小KV池：一个池节点（CXL DRAM staging + NVMe SSD + 全局目录进程）加一个GPU推理节点。",
+    "inputs": [
+      "多轮Agent会话KV复用trace（含工具调用与长上下文负载）",
+      "三类负载混合的请求序列（短对话、长文档、Opus类长上下文）",
+      "CXL控制器与SSD的报价清单"
+    ],
+    "baselines": [
+      "DRAM-only共享KV池",
+      "GPU prefix caching（本地显存复用）",
+      "传统两级DRAM+SSD池（检索两次往返）"
+    ],
+    "metrics": [
+      "池化总成本与每GB有效成本",
+      "相对DRAM-only的吞吐比",
+      "TTFT P50/P90",
+      "KV命中率与staging迁移次数"
+    ],
+    "support_criteria": [
+      "同等SLO下池成本降至DRAM-only的约三分之一量级且吞吐保持在DRAM-only的75%量级",
+      "相同容量下相对两次往返两级池观察到可测的吞吐提升"
+    ],
+    "reject_criteria": [
+      "吞吐相对DRAM-only低于70%或TTFT劣化超过30%",
+      "报价假设扰动下池成本优势收窄到20%以内"
+    ],
+    "limitations": [
+      "成本结论依赖每控制器$5K报价假设",
+      "CXL硬件可得性受限时只能以仿真环境验证",
+      "负载覆盖有限，向更广Agent混合负载外推存疑"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选，仅一个独立来源组（同一arXiv论文），缺少独立支持；且成本优势依赖每控制器$5K报价假设、吞吐仍逊于DRAM-only，适用边界未完全确定，故挂起待补证。",
+  "related_candidate_ids": [
+    "candidate_6cee5c365c64390f2a0e",
+    "candidate_889dca162d6c2a05239b",
+    "candidate_dd166315cf32699a83fb"
+  ],
+  "related_idea_ids": [
+    "idea_08f0269ef7fd181c9968"
+  ],
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_d8fca915e78c6fee3e56:deferred:2026-12-09",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "单证据直推且只有单一独立来源组，缺少独立支持；成本优势依赖$5K/控制器报价假设，适用边界未定，挂起待补证。",
+      "evidence_item_ids": [
+        "769ef19f0f6426073512e3f4"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

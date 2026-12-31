@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_c53d541bd444e287db2f",
+  "identity": {
+    "problem_key": "kv_copy_granularity_phase_mismatch",
+    "mechanism_key": "phase_aware_kv_copy_coalescing",
+    "target_key": "single_node_pd_kv_transfer_path"
+  },
+  "idea_type": "solution_concept",
+  "title": "相位与拷贝粒度感知的KV拷贝合并调度，降低单节点P/D分离推理的拷贝调用数与KV峰值滞留",
+  "problem": "分布式推理的KV传输成本不随字节线性变化：实测显示prefill主导字节而decode主导调用数，Qwen3-235B比DeepSeek-V3少传约33%字节却发起约22倍拷贝，KV峰值滞留占池61.9%。决定传输成本的是拷贝粒度与内存滞留而非字节总量，而现行KV传输路径按固定粒度逐条发起拷贝、不感知相位，把decode相位变成小拷贝调用风暴并推高峰值滞留。",
+  "hypothesis": "若KV传输路径按相位区分拷贝策略——decode相位把大量小粒度拷贝在引擎步边界合并为批次化大粒度传输，prefill相位以KV池峰值滞留为约束限速发起大块传输——则在不改变传输字节总量的情况下，拷贝调用数与KV峰值滞留占比显著下降，单节点P/D分离的TTFT/TPOT随之改善。",
+  "mechanism": "以相位标签（prefill/decode）与实时KV池滞留水位驱动拷贝调度器：decode相位在引擎步边界聚合多个小拷贝请求为一次大粒度传输，减少调用数与每拷贝固定开销；prefill相位以滞留峰值为约束限速批量传输，避免峰值滞留挤出活跃池；传输粒度按各模型的拷贝剖面（如Qwen3-235B约22倍调用数特征）在线标定而非按字节均值设定。",
+  "target": "单节点GPU域内P/D分离推理（修改版vLLM类引擎）的KV拷贝/传输路径。",
+  "expected_effect": "decode相位KV拷贝调用数相对约22倍调用数的实测剖面显著下降，KV峰值滞留占池比低于61.9%的实测基线，TTFT/TPOT不劣化或改善，且传输字节总量不变。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "由2026-12-19期单一触发证据（分布式推理通信实测）直接立题：该实测量化了拷贝粒度与相位对KV传输成本的主导作用，但其边界声明属测量刻画、不含TTFT/TPOT优化机制，故合并与限速机制为本候选的假设性方案而非证据已验证内容。"
+  },
+  "evidence": [
+    {
+      "item_id": "ecf76772a2686d61774887c3",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.27520v1"
+      ],
+      "reason": "实测提供问题量化证据：P/D分离collective字节比8卡聚合少46.2–50.4%，KV传输成本取决于拷贝粒度与内存滞留；prefill主导字节、decode主导调用数，Qwen3-235B少传约33%字节却发起约22倍拷贝，KV峰值滞留占池61.9%，并明确网络侧需感知相位与拷贝粒度。",
+      "independence_group": "arxiv:2612.27520"
+    }
+  ],
+  "evidence_item_ids": [
+    "ecf76772a2686d61774887c3"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.27520v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.27520"
+  ],
+  "unknowns": [
+    "拷贝合并的最优粒度是否随模型与负载变化：Qwen3-235B与DeepSeek-V3拷贝剖面相差约22倍，静态合并阈值可能不通用",
+    "61.9%的KV峰值滞留是调度可消除的还是访问模式内在的，decode小拷贝合并为大批传输是否反而延长滞留",
+    "单节点域内GPU拷贝的结论是否延伸到跨节点RDMA路径（证据边界明确未测）"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在修改版vLLM的单节点P/D分离配置上以Qwen3-235B（或缩小代理模型）复现NCCL/Nsight拷贝剖面，并在KV拷贝路径上加相位感知合并器与滞留限速器做对照实验",
+    "inputs": [
+      "修改版vLLM采集的NCCL trace与拷贝调用序列",
+      "Qwen3-235B与DeepSeek-V3（或代理模型）的KV拷贝剖面与池容量配置",
+      "prefill/decode混合请求负载",
+      "KV池大小与拷贝粒度参数"
+    ],
+    "baselines": [
+      "未修改vLLM的默认逐条拷贝路径",
+      "按字节均值规划、不区分相位与拷贝粒度的基线传输策略"
+    ],
+    "metrics": [
+      "decode相位KV拷贝调用数",
+      "单次拷贝平均粒度",
+      "KV峰值滞留占池比",
+      "TTFT",
+      "TPOT",
+      "传输字节总量"
+    ],
+    "support_criteria": [
+      "decode相位拷贝调用数相对基线下降至少50%且传输字节总量不变",
+      "KV峰值滞留占池比低于61.9%的实测基线",
+      "TTFT与TPOT不劣化或改善"
+    ],
+    "reject_criteria": [
+      "合并后拷贝调用数或峰值滞留占比未下降",
+      "TTFT/TPOT显著恶化",
+      "合并引入的批处理时延抵消调用数收益"
+    ],
+    "limitations": [
+      "证据边界限于单节点域内GPU拷贝、未测跨节点RDMA，验证结论不外推",
+      "证据属测量刻画，相位感知合并机制未经证据验证，属假设性方案",
+      "两款MoE模型拷贝剖面差异大，向其他模型泛化未知"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应四要素齐备，但只有单一独立来源组（同一arXiv论文的测量刻画），且证据边界声明不含TTFT/TPOT优化机制、未测跨节点RDMA；缺独立支持与适用边界标定，按Direct单证据惯例记deferred。",
+  "related_candidate_ids": [
+    "candidate_da36af0043ffb2715467"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "dec_c53d541bd444e287db2f_2026-12-19_deferred",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：单一触发证据支持相位与拷贝粒度感知的KV拷贝合并机制，但仅有单一独立来源组且证据为测量刻画，按Direct单证据惯例记deferred。",
+      "evidence_item_ids": [
+        "ecf76772a2686d61774887c3"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

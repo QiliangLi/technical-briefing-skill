@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_a3e61dbb9e296ecfb76a",
+  "identity": {
+    "problem_key": "agent_idle_session_hbm_occupancy",
+    "mechanism_key": "model_semantic_hint_offload_prefetch_scheduling",
+    "target_key": "agent_hierarchical_cache_recovery_ttft"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "模型语义 Hint 指导分层 KVCache 卸载与预取的调度假设",
+  "problem": "代理负载下空闲会话（等待工具返回）挤占 HBM 容量，恢复时又要从下层拉回，恢复与响应延迟受卸载/预取时机制约；纯统计历史（工具时延分布）不知道本次调用的语义，负载波动下时机估计失准。",
+  "hypothesis": "让模型在工具调用时经语法约束协议输出操作类型、范围与完成窗口的语义 Hint，后端融合工具统计并在线校准返回时间分布、同时指导卸载与预取，能否在自有 agent 分层缓存负载上较纯统计预测与不预测基线降低恢复期 TTFT（参照 mean TTFT 降 1.6–28.7%、长会话降 18.8–34.0%、GET 减 23.7%），且辅助 Hint token 的 prefill 开销不吃掉收益？若 Hint 漏斗损耗（不输出或输出错误窗口）高、或自有工具时延本就高度可预测使语义增益归零，则语义 Hint 只值得在长尾不可预测的工具负载上启用。",
+  "mechanism": "模型随工具调用输出结构化 Hint（操作类型/范围/完成窗口），后端融合工具调用统计并在线校准返回时间分布，据该分布同时决策卸载（空闲会话下沉）与预取（临近返回上浮），Hint 产出经漏斗统计监控损耗。",
+  "expected_effect": "分层缓存 agent 负载 mean TTFT 降 2%–30% 量级、长会话降幅更大（参照 18.8–34.0%）；下层 GET 读取量减 20% 量级；辅助 Hint token 开销可忽略或计入预算后仍为正收益。",
+  "evidence_for": [
+    {
+      "item_id": "b2ca0860ffea196256814909",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.33167v1"
+      ],
+      "reason": "直接证据：MIA 让模型经语法约束协议随工具调用输出语义 Hint，后端融合工具统计并在线校准返回时间分布、同时指导分层 KVCache 卸载与预取，对比 Mooncake 分层版 vLLM 在 Terminal40 负载 mean TTFT 降 1.6–28.7%、长会话降 18.8–34.0%、GET 量减 23.7%；边界：基线为 Mooncake 分层版 vLLM 而非裸 vLLM、收益随负载波动明显、部署均为单卡。"
+    },
+    {
+      "item_id": "92726bcf94b204d14f5079f7",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.25112v2"
+      ],
+      "reason": "统计信号先例：TripleKV 用工具时延预测器驱动预取到 DRAM 并以 multi-queue 保护预取块，关键路径 SSD 读占比由 45–76% 降至 10% 以下、P95 TTFT 最多降 49%、吞吐不低于基线，确认『预测工具返回时机指导放置』方向可行；跨条目推断(inferred)：本假设的模型语义 Hint 与其工具时延统计预测器构成信号源对照（语义知识 vs 历史分布），两者相对增益是本假设的核心变量。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "Hint 漏斗损耗率（不输出/错误窗口）及其对收益的侵蚀",
+    "辅助 Hint token 的 prefill 开销占比",
+    "纯统计已高度可预测的负载下语义 Hint 增益是否归零",
+    "多工具并行调用时完成窗口冲突的仲裁",
+    "以 Mooncake 分层版为基线的收益口径换算到裸 vLLM 基线的差值"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单卡 vLLM＋DRAM/SSD 分层缓存，重放自有 agent 工具调用轨迹",
+    "inputs": [
+      "自有 agent 轨迹（工具调用间隔与 KV 访问序列）",
+      "工具时延历史分布",
+      "Hint 注入开/关与语法约束协议模板"
+    ],
+    "baselines": [
+      "无预测 LRU 分层",
+      "纯统计工具时延预测（TripleKV 口径）",
+      "oracle 完成窗口上界"
+    ],
+    "metrics": [
+      "恢复期 mean/TPOT TTFT",
+      "下层 GET 读取量",
+      "辅助 Hint token 开销",
+      "命中率与 HBM 挤占量"
+    ],
+    "support_criteria": [
+      "mean TTFT 较纯统计预测基线再降≥10%",
+      "GET 读取量降≥10%",
+      "辅助 token 开销≤2%"
+    ],
+    "reject_criteria": [
+      "Hint 开销吃掉全部收益",
+      "较纯统计预测无改善",
+      "漏斗损耗>30% 且无法收敛"
+    ],
+    "limitations": [
+      "原证据单卡部署、基线为 Mooncake 分层版而非裸 vLLM",
+      "收益随负载波动明显",
+      "Hint 漏斗损耗未量化"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_8e9b509388de6991f8ed",
+      "issue_date": "2026-12-23",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：MIA 以模型语义 Hint 指导分层 KVCache 卸载与预取，mean TTFT 降 1.6–28.7%、长会话降 18.8–34.0%、GET 减 23.7%，与 TripleKV 的工具时延统计预测器构成信号源对照，语义信号相对统计信号的增益与 Hint 开销值得在自有 agent 负载验证。",
+      "evidence_item_ids": [
+        "92726bcf94b204d14f5079f7",
+        "b2ca0860ffea196256814909"
+      ]
+    }
+  ]
+}

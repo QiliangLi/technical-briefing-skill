@@ -1,0 +1,126 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_140b36dcb216b6b90485",
+  "identity": {
+    "problem_key": "write_tool_speculation_barrier",
+    "mechanism_key": "virtualized_tool_interface_speculative_commit",
+    "target_key": "agent_tool_call_latency"
+  },
+  "idea_type": "solution_concept",
+  "title": "接口虚拟化让写工具进入投机执行：私有会话隔离副作用、读时合并、批准后重放提交",
+  "problem": "投机执行加速工具循环此前只敢用于只读工具：自推测明示写操作需禁用或事务保护、SpecAgent在首个改状态动作前停住，写工具因副作用无法并入推测；另一路用沙箱（写时复制/隔离快照）承载写投机，但沙箱准备开销高且亚秒级调用收不回成本；而训练与评测用mock替代真实工具又引入mock漂移，模型学到过时行为。",
+  "hypothesis": "可证伪问题：为每条投机轨迹维护私有虚拟化会话（写由handler返回投机结果并记录效果、读仍达真实服务并合并已记录效果、结束丢弃或批准后重放提交），能否让写工具安全进入投机执行，使含写动作的Agent循环端到端wall-clock显著下降、真实服务零污染，并消除mock漂移导致的过时行为，且计入handler与合并读开销后净收益仍为正？",
+  "mechanism": "接口虚拟化：每条投机轨迹开私有会话，写调用不落真实服务、由handler返回投机结果并记录效果；读调用仍达真实服务，返回时合并本会话已记录的投机写效果；轨迹结束整体丢弃，或经批准后按序重放提交到真实服务；无沙箱、无mock，mock漂移由真实读合并消除。",
+  "expected_effect": "写工具并入投机执行后循环时延下降且服务零污染；真实工具上调优通过率由mock 66.7%升至83.3%（消除mock漂移），600任务虚拟化MCTS pass@1 77.0%对逐写提交48.6%；代价是合并读开销（读放大型比真实调用慢84%）与逐服务handler成本。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "f751741866138679ce70d0c5",
+      "issue_date": "2026-08-02",
+      "source_urls": [
+        "https://arxiv.org/abs/2607.25816v1"
+      ],
+      "reason": "自推测Agent确立只读边界与写障碍：同一模型预测下一条完整工具调用、复用前缀KV提前执行，五项评测Hit@1最高66.3且平均任务成功率不降，但明示仅适合Read、Search等无副作用操作、写操作需禁用或事务保护，且未测真实并行后的端到端节省与误推测I/O成本——写工具不可投机正是本方案要拆除的障碍。"
+    },
+    {
+      "item_id": "14bab0f156d30fcdf0ff0481",
+      "issue_date": "2026-09-06",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.03236v1"
+      ],
+      "reason": "推测宏提交给出隔离快照上预执行动作链的先例：小模型在隔离快照预执行动作、actor锚点验证后整段提交，τ2-Bench Telecom时延降18.59%且准确率不变、AppWorld墙钟降44.93%；边界为宏提交是近似语义、收益集中在可预测重复模式——隔离加提交验证可行，但依赖快照基础设施。"
+    },
+    {
+      "item_id": "b0642c6add301c1d5fb6e3eb",
+      "issue_date": "2026-10-18",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.21463v1"
+      ],
+      "reason": "SpecAgent再次确认写障碍：弱模型起草轨迹并执行只读调用获得真实观察、在首个改状态动作前停住，强模型单次预填充验证提交最长语义有效前缀，τ²航空域Pass@1 86.0持平而墙钟305.2秒降至126.2秒；边界为时延收益以弱模型单步更快为前提、每次验证重发上下文使API成本只降到基线的59%-81%。"
+    },
+    {
+      "item_id": "351c7f6d00a6e5ce7d777960",
+      "issue_date": "2026-10-27",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.38201v2"
+      ],
+      "reason": "TomasuLLM给出写时复制沙箱版写投机：小模型起草动作并预测观察、在CoW沙箱提前执行、按轨迹序通过提交验证后发布，三基准较串行基线提速1.27到1.35倍、4010条提交验证记录零误收；边界为亚秒级工具调用节省不足以覆盖准备开销、仅实测8个沙箱槽位——沙箱路线有效但成本高，支撑免沙箱的接口虚拟化路线。"
+    },
+    {
+      "item_id": "398ea1c1e2611532f2d736f4",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.17637v1"
+      ],
+      "reason": "ToolVisor直接实现该机制：每条投机轨迹私有会话、写由handler返回投机结果并记录效果、读仍达真实服务并合并效果、结束丢弃或批准后重放提交，免沙箱；held-out真实工具下model调优通过率由mock 66.7%升至83.3%（消除mock漂移）、600任务虚拟化MCTS pass@1 77.0%对逐写提交48.6%，已进入微软Copilot Tuning生产环境；边界为仅96.5%工具可精确重建投机读、搜索类只能近似或拒绝、合并读在读放大型比真实调用慢84%。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "合并读开销在读放大型比真实调用慢84%，每服务handler成本未给出统一口径。",
+    "批准后重放提交的语义等价性：重放期间真实服务状态若已变化，提交验证如何避免覆盖并发写入未说明。",
+    "96.5%之外的工具（搜索类等）只能近似重建或拒绝投机，拒绝率对端到端收益的影响未量化。",
+    "生产环境（Copilot Tuning）之外，开放编码仓库任务上的端到端wall-clock收益未报告。"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在一个带写工具的Agent任务集（自建CRUD工具服务加τ²式状态更新任务）上并置三种配置：串行逐调用执行、写时复制沙箱投机、接口虚拟化投机（handler记录效果、读合并、批准后重放提交），同一骨干模型与同一投机器。",
+    "inputs": [
+      "带读与写工具的任务集及工具schema清单",
+      "逐轨迹投机提交/丢弃日志",
+      "真实服务副作用审计日志（写操作台账）",
+      "wall-clock与逐调用耗时计量"
+    ],
+    "baselines": [
+      "串行不投机逐调用执行",
+      "写时复制沙箱投机（TomasuLLM式）",
+      "mock替代真实工具的训练/评测配置（对照mock漂移）"
+    ],
+    "metrics": [
+      "端到端wall-clock时延",
+      "任务成功率（配对检验）",
+      "真实服务副作用污染次数（未批准写落地）",
+      "投机丢弃率与提交验证误收率",
+      "handler与合并读自身开销（耗时与调用数）"
+    ],
+    "support_criteria": [
+      "端到端wall-clock显著低于串行基线且成功率无显著下降",
+      "真实服务零未批准写落地",
+      "计入handler与合并读开销后净时延收益仍为正",
+      "提交验证误收率为零或可忽略"
+    ],
+    "reject_criteria": [
+      "合并读与handler开销吃掉全部投机时延收益",
+      "出现任何真实服务污染",
+      "成功率显著低于串行基线"
+    ],
+    "limitations": [
+      "仅96.5%工具可精确重建投机读，搜索类只能近似或拒绝",
+      "自建工具集与生产服务的负载差异",
+      "ToolVisor生产口径（Copilot Tuning）细节未公开，收益外推需自测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-08-02",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_fe2c94c920eae8ea21fc",
+      "issue_date": "2026-12-15",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "ToolVisor给出明确问题（写工具因副作用与mock漂移无法投机，此前只读推测线明示写操作需禁用或事务保护）与可检验机制（接口虚拟化私有会话、读合并、批准后重放提交）及实测（通过率66.7%升至83.3%、pass@1 77.0%对48.6%），并与8-02自推测、9-06推测宏提交、10-18 SpecAgent、10-27 TomasuLLM构成同一问题的演进线；与idea_250f55b602bfb16ff43e（离线模拟器引导决策）机制不同、不合并；建立为解决方案概念，保持seed；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "f751741866138679ce70d0c5",
+        "14bab0f156d30fcdf0ff0481",
+        "b0642c6add301c1d5fb6e3eb",
+        "351c7f6d00a6e5ce7d777960",
+        "398ea1c1e2611532f2d736f4"
+      ]
+    }
+  ]
+}

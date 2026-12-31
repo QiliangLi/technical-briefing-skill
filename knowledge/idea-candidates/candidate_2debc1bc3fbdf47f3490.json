@@ -1,0 +1,116 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_2debc1bc3fbdf47f3490",
+  "identity": {
+    "problem_key": "moe_projection_parallel_layout_regime_tradeoff",
+    "mechanism_key": "output_dim_dual_column_projection_partition",
+    "target_key": "multi_gpu_moe_inference_projection_layout"
+  },
+  "idea_type": "solution_concept",
+  "title": "DualCol TP把MoE两投影沿输出维双列划分：单一布局精确均衡并隐藏通信，同时覆盖小batch与大batch区制",
+  "problem": "MoE层现有张量并行与专家并行布局各有取舍，没有单一布局能同时覆盖小batch（时延敏感）与大batch（吞吐敏感）区制：GEMM效率、每卡负载均衡与通信暴露三者顾此失彼，布局选型须按区制切换，评估与部署因此复杂化。",
+  "hypothesis": "若把MoE层的两个投影沿输出维做双列划分、保持收缩维完整，则每卡承担相同计算份额、负载精确均衡，通信全部落在可重叠位置（all-to-all并入收尾kernel、以NVLink组播隐藏），单一布局即可同时覆盖小batch与大batch区制，MoE层速度与decode时延优于EP与classic TP。",
+  "mechanism": "两投影沿输出维划分、收缩维在每卡保持完整：每卡承担相同份额、负载精确均衡，无需按路由动态重平衡；通信放在可重叠位置，all-to-all并入收尾kernel并以NVLink组播隐藏。",
+  "target": "多GPU服务器（8卡Blackwell级NVLink域）上MoE推理层的投影并行布局，即LLM推理引擎中MoE层TP/EP布局选型。",
+  "expected_effect": "8卡Blackwell NVFP4下，MoE层最高比EP快1.4倍、比classic TP快2.0倍；decode步时延平均降8.1%，吞吐最高增1.11倍。边界：大token数下GEMM吞吐比EP低6至12%，收益依赖NVFP4紧凑激活，路由偏斜未在真实负载测试。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "Direct任务（ai_chip_accelerator，2026-12-19）审阅触发记录1fa4576d1c038d2665b173af（DualCol TP）：该记录独立给出问题（MoE层TP与EP布局各有取舍、无单一布局同时覆盖小与大batch区制）、机制（两投影沿输出维划分、收缩维完整、每卡份额精确均衡，all-to-all并入收尾kernel以NVLink组播隐藏）、目标（多GPU MoE推理层的投影并行布局）与可检验效应（MoE层最高比EP快1.4倍、比classic TP快2.0倍，decode步时延平均降8.1%），四要素齐备，立单证据候选；身份三元组与既有候选及Idea含义不同：candidate_035b1e1d96fc2b7881bb划定的是单kernel通信融合按硬件原语覆盖域分层的适用域，idea_53c8cc189b926f907071以单边NVLink写去除dispatch/combine固定开销，idea_46f7dbdd677133518d37是MoE通信-计算SM显式分区，均不涉及投影维划分布局本身。"
+  },
+  "evidence": [
+    {
+      "item_id": "1fa4576d1c038d2665b173af",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.16928v1"
+      ],
+      "reason": "《DualCol TP：MoE推理的输出维双列张量并行布局》独立支撑四要素：两投影沿输出维划分、收缩维完整，每卡承担相同份额实现精确负载均衡；通信放在可重叠位置，all-to-all并入收尾kernel以NVLink组播隐藏；8卡Blackwell NVFP4下MoE层最高比EP快1.4倍、比classic TP快2.0倍，decode步时延平均降8.1%、吞吐最高增1.11倍；边界为大token数下GEMM吞吐比EP低6至12%、收益依赖NVFP4紧凑激活、路由偏斜未在真实负载测试。单版本arXiv预印本，独立分组arxiv:2612.16928。",
+      "independence_group": "arxiv:2612.16928"
+    }
+  ],
+  "evidence_item_ids": [
+    "1fa4576d1c038d2665b173af"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.16928v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.16928"
+  ],
+  "unknowns": [
+    "大token数区制下相对EP低6至12%的GEMM吞吐损失在端到端吞吐上是否可接受、能否经布局混合或调度缓解",
+    "收益对NVFP4紧凑激活的依赖程度：BF16/FP8等其他激活精度下收益是否保留",
+    "真实负载路由偏斜下的每卡均衡性与尾部时延表现（论文未在真实负载测试）",
+    "all-to-all并入收尾kernel与NVLink组播隐藏是否依赖特定NVLink代际带宽，向其他互联外推的通信隐藏阈值未知",
+    "该布局与专家容量因子、流水线并行等其他并行维组合时的适用边界"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在8卡Blackwell（或同代多卡NVLink域）上以NVFP4量化的开源MoE模型（DeepSeek-V3/Qwen3-MoE量级的MoE层模块）实现DualCol输出维双列布局，与EP及classic TP对照跑MoE层微基准与decode/prefill端到端",
+    "inputs": [
+      "NVFP4量化的开源MoE权重与两投影实现",
+      "DualCol输出维双列划分kernel与收尾all-to-all融合kernel",
+      "负载谱：小batch decode、中batch与大token数prefill",
+      "真实与人工偏斜的路由负载",
+      "互联配置（NVLink代际/带宽）"
+    ],
+    "baselines": [
+      "classic TP（收缩维切分、逐层all-reduce）",
+      "EP（专家并行、DeepEP式dispatch/combine）",
+      "TP+EP混合布局（如可行）"
+    ],
+    "metrics": [
+      "MoE层时延与decode步时延",
+      "端到端吞吐",
+      "GEMM吞吐效率",
+      "每卡计算份额偏差（负载均衡度）",
+      "暴露通信时间与被隐藏通信比例"
+    ],
+    "support_criteria": [
+      "小batch区制MoE层速度不低于EP且decode步时延相对classic TP的下降量级与8.1%相符",
+      "大token数区制GEMM吞吐损失不超过相对EP的12%且端到端吞吐不低于最强基线的95%",
+      "偏斜路由下每卡计算份额偏差显著小于EP基线"
+    ],
+    "reject_criteria": [
+      "收益仅在NVFP4激活下出现、BF16/FP8下消失或反转",
+      "小batch区制MoE层速度低于EP或decode时延未下降",
+      "偏斜路由下均衡性劣化致尾部时延反超基线",
+      "通信隐藏在非目标NVLink代际失效且无替代阈值"
+    ],
+    "limitations": [
+      "单篇arXiv预印本、单一独立来源，结论未经独立复现",
+      "论文自述边界：大token数下比EP低6至12%、收益依赖NVFP4紧凑激活、路由偏斜未在真实负载测试",
+      "本计划为建议性验证，尚未执行"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选：问题、机制、目标与可检验效应四要素齐备，身份三元组与既有候选及Idea含义不同；但仅有一条证据、单一独立来源分组（arxiv:2612.16928），缺第二独立来源确认，且记录自述边界为大token数下GEMM吞吐比EP低6至12%、收益依赖NVFP4紧凑激活、路由偏斜未在真实负载测试，适用边界未标定，故记deferred待独立确认与边界标定，不记proposed。",
+  "related_candidate_ids": [
+    "candidate_035b1e1d96fc2b7881bb"
+  ],
+  "related_idea_ids": [
+    "idea_53c8cc189b926f907071",
+    "idea_46f7dbdd677133518d37"
+  ],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_2debc1bc3fbdf47f3490",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Direct任务审阅触发记录1fa4576d1c038d2665b173af：四要素齐备、身份三元组（moe_projection_parallel_layout_regime_tradeoff + output_dim_dual_column_projection_partition + multi_gpu_moe_inference_projection_layout）与既有候选及Idea含义不同，立单证据候选；但为单一独立来源、缺独立确认，且适用边界（大token数GEMM吞吐损失、NVFP4依赖、路由偏斜未测）未标定，记deferred。",
+      "evidence_item_ids": [
+        "1fa4576d1c038d2665b173af"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

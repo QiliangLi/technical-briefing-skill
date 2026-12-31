@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_e1fba2e2199b5f31ace7",
+  "identity": {
+    "problem_key": "fixed_parallel_layout_long_tail_makespan",
+    "mechanism_key": "perf_model_gated_runtime_layout_switch",
+    "target_key": "offline_llm_inference_parallel_layout"
+  },
+  "idea_type": "solution_concept",
+  "title": "性能模型门控的运行时并行布局切换与跨实例请求均衡缩短离线推理长尾makespan",
+  "problem": "离线批量推理负载呈长尾：固定TP/DP布局无法匹配不同阶段的算力需求，decode算术强度随批量与KV占用下滑，少数长请求拖长整批完成时间，整批makespan被静态布局决定。",
+  "hypothesis": "在运行时按性能模型预测的收益-切换代价比较重组TP并行布局，并做跨实例请求均衡，可显著缩短长尾离线负载的makespan；重组开销经CUDA graph捕获与本地重分片压缩后不抵消收益。",
+  "mechanism": "性能模型预测布局切换收益超过切换代价时才触发重组；CUDA graph与节点内本地重分片把重组开销压到小量；跨实例负载均衡只迁移token id并在目标实例重新prefill，不产生跨节点KV传输。",
+  "target": "离线LLM推理集群中各实例的TP/DP并行布局与跨实例请求放置（xInfer类运行时为载体）。",
+  "expected_effect": "满KV-Cache的Qwen3-14B在TP=4→8切换下该配置耗时由约13秒降到5秒；32×H100上R-Zero相对vLLM、SGLang最高提速1.46倍与1.49倍；长尾离线批量任务整体makespan缩短。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-21",
+    "rationale": "2026-12-21期tpn专题直接模式：单一触发证据（xInfer弹性切换并行布局）支持完整四要素，新建单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "3e3505df84a631e2fed575a6",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.05145v1"
+      ],
+      "reason": "该证据直接给出问题（固定TP/DP布局下长尾离线推理decode算术强度下滑、少数长请求拖长整批时间）、机制（性能模型预测收益超切换代价才重组布局；CUDA graph与本地重分片压缩重组开销；跨节点只迁token id并重prefill）、目标对象（离线推理实例的TP布局与跨实例请求放置）与可测效果（TP=4→8由约13秒降至5秒；R-Zero较vLLM/SGLang最高提速1.46/1.49倍）。",
+      "independence_group": "arxiv:2612.05145"
+    }
+  ],
+  "evidence_item_ids": [
+    "3e3505df84a631e2fed575a6"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.05145v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.05145"
+  ],
+  "unknowns": [
+    "性能模型预测的布局收益在模型、配置与负载分布变化下是否泛化未知，原文自述收益随配置波动且部分配置慢于基线。",
+    "跨节点只迁token id并重prefill的窃取路径代价与收益未量化。",
+    "机制只优化离线makespan，对在线TTFT/TPOT的影响无证据。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单节点4-8卡GPU上vLLM/SGLang离线批量服务Qwen3-14B，重放长尾请求长度分布的离线trace，对比固定TP布局与性能模型门控的运行时TP=4→8切换。",
+    "inputs": [
+      "长尾请求长度分布的离线批量trace",
+      "KV-Cache容量与并发批量配置",
+      "布局切换收益-代价性能模型"
+    ],
+    "baselines": [
+      "固定TP=4布局的vLLM/SGLang离线批量",
+      "固定TP=8布局的vLLM/SGLang离线批量"
+    ],
+    "metrics": [
+      "批量makespan",
+      "切换触发次数与每次重组时延",
+      "decode算术强度",
+      "计入切换代价的净收益"
+    ],
+    "support_criteria": [
+      "长尾trace下运行时切换的makespan较最优固定基线缩短超过10%",
+      "重组开销占整批时长比例低于5%"
+    ],
+    "reject_criteria": [
+      "计入切换代价后净收益消失或为负",
+      "多数配置切换后慢于固定基线（复现原文所述收益波动）"
+    ],
+    "limitations": [
+      "仅覆盖离线makespan目标，无TTFT/TPOT证据",
+      "单一模型家族与有限配置规模",
+      "跨节点token级窃取路径未量化"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "直接模式单证据候选：仅一篇arXiv论文构成单一独立来源组，缺少独立支持；且原文自述收益随配置波动、部分配置慢于基线、跨节点窃取未量化，适用边界未确证，故记deferred等待后续独立证据。",
+  "related_candidate_ids": [
+    "candidate_aa840fbfe861d39efa68",
+    "candidate_022ebac2708022b4feed"
+  ],
+  "related_idea_ids": [
+    "idea_5d3c423b71e4757fa95e"
+  ],
+  "first_seen_issue": "2026-12-21",
+  "last_updated_issue": "2026-12-21",
+  "decision_log": [
+    {
+      "event_id": "evt_3e3505df84a631e2fed575a6_deferred_2026-12-21",
+      "issue_date": "2026-12-21",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发项支持问题、机制、目标与可测效果四要素，但仅单一独立来源组且适用边界未确证，记deferred。",
+      "evidence_item_ids": [
+        "3e3505df84a631e2fed575a6"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

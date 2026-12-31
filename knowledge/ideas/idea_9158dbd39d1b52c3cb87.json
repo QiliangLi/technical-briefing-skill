@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_9158dbd39d1b52c3cb87",
+  "identity": {
+    "problem_key": "pd_handoff_kv_capacity_waste",
+    "mechanism_key": "ready_first_admission_late_allocation_multirail_transfer",
+    "target_key": "pd_disaggregated_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "PD分离交接浪费的解码KV容量应按就绪度接纳、延迟分配与空闲NIC多轨传输追回",
+  "problem": "PD分离服务在prefill向decode交接的环节平均浪费28.8%解码KV容量（MemStretch实测）：请求未就绪即交接或解码块过早分配，使解码池容量被占用却无产出，现有实现把它当作固定损耗；这一浪费份额在自建集群与其他负载构成下的量级、以及可追回比例，均无自测数据。",
+  "hypothesis": "若按解码就绪度接纳并允许回填越过头部队列、把解码块分配推迟到预填充临近结束、KV分片经空闲NIC多轨并行中继后聚合，就能把交接容量浪费降约69%量级并转化为吞吐与TTFT收益（MemStretch对vLLM-Push吞吐升29.2%、平均TTFT降30.8%、8对1汇聚KV传输时间省91.1%）；该增益在自建PD分离集群、其他负载构成与更高并发下是否保持，以及中位TPOT升5.5%的代价是否随负载放大，尚待验证。",
+  "mechanism": "交接控制器按解码就绪度接纳请求并回填越过队头的等待请求，预填充临近结束时才分配解码块，把KV分片拆到空闲NIC多轨并行中继并在接收端聚合；容量释放与传输调度联动，中继暂存占用32MiB级显存。",
+  "expected_effect": "交接期解码KV容量浪费显著下降并转化为吞吐与平均TTFT改善；代价是中位TPOT可能上升（已发表样本+5.5%），且收益依赖单卡KV压力，多轨节省在NIC配置不同时未必复现。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "7ed41b3646548d4bc095c2fd",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.41918v1"
+      ],
+      "reason": "MemStretch实测PD分离交接环节平均浪费28.8%解码KV容量，就绪优先接纳加延迟分配加空闲NIC多轨中继把浪费降69%：相对vLLM-Push吞吐升29.2%、平均TTFT降30.8%、8对1汇聚KV传输时间省91.1%；首次给出网络侧交接调度可追回容量的量化上界并带端到端TTFT/吞吐口径（仅对照vLLM-Push单基线、中位TPOT升5.5%、中继暂存32MiB级显存、收益依赖单卡KV压力）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "自建集群与不同负载构成下交接容量浪费占比是否接近28.8%量级未知。",
+    "仅对照vLLM-Push单基线，相对纯调度与GPU侧分页/稀疏基线的增量无数据；聚合KV传输量与网络利用率口径未报告。",
+    "中位TPOT升5.5%的代价在多租户与更高并发下是否放大未知；多轨节省依赖空闲NIC可用性，NIC配置不同时是否复现未知。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在自建多节点PD分离部署（vLLM或SGLang）上实现就绪优先接纳、延迟解码块分配与空闲NIC多轨KV中继的最小原型，与现网交接路径对照复测。",
+    "inputs": [
+      "自建PD分离集群拓扑与每D实例可用NIC数",
+      "agent式与对话式混合负载（含长短前缀与8对1类汇聚场景）",
+      "单卡KV压力扫描（工作集/显存比0.5至2倍）",
+      "并发度扫描覆盖多租户区间"
+    ],
+    "baselines": [
+      "vLLM-Push式现网交接（MemStretch对照基线）",
+      "当前生产PD分离部署不改动接时序",
+      "只改接纳与分配时序、不做多轨中继的消融配置"
+    ],
+    "metrics": [
+      "交接期解码KV容量浪费占比",
+      "吞吐与平均/中位TTFT",
+      "TPOT中位与P95",
+      "聚合KV传输量与网络利用率",
+      "中继暂存显存占用"
+    ],
+    "support_criteria": [
+      "容量浪费占比较现网下降不低于50%",
+      "吞吐与平均TTFT同时改善且TPOT P95劣化不超过5%",
+      "在至少两档KV压力与两类负载下收益方向一致"
+    ],
+    "reject_criteria": [
+      "收益只在单卡高KV压力点出现",
+      "TPOT中位或P95劣化超过TTFT收益的可接受范围（参照已发表+5.5%中位劣化）",
+      "多轨中继在自建NIC配置下不再节省KV传输时间"
+    ],
+    "limitations": [
+      "已发表证据仅对照vLLM-Push单基线，未含纯调度与GPU侧分页/稀疏基线",
+      "未报聚合KV传输量与网络利用率口径",
+      "未运行任何仿真或实验，以上仅为建议"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-31",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_459c1a944cd98087e177",
+      "issue_date": "2026-12-31",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "MemStretch首次量化PD分离交接环节平均浪费28.8%解码KV容量，并以就绪优先接纳加延迟分配加空闲NIC多轨中继把浪费降69%（对vLLM-Push吞吐升29.2%、平均TTFT降30.8%、8对1汇聚KV传输时间省91.1%），给网络侧交接调度立下可追回容量的量化上界与带TTFT/吞吐口径的实测机制；与既有交接边界在线选层（DepthPivot）和稀疏交接状态契约（FolioKV）机制不同，不与之合并；据此建立研究假设，自建集群浪费量级、多基线对照与TPOT代价留待验证；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "7ed41b3646548d4bc095c2fd"
+      ]
+    }
+  ]
+}

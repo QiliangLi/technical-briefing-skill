@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_afcf235a093e00024bd3",
+  "identity": {
+    "problem_key": "exclusive_tool_session_memory_cost",
+    "mechanism_key": "pooled_hot_session_memory_admission",
+    "target_key": "tool_session_serving_efficiency"
+  },
+  "idea_type": "solution_concept",
+  "title": "热池化加内存门准入能否让共享工具会话服务低于独占进程的内存成本",
+  "problem": "共享证明器这类重型确定性工具给训练与Agent使用时缺乏资源管理和可靠判定：独占进程内存约为池化每会话的3倍，冷启动慢，且无准入控制，长循环尝试可残留数GB内存。",
+  "hypothesis": "以固定会话上下文实现同导入会话互换复用、经HTTP/MCP池化热会话、按cgroup内存门控准入（预估越过85%上限即拒绝新会话并返回重试信息）加租约回收，能在自有工具链的重型工具服务上把每会话内存降到独占进程的1/3以下、热命中保持毫秒级，并在压力下零OOM击杀。",
+  "mechanism": "会话上下文固定使同导入会话可互换复用；内存门读cgroup，预估越过85%上限即拒绝并返回重试信息；租约回收清理长循环残留内存；服务经HTTP与MCP暴露。",
+  "expected_effect": "同等内存上限下容纳更多会话（参考原结果：每100GB容111个HOL会话、48G上限压力下准入27个会话且零OOM），热命中2毫秒，复检吞吐随worker近线性扩展（32 worker为单worker的24.1倍）。",
+  "topic_ids": [
+    "frontier_exploration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "b93b57f6aa35ad15b2f8f5fd",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.24788v1"
+      ],
+      "reason": "IPS验证了池化热会话服务的完整机制链：会话上下文固定实现同导入会话互换复用、内存门读cgroup且预估越过85%上限即拒绝（48G上限压力下准入27个会话、拒绝第28个且零OOM击杀）、热命中2毫秒、每100GB可容111个HOL会话、32 worker复检3181块/分钟为单worker的24.1倍；其project_relevance明示独占进程内存约为池化每会话的3倍、热池化与内存门模式可迁移到自建Agent工具链。boundary明示会话仅容单一theory、无认证、长循环尝试可残留数GB内存、8 worker对比声明未验证。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "会话仅容单一theory，多文件多导入的复杂工具场景未覆盖",
+    "无认证，多租户隔离未解决",
+    "长循环尝试残留内存的租约回收有效性未验证，8 worker对比声明未验证",
+    "自有工具链会话形态与Isabelle/HOL的差异未量化"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "选一个自有重型确定性工具（编译器、证明器或静态分析器）实现热池化服务，复现内存门与租约回收。",
+    "inputs": [
+      "固定上下文的会话定义",
+      "cgroup内存读数与85%准入阈值",
+      "48G与100G内存上限两组压力场景"
+    ],
+    "baselines": [
+      "每任务独占进程",
+      "无准入控制的简单并发池"
+    ],
+    "metrics": [
+      "每会话内存",
+      "热命中延迟",
+      "准入拒绝率与OOM击杀数",
+      "worker扩展吞吐"
+    ],
+    "support_criteria": [
+      "每会话内存低于独占进程的1/3",
+      "热命中毫秒级且压力下零OOM击杀"
+    ],
+    "reject_criteria": [
+      "池化每会话内存接近独占进程水平",
+      "准入门导致大量误拒或残留内存回收失败"
+    ],
+    "limitations": [
+      "原证据来自Isabelle/HOL单一工具，会话仅容单一theory且无认证",
+      "长循环残留与8 worker对比未在原报告中验证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "idea_afcf235a093e00024bd3_created_2026-12-09",
+      "issue_date": "2026-12-09",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "b93b57f6aa35ad15b2f8f5fd实测池化热会话热命中2毫秒、每100GB容111个HOL会话、48G压力下准入27个会话零OOM，且project_relevance明示独占进程内存约为池化每会话的3倍、热池化与内存门模式可迁移到自建Agent工具链；立此方案检验该模式在自有工具链上的内存与启动成本收益。",
+      "evidence_item_ids": [
+        "b93b57f6aa35ad15b2f8f5fd"
+      ]
+    }
+  ]
+}

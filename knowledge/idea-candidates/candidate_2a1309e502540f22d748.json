@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_2a1309e502540f22d748",
+  "identity": {
+    "problem_key": "gpu_pde_simulation_hbm_capacity_wall",
+    "mechanism_key": "near_node_flash_skewed_time_tiling_streaming",
+    "target_key": "hpc_pde_gpu_near_node_flash_solving"
+  },
+  "idea_type": "solution_concept",
+  "title": "倾斜时间分块让PDE求解状态驻留近节点闪存流式计算：容量超配21.8倍仍保96%核内速度",
+  "problem": "GPU上的大规模状态承载模拟受HBM容量墙制约，PDE求解状态超出显存即无法驻留，容量限制直接限定可解问题规模。",
+  "hypothesis": "把求解状态整体放到机柜共享的近节点闪存上流式计算，以算力与闪存带宽平衡式选定倾斜分块因子，可在容量大幅超配下仍保持接近核内的求解速度。",
+  "mechanism": "倾斜分块让每块数据每次闪存读入后推进多个时间步，把闪存带宽摊薄到多步推进上；分块因子由算力与闪存带宽的平衡式给出而非手工调参；压缩存储每瓦片只舍入一次以控制精度损失。",
+  "target": "HBM容量受限的GPU大规模PDE求解，经机柜共享近节点闪存承载求解状态的流式执行路径。",
+  "expected_effect": "4路MI300A单节点fp32存储容量达核内21.8倍且速度保持96%；压缩存储在100倍容量时保持94%；1到256节点保持82%到89%。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-14",
+    "rationale": "单条已发布记录同时给出问题（HBM容量墙）、可解释机制（倾斜时间分块流式与平衡式分块因子）、目标对象（GPU大规模PDE求解）与可检验效应（容量超配倍数对速度保持率的权衡）。"
+  },
+  "evidence": [
+    {
+      "item_id": "f2c1a0f4fb95c7df54d5199c",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.10012v1"
+      ],
+      "reason": "近节点闪存流式PDE求解记录给出机制与量化结果：倾斜分块每次读入推进多个时间步、分块因子由算力与闪存带宽平衡式给出、压缩存储每瓦片只舍入一次，4路MI300A单节点容量超配21.8倍仍保96%核内速度。",
+      "independence_group": "arxiv:2612.10012"
+    }
+  ],
+  "evidence_item_ids": [
+    "f2c1a0f4fb95c7df54d5199c"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.10012v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.10012"
+  ],
+  "unknowns": [
+    "负载为HPC PDE求解而非AI训练推理，向AI场景外推的可行性与收益未验证",
+    "全机容量与每步时间为成本模型投影而非实测",
+    "机柜共享闪存的多租户干扰与延迟波动对平衡式分块因子的影响未量化",
+    "每步状态回写的闪存写带宽与耐久成本未在记录中量化"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单节点GPU上以本地NVMe或近节点闪存承载求解状态，实现倾斜分块流式显式PDE求解器，绘制容量超配倍数与核内速度保持率的权衡曲线。",
+    "inputs": [
+      "三维泊松或热方程网格规模与精度档位",
+      "由算力与闪存带宽平衡式给出的倾斜分块因子",
+      "实测闪存读写带宽与算力吞吐参数"
+    ],
+    "baselines": [
+      "HBM驻留核内求解",
+      "页粒度按需迁移（UVM式）流式执行"
+    ],
+    "metrics": [
+      "容量超配倍数",
+      "相对核内速度保持率",
+      "每时间步闪存读放大",
+      "每步墙钟时间"
+    ],
+    "support_criteria": [
+      "容量超配10倍以上时速度保持率不低于90%",
+      "实测最优分块因子与平衡式预测一致"
+    ],
+    "reject_criteria": [
+      "中等超配下速度保持率跌破50%，或实测最优分块因子系统性偏离平衡式预测"
+    ],
+    "limitations": [
+      "结论来自HPC PDE负载，AI训练推理外推需单独验证",
+      "跨节点扩展结果依赖成本模型投影"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应齐备，倾斜分块因子由算力与闪存带宽平衡式给出，与既有UVM超订预取、SSD分层专家流式、压缩驻留内核内解压类候选身份含义不同；但仅单一独立来源组且负载为HPC PDE求解而非AI训练推理，向AI场景外推的边界未验证，故挂起待补独立支持。",
+  "related_candidate_ids": [
+    "candidate_6323fce8732010f20bef",
+    "candidate_85cbc88f81e2be83c31e",
+    "candidate_15ffa6ef1f0591976613"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_6a95da5a8110001b93e8",
+      "issue_date": "2026-12-14",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可检验效应齐备，倾斜分块因子由算力与闪存带宽平衡式给出，与既有UVM超订预取、SSD分层专家流式、压缩驻留内核内解压类候选身份含义不同；但仅单一独立来源组且负载为HPC PDE求解而非AI训练推理，向AI场景外推的边界未验证，故挂起待补独立支持。",
+      "evidence_item_ids": [
+        "f2c1a0f4fb95c7df54d5199c"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

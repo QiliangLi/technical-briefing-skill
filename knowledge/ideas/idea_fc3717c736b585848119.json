@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_fc3717c736b585848119",
+  "identity": {
+    "problem_key": "pre_task_idle_wait_waste",
+    "mechanism_key": "proactive_prefill_study_budget_forcing",
+    "target_key": "agent_tool_call_reduction"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "任务前预习把空转等待变成等效测试预算，同准确率下大幅减少工具调用",
+  "problem": "Agent在任务到达前与工具执行等待期空转：仓库探索作为按需搜索花在测试期，每步工具往返拉长串行时延，测试预算被重复探索消耗。",
+  "hypothesis": "可证伪问题：若把静态上下文的仓库探索前移为任务前“预习”并用token预算强制（budget forcing）约束预习与测试两段预算、工具等待期继续推理，能否在不降低准确率的前提下显著压低每任务工具调用数与测试期计算？其上界由预习产物随仓库演进的失效速度决定。",
+  "mechanism": "在token层设定预习预算P与测试预算T；任务到达前统一预习静态上下文（仓库结构、索引、文档）；执行中超30秒的命令转后台、等待期继续推理；预习产物在测试期复用，等效放大测试预算。",
+  "expected_effect": "16k预习（不强制预算）使每任务工具调用从46.9降至4.5而准确率差≤0.01；128k预习等效15×更大测试预算（SWE-QA-Pro）。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "2e970bfcf171c3e51b6ed34a",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.00191v1"
+      ],
+      "reason": "Proactive compute直接实测该机制：token级预算强制区分预习与测试两段，128k预习等效15×测试预算、16k预习使每任务工具调用46.9降至4.5且准确率差≤0.01；边界为上下文均静态、真实代码库演进下study失效与更新被作者明示为待解、长预习收益递减。"
+    },
+    {
+      "item_id": "8c4e6d80b1f1777a2b0c593c",
+      "issue_date": "2026-11-02",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.34763v1"
+      ],
+      "reason": "预取优于按需搜索的成本核算前提：物理资源核算协议下EAGER预取检索较grep每任务省46.3k token、调用少35.7%且质量非劣，为“探索前移更便宜”提供执行成本口径（成本结论来自两个100任务异栈队列、能耗为代理值）。"
+    },
+    {
+      "item_id": "da847a709df41e3cd1c15eb4",
+      "issue_date": "2026-09-03",
+      "source_urls": [
+        "https://arxiv.org/abs/2608.29675v1"
+      ],
+      "reason": "仓库探索可独立成段并低成本前置的早期证据：低成本explorer保留参考Hit@3的78–94%同时token省84–95%、时间省41–88%，说明探索段可与主任务解耦（定位质量以金标文件集合为准、不测后续修复成功率）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "真实代码库演进下预习产物的失效速度与更新成本（作者明示为待解问题）",
+    "预习预算P与测试预算T的最优配比及长预习收益递减的边界",
+    "预习收益在动态工具结果与非静态上下文下是否成立"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单一开源编码harness上加任务前预习阶段：固定预习预算（如16k token）预习仓库索引、README与目录结构并缓存产物，与同预算直接按需探索的基线在同一任务集上配对比较。",
+    "inputs": [
+      "同一Python仓库任务集（如SWE-bench Verified子集，每任务两次运行：预习版与按需版）",
+      "预习产物缓存（结构摘要、已读文件清单）",
+      "逐任务工具调用与token日志"
+    ],
+    "baselines": [
+      "无预习按需探索",
+      "同预算下随机预读文件",
+      "低成本explorer前置探索"
+    ],
+    "metrics": [
+      "每任务工具调用数",
+      "每任务测试期token",
+      "解决率/答案准确率",
+      "端到端wall time",
+      "预习阶段自身成本"
+    ],
+    "support_criteria": [
+      "每任务工具调用较按需基线下降≥50%且解决率差≤1个百分点",
+      "预习加测试总成本不高于按需基线"
+    ],
+    "reject_criteria": [
+      "工具调用下降不足或解决率下降超过1个百分点",
+      "预习阶段成本抵消测试期节省使总成本上升"
+    ],
+    "limitations": [
+      "单harness单模型的结论不外推",
+      "静态仓库快照、未注入任务中途变化",
+      "预习收益依赖任务与仓库的静态可预习比例"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-09-03",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_b05fead05fbcb27b020d",
+      "issue_date": "2026-12-09",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "已发布证据给出明确问题与可检验机制，建立研究假设Idea；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "2e970bfcf171c3e51b6ed34a",
+        "8c4e6d80b1f1777a2b0c593c",
+        "da847a709df41e3cd1c15eb4"
+      ]
+    }
+  ]
+}

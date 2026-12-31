@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_8a55b9423868ff60f46c",
+  "identity": {
+    "problem_key": "agent_kv_working_set_exceeds_hbm_ssd_reads_on_critical_path",
+    "mechanism_key": "tool_latency_predictor_prefetch_to_dram_with_multi_queue_protection",
+    "target_key": "agent_hierarchical_cache_p95_ttft"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "Agent 三层 KV 缓存工具时延预测驱动预取到 DRAM 的可行性假设",
+  "problem": "Agent 负载 KV 工作集可达数百 GiB 远超显存，分层缓存的 SSD 读进入推理关键路径；预取若直上 GPU 会挤占 HBM，且收益完全依赖工具调用时延能否被预测。",
+  "hypothesis": "在含 SSD 层的分层 KV 缓存上服务 agent 负载时，用工具时延预测器把预取目标层设为 DRAM（而非 GPU）并用 multi-queue 三队列保护预取块不 pin，能否把关键路径 SSD 读占比压到 10% 以下且吞吐不低于基线？若预测精度不足导致预取无效，或预取挤占导致基线劣化，则该机制只在工具时延可预测的负载上可行。",
+  "mechanism": "把 HBM、DRAM、SSD 当多级缓存管理 agent KV：工具时延预测器在工具执行窗口内预取预期 KV 到 DRAM，multi-queue 按热度分三队列保护预取块不被立即驱逐且不常驻 GPU。",
+  "expected_effect": "关键路径 SSD 读请求占比由 45-76% 降至 10% 以下，P95 TTFT 较含 SSD 层基线最多降 49%，吞吐不低于基线，HBM 不被预取挤占。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "92726bcf94b204d14f5079f7",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.25112v2"
+      ],
+      "reason": "TripleKV 在 vLLM 上验证预测-预取-保护三层管理：关键路径 SSD 读 45-76% 降至 10% 以下、P95 TTFT 最多降 49%、吞吐不低于基线；边界：单张 H100、≤20 并发代理、预取未及时完成仍需等待、L3 SSD 配置未披露。"
+    },
+    {
+      "item_id": "b2ca0860ffea196256814909",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.33167v1"
+      ],
+      "reason": "同问题替代机制证据：MIA 用模型经语法约束协议输出的工具完成窗口语义 Hint 同时指导卸载与预取，Terminal40 负载 mean TTFT 降 1.6–28.7%、长会话降 18.8–34.0%、GET 量减 23.7%，确认『预测工具返回时机指导放置』方向可行，并与本假设的后端工具时延统计预测器构成信号源对照（模型语义 Hint vs 统计分布）；边界：基线为 Mooncake 分层版 vLLM 而非裸 vLLM、单卡部署、收益随负载波动、需计入辅助 Hint token 开销。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "工具时延预测精度与预取收益的定量关系（预测误差多大时预取失效）",
+    "多机与高并发（>20 并发代理）下 DRAM 预取层的容量与带宽压力",
+    "L3 SSD 配置与更大规模负载下的收益外推",
+    "非 agent 负载（无可预测工具间隙）下该分层是否退化",
+    "模型语义 Hint（MIA 口径）与工具时延统计预测器的相对精度与收益对比，及辅助 Hint token 开销"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单卡 GPU 加本机 SSD 分层缓存的 vLLM/SGLang，重放自有 agent 工具调用负载",
+    "inputs": [
+      "自有 agent 轨迹（工具调用间隔与 KV 访问序列）",
+      "工具时延历史分布",
+      "并发 4/8/20 阶梯"
+    ],
+    "baselines": [
+      "无预取 LRU 分层",
+      "全量预取到 GPU（HBM 挤占对照）",
+      "理想预取上界（oracle 工具时延）",
+      "模型语义 Hint 调度（MIA 口径：语法约束协议输出完成窗口、在线校准返回时间分布）作信号源对照"
+    ],
+    "metrics": [
+      "关键路径 SSD 读占比",
+      "P95 TTFT",
+      "吞吐",
+      "HBM 挤占量与命中率"
+    ],
+    "support_criteria": [
+      "关键路径 SSD 读占比减半以上",
+      "吞吐不低于无预取基线",
+      "HBM 挤占可忽略"
+    ],
+    "reject_criteria": [
+      "预测误差导致关键路径读降幅 <20%",
+      "吞吐低于无预取基线",
+      "P95 TTFT 无改善"
+    ],
+    "limitations": [
+      "单卡与 ≤20 并发之外未覆盖",
+      "预取未及时完成的等待尾部未建模",
+      "L3 SSD 配置未披露影响复现"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_4b87a343de58661bc056",
+      "issue_date": "2026-12-09",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：TripleKV 用工具时延预测驱动预取到 DRAM 加 multi-queue 保护把关键路径 SSD 读从 45-76% 压到 10% 以下、P95 TTFT 最多降 49%，预测精度是可行前提，值得对照本项目缓存分层在自有 agent 负载验证。",
+      "evidence_item_ids": [
+        "92726bcf94b204d14f5079f7"
+      ]
+    },
+    {
+      "event_id": "idea_decision_5f903a903a65626331ae",
+      "issue_date": "2026-12-23",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "新增同问题替代机制证据：MIA 以模型语义 Hint 同时指导卸载与预取，mean TTFT 降 1.6–28.7%、GET 减 23.7%，与本假设的工具时延统计预测器构成信号源对照并交叉印证『预测工具返回时机指导放置』方向；边界为基线 Mooncake 分层版、单卡、收益随负载波动、辅助 Hint token 开销未计入，已加入信号源对照基线与对比未知项，状态维持 seed。",
+      "evidence_item_ids": [
+        "b2ca0860ffea196256814909"
+      ]
+    }
+  ]
+}

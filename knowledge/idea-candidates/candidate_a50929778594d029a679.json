@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_a50929778594d029a679",
+  "identity": {
+    "problem_key": "multi_agent_kv_comm_distortion_unpriced",
+    "mechanism_key": "distortion_budget_virtual_queue_selective_repair",
+    "target_key": "multi_agent_message_kv_communication"
+  },
+  "idea_type": "solution_concept",
+  "title": "失真预算化的多智能体消息KV通信：在线虚拟队列约束下在读在传文本与传KV加选择性修复间决策",
+  "problem": "多智能体LLM服务里消息级KV复用要在接收方读在传文本（重新prefill）与传KV加选择性修复之间逐消息决策，KV通信失真未被量化，网络调度也未与修复重算成本联合定价。",
+  "hypothesis": "若把attention加权的value误差定义为通信失真并给出误差界，用在线虚拟队列约束长期平均失真，在预算内最小化通信加修复重算成本，则多智能体消息级KV复用可在保真约束下显著降低TTFT并提升SLO goodput，且存在带宽门限决定文本传输与KV传输孰优。",
+  "mechanism": "以attention加权的value误差定义通信失真并给出误差界；在线虚拟队列约束长期平均失真；在失真预算内最小化通信与修复重算成本，逐消息在读在传文本与传KV加选择性修复间决策，修复只重发发送方排序前10%的token。",
+  "target": "多智能体消息级KV复用的通信路径（agent间KV传输与修复重算的联合调度）",
+  "expected_effect": "A100池加载下峰值SLO goodput达TEXT的1.73倍；p95 TTFT从341毫秒降至117毫秒（降66%）；Llama-3.1-8B三智能体辩论准确率77.3%接近文本的77.7%；44.8 Gb/s带宽门限下慢于门限时文本传输占优。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-15",
+    "rationale": "Direct触发项单独给出完整的问题、机制、目标与可测效应，候选直接落在该记录的失真预算虚拟队列与文本/KV加修复联合决策机制上。"
+  },
+  "evidence": [
+    {
+      "item_id": "60d3e09926d47e92c4078f91",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.17590v1"
+      ],
+      "reason": "BRACE记录给出完整机制与量化对照：把attention加权的value误差定义为通信失真并给出误差界，在线虚拟队列约束长期平均失真，预算内最小化通信加修复重算成本，按读在传文本与传KV加选择性修复间决策；A100池加载下峰值SLO goodput达TEXT的1.73倍、p95 TTFT从341降至117毫秒（降66%），修复发送方排序前10%token后Llama-3.1-8B三智能体辩论准确率77.3%接近文本的77.7%，并给出44.8 Gb/s带宽门限，慢于门限时文本传输占优。",
+      "independence_group": "arxiv:2612.17590"
+    }
+  ],
+  "evidence_item_ids": [
+    "60d3e09926d47e92c4078f91"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.17590v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.17590"
+  ],
+  "unknowns": [
+    "原文自述多数加速为微基准或投影，真实多租户负载下的端到端收益未知。",
+    "44.8 Gb/s门限与修复预算在不同带宽与修复预算档位、跨节点真实链路、丢包与多租户下如何迁移未知。",
+    "机制面向多智能体消息级KV复用而非通用KVCache池调度，向通用池调度外推的适用边界未建立。",
+    "长期平均失真约束与端到端任务质量的对应仅在Llama-3.1-8B辩论负载上单点展示，跨模型与跨任务形态泛化未知。"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "多智能体LLM服务测试床：发送侧持有已编码消息KV，两侧经可配置带宽链路相连，接收侧逐消息在读在传文本与KV加修复间决策，在线虚拟队列约束长期平均失真。",
+    "inputs": [
+      "多智能体消息级协作负载（含辩论类任务）",
+      "可配置带宽与修复重算开销的链路",
+      "失真预算与虚拟队列参数档位",
+      "发送方token重要性排序"
+    ],
+    "baselines": [
+      "全文本传输与接收侧重prefill（TEXT）",
+      "全量KV传输",
+      "无失真预算的固定比例修复"
+    ],
+    "metrics": [
+      "p95 TTFT",
+      "SLO goodput",
+      "任务准确率",
+      "传输字节",
+      "修复重算开销"
+    ],
+    "support_criteria": [
+      "预算内SLO goodput显著高于TEXT基线且任务准确率不低于文本基线",
+      "带宽门限预测与实测的文本/KV占优交叉点一致"
+    ],
+    "reject_criteria": [
+      "修复重算成本在真实负载下抵消传输收益或击穿TTFT约束",
+      "失真界过松使任务准确率显著低于文本基线"
+    ],
+    "limitations": [
+      "原始评估多数为微基准或投影",
+      "面向消息级KV复用而非通用KVCache池调度",
+      "证据仅单一arXiv独立来源"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制、目标与可测效应完整且身份区别于既有候选与Idea，但仅单条arXiv独立来源支持，原文自述多数加速为微基准或投影，44.8 Gb/s门限与修复预算在跨节点真实链路、丢包与多租户下的迁移边界未建立；该记录同日已进入idea_3210449905dccfbab27b与idea_f7841984fcce6a274881的证据链，独立成案还是并入该两条Idea需人工世系决定，先暂缓。",
+  "related_candidate_ids": [
+    "candidate_12d1fbd40f0591dbe67d",
+    "candidate_6e5db588e2f81f9058b6"
+  ],
+  "related_idea_ids": [
+    "idea_3210449905dccfbab27b",
+    "idea_f7841984fcce6a274881"
+  ],
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_1a4fb404d5caa2199651",
+      "issue_date": "2026-12-15",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制、目标与可测效应完整且身份区别于既有候选与Idea，但仅单条arXiv独立来源支持，原文自述多数加速为微基准或投影，44.8 Gb/s门限与修复预算在跨节点真实链路、丢包与多租户下的迁移边界未建立；该记录同日已进入idea_3210449905dccfbab27b与idea_f7841984fcce6a274881的证据链，独立成案还是并入该两条Idea需人工世系决定，先暂缓。",
+      "evidence_item_ids": [
+        "60d3e09926d47e92c4078f91"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_42b6ff79ea337e1d1b40",
+  "identity": {
+    "problem_key": "chiplet_iod_shared_queue_kv_compute_interference",
+    "mechanism_key": "path_asymmetry_aware_transfer_queue_isolation",
+    "target_key": "chiplet_gpu_pd_disaggregated_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "芯粒GPU上PD分离KV传输按物理通路不对称重排：Push偏向、物理域同步合并与专用硬件队列隔离",
+  "problem": "MI300X等芯粒GPU把多个计算die与HBM封装成单个逻辑GPU，PD分离服务的KV传输与计算共享IOD统一通路；官方部署按对称逻辑GPU调度通信，忽视端口与物理通路不对称，KV传输与计算在IOD共享队列上互相干扰，尾延迟升高。",
+  "hypothesis": "若按物理通路与端口不对称重排PD分离的KV传输——偏向Push传输、把同步事件按物理调度域合并、把通信流隔离到专用硬件队列——则可消除传输与计算的IOD共享队列争用，使单节点PD分离服务的吞吐与尾延迟显著改善。",
+  "mechanism": "先用受控实验在MI300X上定位IOD共享队列争用等四个根因；传输方向偏向Push，避免读响应积压；同步事件按物理调度域合并，消除跨die同步混叠；通信流隔离到专用硬件队列，避免与计算流量共享队列。",
+  "target": "以MI300X为代表的芯粒GPU单节点PD分离推理服务（KV传输与计算共存于单个逻辑GPU）。",
+  "expected_effect": "Qwen3-30B在16K上下文吞吐从官方DP4+EP4基线提升5.08倍至77.2k tok/s，p95 TPOT降至7.45ms；可复验的核心效果是消除传输-计算队列混叠后尾延迟大幅下降。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-28",
+    "rationale": "2026-12-28期tpn专题core记录直接给出问题、机制与可测效果，Direct模式立单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "ccf0217f82fe7b4483ab002b",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.39729v1"
+      ],
+      "reason": "该记录以受控实验定位芯粒GPU上KV传输与计算共享IOD通路的队列争用根因，给出偏向Push、按物理调度域合并同步事件、专用硬件队列隔离的机制组合，以及5.08倍吞吐与p95 TPOT 7.45ms的可测效果，直接支撑本候选的问题、机制、目标与可测效果四要素。",
+      "independence_group": "arxiv:2612.39729"
+    }
+  ],
+  "evidence_item_ids": [
+    "ccf0217f82fe7b4483ab002b"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.39729v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.39729"
+  ],
+  "unknowns": [
+    "头条5.08倍吞吐的负载条件未完全公开，倍数对负载构成敏感。",
+    "IOD共享队列争用等四个根因的相对贡献未量化。",
+    "跨节点PD服务与MoE集合通信重叠场景未评估，机制外推未知。",
+    "Push偏向、同步合并与队列隔离在其他芯粒或非芯粒互连上的可迁移性未知。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单节点芯粒GPU上部署Qwen3-30B类PD分离serving，对比默认对称通信调度与按物理通路不对称重排（Push偏向、物理域同步合并、专用硬件队列隔离）两种配置。",
+    "inputs": [
+      "PD分离请求负载trace（16K上下文长提示为主）",
+      "IOD共享队列与链路利用率遥测计数器",
+      "官方DP4+EP4基线部署配置"
+    ],
+    "baselines": [
+      "官方DP4+EP4部署",
+      "不区分物理通路的对称通信调度（逐项关闭Push偏向、同步合并、队列隔离做消融）"
+    ],
+    "metrics": [
+      "服务吞吐（tok/s）",
+      "p95 TPOT",
+      "传输-计算队列混叠/争用事件数",
+      "IOD通路利用率"
+    ],
+    "support_criteria": [
+      "物理通路感知配置的p95 TPOT显著低于对称调度基线",
+      "消融关闭队列隔离后争用事件数与尾延迟可逆回升，证实因果链"
+    ],
+    "reject_criteria": [
+      "无争用或低负载下物理通路感知调度无收益甚至更差",
+      "公开负载条件下头条倍数无法复现且尾延迟收益消失"
+    ],
+    "limitations": [
+      "MI300X类芯粒硬件获取受限，结论先限于单节点PD服务",
+      "原记录负载条件未完全公开，需自行构造可复现负载",
+      "跨节点与MoE集合通信重叠不在本计划范围内"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选仅有单一独立来源组（arXiv单篇），按惯例记deferred待独立支持；且头条倍数的负载条件未完全公开，跨节点与MoE集合通信重叠未评估，适用边界未完全确立。",
+  "related_candidate_ids": [
+    "candidate_9c28b52b7bc1a2014f19"
+  ],
+  "related_idea_ids": [
+    "idea_c8eef37c1d9a2a6dfad0"
+  ],
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "evt_42b6ff79ea337e1d1b40_2026-12-28_deferred",
+      "issue_date": "2026-12-28",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发证据支撑问题、机制、目标与可测效果四要素，身份与既有候选/Idea含义均不同；仅有单一独立来源组且适用边界未完全公开，记deferred。",
+      "evidence_item_ids": [
+        "ccf0217f82fe7b4483ab002b"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

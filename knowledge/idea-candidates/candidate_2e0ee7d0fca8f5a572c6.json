@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_2e0ee7d0fca8f5a572c6",
+  "identity": {
+    "problem_key": "retrieved_code_history_recount_cost",
+    "mechanism_key": "lsp_symbol_navigation_tool_integration",
+    "target_key": "coding_agent_code_search_workflow"
+  },
+  "idea_type": "solution_concept",
+  "title": "SWELSP：把LSP符号导航接入编码Agent工作流以压缩检索代码的逐轮token重计",
+  "problem": "编码Agent取回的代码（grep输出、文件全文）留在交互历史里，每轮推理都作为输入token重复计费，长任务下API成本随轮次累积膨胀。",
+  "hypothesis": "把LSP符号导航接入既有代码搜索工作流：钩子在grep输出上自动追加符号标识，大纲、定义、引用三个导航工具经LSP bridge解析文件与范围、一次调用返回完整目标，即可减少重复取回与全文重读，在不损失Pass@1的前提下显著压低逐轮输入token与API成本。",
+  "mechanism": "grep输出由钩子自动追加符号标识供后续引用；outline/definition/references三个导航工具经LSP bridge把符号解析为文件与范围，一次调用返回完整目标，替代多轮文本搜索和整文件读取；检索代码不再以冗余全文形态逐轮驻留并重复计费。",
+  "target": "编码Agent的代码搜索与导航工具层：既有grep/读文件工作流上挂接的LSP bridge与符号导航工具（不引入辅助模型，钩子中位开销约+6ms/grep）。",
+  "expected_effect": "SWE-bench Multilingual上API成本较vanilla基线降10.1–21.3%；V4-FLASH轮次78.7降到59.3、token降21.5%，Pass@1保持不降；SWE-QA上成本降19.8–29.6%。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "单条core已发布证据同时给出问题（检索代码逐轮重计token）、机制（钩子符号标识+LSP bridge三导航工具）、目标（编码Agent代码搜索工作流）与可测效果；本任务为直接模式单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "478580d76bf27beaaf0d3ff7",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.29124v1"
+      ],
+      "reason": "该记录直接报告机制与量化效果：SWE-bench Multilingual成本降10.1–21.3%、V4-FLASH轮次与token下降且Pass@1不降、SWE-QA成本降19.8–29.6%，并给出钩子约+6ms/grep的低侵入实现，完整支持问题、机制、目标与可测效果四要素。",
+      "independence_group": "arxiv:2612.29124"
+    }
+  ],
+  "evidence_item_ids": [
+    "478580d76bf27beaaf0d3ff7"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.29124v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.29124"
+  ],
+  "unknowns": [
+    "LSP启动开销与常驻内存成本原文未见报告，短任务或低轮次场景的净收益未知。",
+    "效果依赖语言服务器解析精度：动态语言特性与依赖缺失会干扰分析，需文本搜索回退，回退路径的成本影响未量化。",
+    "SWE-bench Multilingual与SWE-QA之外的任务类型、仓库规模和其他模型档位上的泛化未验证。",
+    "交互历史命中KV/前缀缓存计价时，逐轮重计成本的量级与收益是否保持未测。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在同一编码Agent harness内做配对A/B：基线为vanilla grep/读文件工作流，处理组挂载SWELSP式钩子（grep输出追加符号标识）与LSP bridge的outline/definition/references三个导航工具，其余组件冻结。",
+    "inputs": [
+      "具备LSP支持的SWE-bench Multilingual任务子集",
+      "SWE-QA问答任务",
+      "至少两种语言的仓库（含一个动态语言仓库）"
+    ],
+    "baselines": [
+      "vanilla工作流（无钩子、无导航工具）",
+      "仅钩子不挂导航工具的消融",
+      "LSP解析失败时的文本搜索回退路径"
+    ],
+    "metrics": [
+      "每任务API成本",
+      "每任务累计输入token",
+      "完成轮次",
+      "Pass@1",
+      "钩子中位时延开销",
+      "LSP启动开销"
+    ],
+    "support_criteria": [
+      "Pass@1不下降且每任务API成本显著下降（原文量级10%以上可复现）",
+      "钩子中位开销保持个位数毫秒量级"
+    ],
+    "reject_criteria": [
+      "Pass@1下降超过预设阈值（如1个百分点）",
+      "计入LSP启动与常驻成本后净成本不降或上升"
+    ],
+    "limitations": [
+      "单来源（同一arXiv论文）尚未独立复现",
+      "语言服务器精度差或依赖缺失的仓库需回退到文本搜索，收益不确定",
+      "原文未报告LSP启动开销，需在验证中单独计量"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "直接模式单证据候选：证据完整支持四要素，但仅有一个独立来源组（同一arXiv论文），缺少第二独立来源确认；适用边界也不完整（LSP启动开销未见报告、依赖语言服务器解析精度需回退），故记deferred，待独立复现或补齐边界后走晋升任务。",
+  "related_candidate_ids": [
+    "candidate_bad94d6e43d43b515434",
+    "candidate_4054c805979a3e618cf9",
+    "candidate_7cea53838cadf86b598c",
+    "candidate_fb9acc51f933f50a67e7"
+  ],
+  "related_idea_ids": [
+    "idea_6e6886675f61e74dd472",
+    "idea_51a518e0dff7de88d2b5"
+  ],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "evt_2e0ee7d0fca8f5a572c6_deferred_2026-12-19",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：单条core证据完整支持问题、机制、目标与可测效果，但仅单一独立来源组且适用边界不完整（LSP启动开销未报告），按直接模式惯例记deferred。",
+      "evidence_item_ids": [
+        "478580d76bf27beaaf0d3ff7"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

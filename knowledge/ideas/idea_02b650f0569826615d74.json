@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_02b650f0569826615d74",
+  "identity": {
+    "problem_key": "rl_rollout_evicted_state_rebuild_cost",
+    "mechanism_key": "two_phase_working_set_admission_switching",
+    "target_key": "agentic_rollout_makespan"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "RL rollout 两阶段工作集调度替代通用 LRU 的 makespan 假设",
+  "problem": "同步 agentic RL rollout 的上下文随交互增长，通用 LRU 逐出决策与 rollout 语义（decode 并发、prefill 节省）脱节，被逐出状态的重建代价随上下文长度上升，makespan 被重建与等待拖长；既有准入/驱逐改进面向 agent serving 命中率，不针对 rollout 完成时间。",
+  "hypothesis": "在 rollout 引擎上用两阶段工作集调度（先偏重 decode 并发、在线估计 prefill 节省超过并发代价时切换 cache-first 准入、KV 与 recurrent-state 双预算联合约束）能否稳定缩短 makespan——相对通用 LRU/网关基线加速 1.1 倍以上且切换不振荡？若负载结构使切换频繁来回、或 KV 预算收紧后收益消失，则该调度只适用于上下文单调增长的 rollout 负载。",
+  "mechanism": "两阶段准入切换（decode 并发优先 → cache-first）；在线估计 prefill 节省与并发代价的比较函数决定切换点并留 5% 余量；KV 与 recurrent-state 双预算联合约束准入。",
+  "expected_effect": "相对 SGLang Model Gateway 加速 1.08×–3.71×、较最快外部基线再缩短 makespan 6.4%–30.7%、四条 benchmark 全部最短 makespan；自有 rollout 负载上预期弱收益负载非负增益、强收益负载保持两位数缩短。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "8d976df3c04b90029c472aa8",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.22039v1"
+      ],
+      "reason": "直接证据：QwenKeep 两阶段工作集调度在 Qwen3.5-397B 上相对 SGLang Model Gateway 加速 1.08×–3.71×、较最快外部基线再缩短 makespan 6.4%–30.7%、四条 benchmark 均最短 makespan（τ²-bench 收益弱至 1.08×、KV 预算收紧边界仅单点实验未做容量扫描）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "切换点在线估计在多 rollout 并发下的稳定性与振荡边界",
+    "KV 预算收紧的容量扫描（原证据仅单点）",
+    "recurrent-state 预算在自有混合模型上的等价物",
+    "τ²-bench 类弱收益负载的边界条件"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单机多卡 rollout 引擎（SGLang/vLLM 网关形态）承载开源模型，重放自有 rollout 轨迹",
+    "inputs": [
+      "rollout 并发阶梯与上下文长度 4K–64K",
+      "KV 预算 0.5×–2× 工作集",
+      "切换余量 5% 上下扫描"
+    ],
+    "baselines": [
+      "通用 LRU",
+      "SGLang Model Gateway",
+      "cache-first 恒定准入（不切换）"
+    ],
+    "metrics": [
+      "makespan",
+      "prefill 重算 token 量",
+      "decode 并发利用率",
+      "切换次数与振荡"
+    ],
+    "support_criteria": [
+      "各并发档 makespan 均不劣于通用 LRU",
+      "强收益负载加速不低于 1.1 倍",
+      "切换次数收敛不振荡"
+    ],
+    "reject_criteria": [
+      "任一负载档劣于通用 LRU",
+      "切换振荡导致 makespan 方差增大",
+      "KV 预算收紧后收益消失"
+    ],
+    "limitations": [
+      "原证据 KV 预算收紧边界仅单点实验",
+      "τ²-bench 收益弱至 1.08×",
+      "未覆盖异步 rollout 与多机调度"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_33900d446ac4bf4dced5",
+      "issue_date": "2026-12-17",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：同步 RL rollout 中通用 LRU 的逐出重建代价随上下文增长，两阶段工作集调度较 SGLang Model Gateway 加速 1.08×–3.71×，负载语义准入从 agent serving 推广到 rollout makespan，值得在自有 rollout 容量扫描下验证切换点稳定性。",
+      "evidence_item_ids": [
+        "8d976df3c04b90029c472aa8"
+      ]
+    }
+  ]
+}

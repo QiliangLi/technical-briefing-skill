@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_743a7bb7deb258673a45",
+  "identity": {
+    "problem_key": "shared_pool_streaming_co_tenant_interference",
+    "mechanism_key": "publish_confirm_streaming_with_edge_admission_isolation",
+    "target_key": "multi_tenant_cxl_pool_cross_host_streaming"
+  },
+  "idea_type": "solution_concept",
+  "title": "单比特发布确认流式传输叠加边缘准入隔离的有界多租户共享CXL池跨主机对象通路",
+  "problem": "共享CXL交换内存池承载多租户跨主机流式小对象时两层问题叠加：传输协议层，跨主机交换海量小chunk走RDMA同时受时延与吞吐限制（OmniCXL对Mooncake RDMA时延降42.8%、吞吐增98.8%）；带宽隔离层，协议优化不解决共存租户的池带宽争用，MemChannel实测无隔离时共存负载把bwaves/roms减速7.0×/8.8×，而准入隔离只管速率、不管小对象协议时延。任一层单独部署，另一层都把共存场景的端到端时延与吞吐退化留给未测边界。",
+  "hypothesis": "把单比特发布确认的尺寸分级cell流式传输架在边缘驱动的每流准入速率控制之上，可在多租户共存下把跨主机流式对象的时延与吞吐退化限制在有界范围，同时在独占场景保留协议层收益（无跨主机原子读改写、容量节省）；若准入控制显著恶化单租户时延，或共存退化仍随背景负载无界增长，则该假设被证伪。",
+  "mechanism": "对象仍按路由分为16KiB与4MiB两类cell、producer翻转单比特发布、consumer按请求键取用并确认回收，全程无跨主机原子读改写；发布确认簿记位置于池内专用远端簿记内存区（MemChannel已为跨主机簿记划出专用远端内存区）；每个租户/流的cell流量经边缘驱动协议按估计核到DIMM带宽做CSFQ式准入速率控制，超额cell在发送端排队而非涌入fabric，传输与隔离两层在同一池内叠加。",
+  "target": "多租户共享CXL交换内存池上的跨主机流式小对象通路（语音生成等分离式多模态请求、跨主机中间对象交换）",
+  "expected_effect": "共存满载下跨主机流式对象的时延退化有界（对照无隔离共享池7-8.8×级减速，目标压到MemChannel式的约2.5×量级）、多租户场景获2-3.5×级隔离改进；独占场景保留OmniCXL的时延降42.8%/吞吐增98.8%与两类cell池省94.63%预留容量。",
+  "topic_ids": [
+    "memory_dsa"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-14",
+    "rationale": "触发记录OmniCXL（2026-12-14）给出无原子发布确认的流式传输协议层证据，但边界自认CPU与fabric开销未实测；既有已发布记录MemChannel（2026-08-29）恰在真实CXL交换池上量化了该未测维度的共存干扰并给出边缘准入隔离层，其专用远端簿记内存区是发布确认位的自然栖身处。两记录各自只陈述自己层（协议或速率）的实例，均未陈述两层在同一池内叠加作为多租户流式通路的判断，构成本综合；两个独立arXiv分组、两个issue日期。"
+  },
+  "evidence": [
+    {
+      "item_id": "e6e623ac1c36c1722600be8d",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.13683v1"
+      ],
+      "reason": "OmniCXL把CXL共享池按路由分为16KiB与4MiB两类cell池、producer翻转单比特发布、consumer按请求键取用并确认回收，全程无跨主机原子读改写，60并发下对Mooncake RDMA时延降42.8%、吞吐增98.8%、两类cell池较统一4MiB缓冲省94.63%预留容量，为该综合提供协议层机制与量化依据（边界：结果绑定vLLM-Omni与该CXL内存池、无分项消融、CPU与fabric开销未实测——恰为MemChannel所量化维度的未测项）。",
+      "independence_group": "arxiv:2612.13683"
+    },
+    {
+      "item_id": "ab820b3c0433c2eae0500436",
+      "issue_date": "2026-08-29",
+      "source_urls": [
+        "https://arxiv.org/abs/2608.21731v1"
+      ],
+      "reason": "MemChannel在真实CXL交换内存池上刻画三类性能干扰并提出CSFQ式传输层：边缘驱动的发送端协议按估计核到DIMM带宽为每mchannel准入请求、专用远端内存区做跨主机簿记，争用满载时无mchannel的bwaves/roms减速7.0×/8.8×、有MemChannel仅2.5×、多租户应用获2-3.5×改进，为该综合提供隔离层机制与量化依据，且其专用簿记内存区是发布确认位的自然栖身处（边界：绑定XConn Apollo与EMR平台、mchannel依赖运行时侧对象、评测限单一交换拓扑）。",
+      "independence_group": "arxiv:2608.21731"
+    }
+  ],
+  "evidence_item_ids": [
+    "e6e623ac1c36c1722600be8d",
+    "ab820b3c0433c2eae0500436"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.13683v1",
+    "https://arxiv.org/abs/2608.21731v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.13683",
+    "arxiv:2608.21731"
+  ],
+  "unknowns": [
+    "组合机制无任何直接实测：两侧各自单源验证（OmniCXL限单租户语音负载、MemChannel面向通用内存流量），cell流式负载下准入控制与发布确认的相互作用未测",
+    "发布确认簿记位放入MemChannel专用远端簿记内存区的兼容性与额外往返开销未知",
+    "OmniCXL无分项消融、CPU与fabric开销未实测；MemChannel绑定XConn Apollo与EMR平台、评测限单一交换拓扑，组合的适用边界未测",
+    "MemChannel证据已属已接受Idea idea_2f2161ae7470caca28bb的证据基础，本综合相对该Idea的谱系归属待人工决策",
+    "准入粒度（流/租户/应用）与两类cell的对应关系未定，超额cell发送端排队背压对语音生成等实时负载的时延影响未知"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "以远端NUMA模拟共享CXL池搭双主机环境：一侧跑发布确认尺寸分级cell流式通路（16KiB与4MiB两类cell），叠加边缘驱动每流准入速率控制，注入可调共存背景流量，扫描负载强度与租户数。",
+    "inputs": [
+      "16KiB与4MiB两类cell的跨主机流式对象负载（语音生成请求流）",
+      "共存背景流量强度与租户数扫描",
+      "共享池带宽与时延参数",
+      "发送端队列深度与准入速率估计参数"
+    ],
+    "baselines": [
+      "无准入隔离的发布确认流式通路（OmniCXL形态）",
+      "Mooncake RDMA跨主机传输",
+      "无准入控制的裸共享池共存负载"
+    ],
+    "metrics": [
+      "p50/p99跨主机传输时延",
+      "吞吐与共存退化比（共存/独占）",
+      "两类cell池预留容量节省",
+      "发送端排队长度与背压时延"
+    ],
+    "support_criteria": [
+      "共存满载下p99时延退化有界（相对独占约2.5×量级，对照无隔离的7-8.8×），且独占场景保留协议层时延/吞吐收益与容量节省"
+    ],
+    "reject_criteria": [
+      "准入控制使独占场景时延显著恶化吞没协议层收益，或共存退化仍随背景负载无界增长"
+    ],
+    "limitations": [
+      "池以远端NUMA模拟非真实CXL硬件，绝对时延数字受系统误差影响",
+      "结果绑定具体交换拓扑与准入速率估计实现",
+      "无分项消融，传输与隔离两层贡献不可分离归因"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "四要素完整，身份三元组与既有候选和Idea含义不同：本期同触发由Direct任务新建的candidate_3710a2ad7615495b237b承载传输协议层（尺寸分级cell加单比特发布确认，问题为跨主机小chunk流的RDMA瓶颈），已接受Idea idea_2f2161ae7470caca28bb承载多轮KV容量层的CXL混合内存服务，均非多租户流式通路上传输与隔离两层叠加的结构综合，故不走duplicate_signal的no-op路径而新建候选；两条证据来自两个独立arXiv分组与两个issue日期，构成cross_issue_synthesis。但组合机制无任何直接实测：两侧各自单源验证（OmniCXL限单租户语音负载、MemChannel面向通用内存流量），OmniCXL边界自认CPU与fabric开销未实测而MemChannel恰量化该维度，两者从未在同一系统叠加；且MemChannel证据已属已接受Idea的证据基础并绑定XConn Apollo与EMR平台，组合的适用边界与本综合相对该Idea的谱系归属待人工决策，故列为deferred。",
+  "related_candidate_ids": [
+    "candidate_3710a2ad7615495b237b"
+  ],
+  "related_idea_ids": [
+    "idea_2f2161ae7470caca28bb"
+  ],
+  "first_seen_issue": "2026-08-29",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_338e05478e910552f868",
+      "issue_date": "2026-12-14",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "四要素完整且身份三元组与既有候选和Idea含义不同（协议层候选candidate_3710a2ad7615495b237b与KV容量层Idea idea_2f2161ae7470caca28bb均非多租户流式通路的传输加隔离两层综合），故不走duplicate_signal的no-op路径而新建候选；但组合机制两侧各自单源验证、从未在同一系统叠加，OmniCXL的fabric开销未实测、MemChannel绑定具体平台，且MemChannel证据已属已接受Idea的证据基础，适用边界与谱系归属待人工决策，记deferred。",
+      "evidence_item_ids": [
+        "e6e623ac1c36c1722600be8d",
+        "ab820b3c0433c2eae0500436"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

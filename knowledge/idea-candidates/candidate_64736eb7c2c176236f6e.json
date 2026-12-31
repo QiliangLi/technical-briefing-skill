@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_64736eb7c2c176236f6e",
+  "identity": {
+    "problem_key": "hybrid_recurrent_state_granularity_truncation_tradeoff",
+    "mechanism_key": "post_forward_replay_exact_checkpoint_materialization",
+    "target_key": "hybrid_model_recurrent_state_prefix_cache"
+  },
+  "idea_type": "solution_concept",
+  "title": "事后状态重放写出精确检查点：混合架构前缀缓存不截断前向的细粒度复用",
+  "problem": "混合架构模型的循环层只保留固定大小状态：粗粒度状态网格浪费可复用前缀，细粒度精确缓存又必须截断 prefill，复用粒度与构建开销互相锁死。",
+  "hypothesis": "prefill 期间仅记录目标边界前一小段循环层输入，前向结束后由只处理状态的 replay kernel 重算并写出精确检查点、命中时只需拷贝状态，可在不截断前向的前提下让目标位置成为精确命中点并显著提升 goodput。",
+  "mechanism": "记录目标边界前的循环层输入片段；前向结束后由状态专用 replay kernel 重算并写出精确检查点；命中路径仅做状态拷贝，检查点位置与保留策略同前向计算解耦。",
+  "target": "混合架构模型循环层状态的前缀缓存",
+  "expected_effect": "单块 A800、32 GiB 缓存预算下，八个模型与负载组合 goodput 相对 vLLM 1.11-4.26 倍，中位 TTFT 降 16%-89%；单个状态检查点 49.1-146.8 MiB。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "单条已发布记录同时给出问题（状态网格与截断式精确缓存的两难）、可解释机制（事后状态重放写精确检查点）、目标对象（混合模型循环层状态前缀缓存）与可检验效应（goodput 与中位 TTFT 区间）。"
+  },
+  "evidence": [
+    {
+      "item_id": "acd901a8be1e019b52e1e2f5",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.26020v1"
+      ],
+      "reason": "FrontierReplay 给出不截断前向的事后状态重放机制与对照结果：八模型与负载组合 goodput 相对 vLLM 1.11-4.26 倍、中位 TTFT 降 16%-89%，并给出仅适用含循环层混合模型与单检查点 49.1-146.8 MiB 的边界。",
+      "independence_group": "arxiv:2611.26020"
+    }
+  ],
+  "evidence_item_ids": [
+    "acd901a8be1e019b52e1e2f5"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.26020v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.26020"
+  ],
+  "unknowns": [
+    "仅适用含循环层的混合模型，对纯注意力模型无效",
+    "单个状态检查点 49.1-146.8 MiB，检查点保留策略与逐出代价未展开",
+    "replay kernel 在连续批处理与并发命中下的开销未报告",
+    "单一预印本，无独立工作线复现"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在含循环层的混合架构模型上实现事后状态重放检查点，与粗粒度状态网格及截断式精确缓存对比。",
+    "inputs": [
+      "含循环层混合架构模型（如 gated deltaNet 骨干）",
+      "状态检查点保留策略配置",
+      "多轮前缀复用负载"
+    ],
+    "baselines": [
+      "vLLM 粗粒度状态网格缓存",
+      "截断 prefill 的精确检查点缓存",
+      "命中时近似重放（尾部/后缀重放口径）"
+    ],
+    "metrics": [
+      "goodput",
+      "中位 TTFT",
+      "检查点存储占用",
+      "命中拷贝与重放开销"
+    ],
+    "support_criteria": [
+      "goodput 相对 vLLM 基线明显提升且中位 TTFT 明显下降",
+      "检查点总存储在预算内"
+    ],
+    "reject_criteria": [
+      "重放写出开销超过复用收益",
+      "检查点保留导致可复用前缀大量被逐出"
+    ],
+    "limitations": [
+      "原始结论限单块 A800 与 32 GiB 缓存预算",
+      "仅适用含循环层混合模型"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制与效应完整，且与既有尾部/后缀重放候选不同义（事后物化精确检查点而非命中时近似重建），但证据为单一预印本，仅适用含循环层混合模型，检查点体积与保留策略代价未展开，先观察。",
+  "related_candidate_ids": [
+    "candidate_7706ef7dd120bbd9856f"
+  ],
+  "related_idea_ids": [
+    "idea_791733287c306fe0d68e"
+  ],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_fbd4b3d498a88c074285",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制与效应完整，且与既有尾部/后缀重放候选不同义（事后物化精确检查点而非命中时近似重建），但证据为单一预印本，仅适用含循环层混合模型，检查点体积与保留策略代价未展开，先观察。",
+      "evidence_item_ids": [
+        "acd901a8be1e019b52e1e2f5"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

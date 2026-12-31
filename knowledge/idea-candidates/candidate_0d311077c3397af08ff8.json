@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_0d311077c3397af08ff8",
+  "identity": {
+    "problem_key": "dp_rank_private_kv_serialized_pcie_restore",
+    "mechanism_key": "page_ownership_parallel_bandwidth_pooling",
+    "target_key": "multi_rank_dp_kv_restore_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "哈希页所有权汇聚全部PCIe带宽并行恢复：DP多rank的KV前缀加载从单链路lockstep解耦",
+  "problem": "DP注意力下各rank私有管理KVCache，共享前缀的恢复（restore）走单条PCIe链路且lockstep卡在最慢rank，多智能体高并发会话的批量前缀加载把机内恢复带宽变成TTFT与吞吐的一阶瓶颈；HiCache式单链路恢复在192并发下p95 TTFT已实测明显落后。",
+  "hypothesis": "若为每页KV哈希指派唯一owner、各owner经各自PCIe并行加载再经NVLink分发、逐层流水只搬当前所需层、共享前缀只存一份，则机内多rank恢复带宽可随并行PCIe链路数近线性扩展（实测restore带宽达HiCache最高6.38倍、192并发p95 TTFT降45.1%、吞吐13.12 req/s）；「全局目录+页所有权」还可作为跨集群Agent Cache放置的机内基线，跨域推广受目录同步往返成本约束。",
+  "mechanism": "对KV页做哈希唯一owner指派；恢复时各owner经各自PCIe链路并行加载本owner页，再经NVLink分发给其余rank；逐层流水化只搬运当前计算所需层的KV；共享前缀全局只存一份、按页去重加载，使恢复路径与rank私有KV管理解耦。",
+  "target": "DP注意力多rank（SGLang）多智能体服务的KV前缀恢复路径（机内PCIe/NVLink搬运）",
+  "expected_effect": "restore带宽较单链路HiCache最高6.38倍；192并发p95 TTFT较HiCache降45.1%、吞吐13.12 req/s；代价是目录同步每步37.61 ms，且AgentX并发128→160时前缀复用率下降、p95 TTFT急升。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-17",
+    "rationale": "本期跨域传输专题的CoKV记录同时给出问题（rank私有KV+单PCIe lockstep恢复瓶颈）、机制（页所有权并行汇聚带宽+NVLink分发+逐层流水）、目标对象（SGLang DP多rank恢复路径）与可测效应（6.38倍带宽、p95 TTFT降45.1%），四要素齐备，构成单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "360678584565c464b76e9226",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.23532v1"
+      ],
+      "reason": "CoKV完整给出四要素：问题为DP各rank私有KV使前缀加载走单条PCIe且lockstep卡最慢rank；机制为哈希页所有权汇聚全部PCIe带宽、NVLink分发、逐层流水只搬当前层；实测restore带宽达HiCache最高6.38倍、192并发p95 TTFT降45.1%、吞吐13.12 req/s；边界（目录同步每步37.61 ms、并发128→160复用率下降）同时界定适用范围。",
+      "independence_group": "arxiv:2612.23532"
+    }
+  ],
+  "evidence_item_ids": [
+    "360678584565c464b76e9226"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.23532v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.23532"
+  ],
+  "unknowns": [
+    "仅单一预印本、单一系统（SGLang）与单一硬件拓扑实测，无独立复现",
+    "机内PCIe/NVLink机制无WAN或跨集群数据，跨域推广需评估目录同步往返成本（机内已每步37.61 ms）",
+    "AgentX并发128→160时前缀复用率下降、p95 TTFT急升的成因未解释",
+    "哈希owner指派在前缀分布倾斜与页热度不均时的负载均衡行为未知",
+    "非DP注意力或链路数更少的部署形态下收益是否保持未知"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "单节点多卡DP注意力SGLang服务，host侧共享前缀KV页池，同一共享前缀的多会话并发恢复",
+    "inputs": [
+      "AgentX式多智能体共享前缀负载trace",
+      "并发扫描32–256",
+      "host侧KV页池与目录同步耗时日志"
+    ],
+    "baselines": [
+      "HiCache式单PCIe链路lockstep恢复",
+      "各rank私有并行恢复（无页所有权汇聚）"
+    ],
+    "metrics": [
+      "restore带宽GB/s",
+      "p95 TTFT",
+      "吞吐req/s",
+      "目录同步每步耗时ms",
+      "前缀复用率随并发变化"
+    ],
+    "support_criteria": [
+      "页所有权汇聚的restore带宽较单链路基线达3倍以上且随可用PCIe链路数近线性扩展",
+      "192并发p95 TTFT改善不低于30%且吞吐不低于HiCache基线",
+      "目录同步每步开销小于5 ms且不随并发显著恶化"
+    ],
+    "reject_criteria": [
+      "每rank本有多条PCIe链路可用时汇聚收益消失",
+      "目录同步占恢复时间超过10%且无收敛手段",
+      "并发超过128后前缀复用率崩塌导致吞吐劣于基线"
+    ],
+    "limitations": [
+      "建议方案基于单一预印本的机内结果，属建议性验证而非已执行结果",
+      "无WAN数据，跨域适用边界只能由目录同步成本间接推断",
+      "复现依赖CoKV的实现细节（哈希函数、页粒度、流水深度）未全部公开"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "单证据候选仅一条预印本、单一独立来源组（arxiv:2612.23532），按Direct惯例缺独立支持；机内机制完整但跨域适用边界未定（目录同步每步37.61 ms、并发128→160复用率下降），故记deferred而非proposed；该触发项已被idea_318ebb647547762a1ebc收为其跨区域目录去重假设的机内基线证据，本候选只承载页所有权恢复机制本身，身份不同。",
+  "related_candidate_ids": [
+    "candidate_9c6e0de5f566b331dd8d"
+  ],
+  "related_idea_ids": [
+    "idea_318ebb647547762a1ebc"
+  ],
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "dec_0d311077c3397af08ff8_20261217",
+      "issue_date": "2026-12-17",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：CoKV单条已发布记录四要素齐备，但单一来源组缺独立支持、跨域边界未定，暂缓晋升等待人类决定。",
+      "evidence_item_ids": [
+        "360678584565c464b76e9226"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_495c494e11aa0cf95cfd",
+  "identity": {
+    "problem_key": "cross_region_prefetch_mispricing",
+    "mechanism_key": "recovery_obligation_ledger",
+    "target_key": "wan_kv_prefetch_admission"
+  },
+  "idea_type": "solution_concept",
+  "title": "跨域预取准入用恢复义务账本把已逐出缓存计为真实恢复成本",
+  "problem": "跨域预取或检索的准入若只按当前物理驻留与命中率计费，会把已逐出但高复用前缀的真实恢复成本记为零、并允许冷会话覆写热页面；Obligo在混合模型Agent单集群里证明物理占用无法反映恢复需求、准入被双向误导（改按恢复义务计量后负载切换下会话SLO达成率较外部基线提高11.8-29.3个百分点、工具等待下吞吐提升37-94%），而跨域WAN路径的单位恢复成本远高于集群内，同样的错定价会被进一步放大。",
+  "hypothesis": "把恢复义务账本（持久账本跨逐出计数、热优先让返回轮次回收受屏蔽页面、非对称保护阻止冷会话覆写）作为跨域预取与检索准入的计费单元，能在同等带宽预算下比按命中率或物理驻留的准入获得更高的会话达成率与更低的P95时延。",
+  "mechanism": "在每个传输决策点查询逐会话恢复义务账本：已逐出但账本计数为高复用的前缀，其跨域拉取按真实恢复成本计费并受非对称保护；账本状态走控制面小消息跨区域同步，数据面仅当义务对应的预期节省超过恢复成本阈值时才发起跨域传输；传输前先裁剪过期后缀，不为无效页面付费。",
+  "expected_effect": "同等跨域带宽预算下会话SLO达成率上升、P95 TTFT下降，且账本同步的控制面字节相对数据面节省可忽略。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "dfe21003a0ef36d18195d304",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.30793v1"
+      ],
+      "reason": "Obligo提供可直接迁移的计费机制原文：按恢复前缀所需页面计量占用、持久账本跨逐出后仍计数、热优先与非对称保护，负载切换下会话SLO达成率较全部外部系统提高11.8-29.3个百分点；其项目相关性明确指向跨域预取或检索准入宜把已逐出缓存计为真实成本、不宜只按命中率优化；边界是内部检查点仅限GDN后端、全部实验为单集群、未评测跨域WAN与压缩，向跨域的迁移属推断。"
+    },
+    {
+      "item_id": "6719bb1c1b4cd2eaf90c2104",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.34404v1"
+      ],
+      "reason": "ZipBack给出恢复成本的数量级锚点：单机两层缓存里加载host层KV比重算便宜约60倍，说明已逐出状态的真实恢复成本虽非零但仍远低于重算，账本定价应以这类近端实测为保守基线再叠加WAN RTT与带宽项；边界是仅单机GPU与host两层、未涉跨节点或广域传输。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "恢复义务账本跨区域同步的一致性语义与控制面开销",
+    "义务阈值在WAN RTT与带宽抖动下如何漂移",
+    "与命中率或物理驻留准入在多租户公平性上的差异"
+  ],
+  "validation_plan": {
+    "mode": "data_analysis",
+    "minimal_model": "在带逐出与工具等待事件的agent会话trace回放上，把恢复义务账本准入作为跨域预取/检索的开关，与命中率准入和物理驻留准入对比。",
+    "inputs": [
+      "带逐出、恢复与访问模式的agent会话trace",
+      "跨域链路带宽、RTT与传输字节参数",
+      "检查点与恢复成本参数"
+    ],
+    "baselines": [
+      "按命中率的外部准入",
+      "按物理驻留的准入",
+      "无准入（全允许预取）"
+    ],
+    "metrics": [
+      "会话SLO达成率",
+      "P95 TTFT",
+      "跨域传输字节",
+      "账本同步控制面字节"
+    ],
+    "support_criteria": [
+      "同等带宽预算下账本准入的会话达成率高于两个基线且P95不升"
+    ],
+    "reject_criteria": [
+      "账本同步开销或误计费抵消收益，或收益只在单一负载档出现"
+    ],
+    "limitations": [
+      "trace回放不含真实WAN拥塞、重试与多租户竞争",
+      "Obligo账本机制仅在单集群混合模型后端验证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_331c7fc2adf1443f2494",
+      "issue_date": "2026-12-23",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "Obligo首次把缓存准入的计费单元从物理驻留改为跨逐出计数的恢复义务账本并给出单集群实测，其项目相关性直接指向跨域预取或检索准入；据此建立方案概念，当前没有执行分析或实验。",
+      "evidence_item_ids": [
+        "dfe21003a0ef36d18195d304",
+        "6719bb1c1b4cd2eaf90c2104"
+      ]
+    }
+  ]
+}

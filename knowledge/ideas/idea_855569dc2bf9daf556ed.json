@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_855569dc2bf9daf556ed",
+  "identity": {
+    "problem_key": "implicit_retrieval_state_repeated_exploration",
+    "mechanism_key": "external_search_tree_retrieval_state",
+    "target_key": "code_localization_solve_rate"
+  },
+  "idea_type": "solution_concept",
+  "title": "把代码定位的检索状态外置为显式搜索树，用生命周期规则关边与预算化证据合成约束探索",
+  "problem": "代码定位的检索状态隐式留在线性轨迹里，Agent容易重复探索已查路径或过早停止：JET实测仓库问答Agent在信息足够后仍调用工具直到步数上限，RepoNav显示即使到达正确文件七模型平均Function Acc@5也只有0.484，定位误差直接传导为修复失败。",
+  "hypothesis": "可证伪问题：把检索状态外置为显式搜索树——类型化边加显式关闭规则、按优先级与预算合成证据、行号由仓库锚定解析而非LLM生成——在相同修复Agent与基准上能否稳定抬升解决率并减少重复Read与幻觉行号，且树管理自身的token与时延开销可核算、不抵消收益？",
+  "mechanism": "外部调度器从FIFO前沿派发至多4条类型化检索边，边靠显式报告或生命周期规则关闭；证据按优先级与预算合成后投喂修复Agent，行号由锚定从仓库解析而非LLM生成。",
+  "expected_effect": "同一修复Agent解决率抬升（SWE-bench Verified 73.9%升至76.8%量级）且定位精度高于线性轨迹基线，重复探索与幻觉行号下降，树管理开销可核算且不超过收益。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "c9a103dab2fd5f71c16b33b4",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.38524v1"
+      ],
+      "reason": "直接机制实例：外部调度器把代码定位的检索状态外置为显式搜索树，同一修复Agent在SWE-bench Verified解决率73.9%升至76.8%、Pro上49.0%升至51.7%、定位精度0.732高于LocAgent的0.454（token与时延成本对比数字未见、主评测仅单后端GLM-5.1、锚定行不保证是需修改位置）。"
+    },
+    {
+      "item_id": "8a161c0d17eb053feb8f458c",
+      "issue_date": "2026-09-06",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.01294v1"
+      ],
+      "reason": "机制侧先例：深研Agent在分歧状态展开最多5个假设分支独立收集证据后再比较聚合，四基准三骨干全面最优（BC-small上Qwen3.5-122B 46.7升至60.0）、每题工具调用比多数投票少22.1%–35.4%，支持显式分支后承诺优于单轨迹线性探索（分支配置与预算固定、prompt检测器可能误分类）。"
+    },
+    {
+      "item_id": "471ecd8e04c9286e4e812afa",
+      "issue_date": "2026-10-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2608.23848v1"
+      ],
+      "reason": "机制侧先例：把是否扩展树节点当作信息价值决策，同一固定配置四域平均相对增益+5.5%、HotpotQA+10.8%、LiveCodeBench困难档+11.7%，超过GEPA与AB-MCTS，支持预算受限下以信息价值驱动树扩展而非宽浅MCTS（增益随任务差异大、HoVeR仅+0.2%）。"
+    },
+    {
+      "item_id": "dfd6fd1200df5739d15af55a",
+      "issue_date": "2026-09-10",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.08355v1"
+      ],
+      "reason": "问题侧与代价侧：文件中心导航结构把七模型平均Function Acc@5从0.484升至0.557但trace token从31.7k增至62.4k，说明定位结构化有效而结构维护与展示成本真实存在，树设计须计开销（结构抽取仅Python且无可靠静态分析）。"
+    },
+    {
+      "item_id": "667c79675fd56a31d1fbd740",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.22539v1"
+      ],
+      "reason": "替代路线对照：JET在训练期截断轨迹抑制过度探索，两个8B模型比基线少11%–33%工具调用、分数差约1分以内且推理期零额外开销，证实过度探索问题真实存在；显式树与训练期抑制哪条净收益更高尚未同账比较（仅Python仓库问答、每设定单次训练运行、未报token与时延）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "TREERA未报告token与时延成本，树管理的净开销未知",
+    "主评测仅GLM-5.1单后端，跨模型复现未验证",
+    "锚定行不保证是需修改位置，定位精度与修复成功率的因果链未闭合",
+    "与训练期抑制（JET式）的净收益对比未做同账实验"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在一个开源修复Agent管线中把定位阶段替换为外置搜索树调度（FIFO前沿+类型化边+生命周期关闭规则），其余管线不动，在SWE-bench Verified子集上与线性定位基线配对比较。",
+    "inputs": [
+      "SWE-bench Verified任务子集与函数级定位金标",
+      "逐轨迹检索与Read日志",
+      "每任务token与时延逐项计量"
+    ],
+    "baselines": [
+      "同修复Agent的单轨迹线性定位",
+      "RepoNav式文件中心导航",
+      "JET式训练期抑制过度探索"
+    ],
+    "metrics": [
+      "解决率",
+      "函数级定位精度",
+      "重复Read与重复检索次数",
+      "幻觉行号率",
+      "每任务token与时延"
+    ],
+    "support_criteria": [
+      "解决率较线性基线配对显著提升",
+      "重复Read次数下降且定位精度高于基线",
+      "树管理自身开销不超过基线成本的一成增量"
+    ],
+    "reject_criteria": [
+      "加树后每任务token或时延上升抵消解决率收益",
+      "解决率与线性基线无显著差异"
+    ],
+    "limitations": [
+      "单后端单模型结论不外推",
+      "锚定行与需修改位置的金标口径未统一",
+      "以Python为主，其他语言未覆盖"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-09-06",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_0cc112d89fbe9df075b9",
+      "issue_date": "2026-12-25",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "已发布证据覆盖问题侧（JET过度探索、RepoNav函数级定位差距）、机制侧（HYPOSEARCH显式分支后承诺、ExTS信息价值树扩展）与直接实例（TREERA外置搜索树抬升解决率），建立方案概念Idea；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "c9a103dab2fd5f71c16b33b4",
+        "8a161c0d17eb053feb8f458c",
+        "471ecd8e04c9286e4e812afa",
+        "dfd6fd1200df5739d15af55a",
+        "667c79675fd56a31d1fbd740"
+      ]
+    }
+  ]
+}

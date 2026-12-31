@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_b4f4b7f247085c428639",
+  "identity": {
+    "problem_key": "sparse_pd_state_incomplete_handoff",
+    "mechanism_key": "state_complete_handoff_contract",
+    "target_key": "sparse_attention_pd_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "稀疏注意力P/D交接应以状态完整契约组织KV复用与回收",
+  "problem": "稀疏注意力P/D分离服务中，indexer等辅助状态与main KV各自管理，辅助状态被逐出后存量main KV静默失效、无法复用，交接与回收缺少统一约束。",
+  "hypothesis": "把KV交接组织为显式状态完整契约（五条不变量），配合选择驱动读计划、备份感知回收、owner映射分片索引与per-domain记账，存量前缀可复用性与交接字节效率显著优于无契约交接。",
+  "mechanism": "以不变量形式化复用契约：按选择驱动读计划只读必需状态、回收前检查备份与owner映射、分片索引定位owner、按域记账预算，使驱逐与读计划都不得破坏契约。",
+  "expected_effect": "同等预算下冷长上下文TTFT大幅下降（FolioKV冷1M降44.1%）、交接import字节减少（37.55GB降至27.62GB）、makespan下降并多接纳请求。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "3e87deb15a4d0f911286947e",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.34721v1"
+      ],
+      "reason": "FolioKV给出失效模式的量化与契约机制：indexer被逐出会让稀疏注意力P/D服务的存量main KV无法复用，五条不变量契约加选择驱动读计划、备份感知回收、owner映射分片索引与per-domain记账后，冷1M输入TTFT降44.1%、import字节37.55GB降至27.62GB、20GiB预算makespan降21.7%并多接纳一条请求；但冷输入交叉点在256K至384K、64至192K反而慢2.7%到6.3%，多数结果仅1至2个运行顺序。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "契约自身开销（备份、记账、owner映射维护）在无逐出压力负载下的代价未量化。",
+    "不同稀疏注意力实现的辅助状态各异，契约能否成为跨系统标准接口未知。",
+    "多数结果仅1至2个运行顺序、方差未报告，收益稳定性待复现。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在同一稀疏注意力P/D服务栈上对比有/无状态完整契约的交接与回收行为。",
+    "inputs": [
+      "多轮会话与长上下文冷输入",
+      "带indexer的稀疏注意力模型",
+      "固定KV内存预算扫描"
+    ],
+    "baselines": [
+      "无契约的独立缓存与LRU逐出",
+      "仅保护main KV不保护辅助索引"
+    ],
+    "metrics": [
+      "冷输入TTFT",
+      "交接import字节数",
+      "可复用前缀命中率",
+      "makespan",
+      "单位预算接纳请求数"
+    ],
+    "support_criteria": [
+      "同等预算下可复用命中率与TTFT同时改善且输出质量不降。"
+    ],
+    "reject_criteria": [
+      "契约记账与备份开销超过其复用收益，或质量出现下降。"
+    ],
+    "limitations": [
+      "公开结果限于单一系统与单一稀疏注意力形态、运行顺序少，需多负载复现。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_ea519d0c388114f42abd",
+      "issue_date": "2026-12-23",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "FolioKV给出稀疏注意力P/D交接中indexer逐出导致存量main KV不可复用的失效模式与状态完整契约机制及量化收益，因此建立Idea；当前没有执行实验。",
+      "evidence_item_ids": [
+        "3e87deb15a4d0f911286947e"
+      ]
+    }
+  ]
+}

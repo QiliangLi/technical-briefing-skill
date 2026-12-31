@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_a828710896cfcccfb17b",
+  "identity": {
+    "problem_key": "fixed_retention_budget_wastes_kv_memory",
+    "mechanism_key": "attention_stat_per_input_adaptive_threshold",
+    "target_key": "long_context_decode_peak_memory"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "注意力统计逐层自适应保留量把缓存大小变成prompt输出的显存假设",
+  "problem": "长上下文 KV 逐出方法多在见到 prompt 前固定全局保留预算，预算按最坏输入设定，输入显著性低时显存被闲置且质量预算错配（ATP 口径：ρmax=0.5 上限下固定预算基线实际保留仅 15.5%，而按输入自适应后保留 25.1% 也只比全缓存低 0.82 分，210df6b88c43c7bd715ce265）——既有逐层打分方法解决『留哪些 token』，未解决『每层留多少』随输入变化的问题。",
+  "hypothesis": "在自有长上下文负载上，用免训练 prefill 注意力统计逐层逐输入定保留量（阈值 τ=1−γ·S·C，唯一配置量 γ），能否在任务分数较全缓存损失≤1 分的同时，把解码峰值显存较固定预算基线多降≥5 个百分点（对照口径 22.8% 对 15.5%），且阈值计算开销控制在 prefill 时间的小比例？若自有负载上自适应与固定预算的显存差距<5 个百分点或质量损失>1 分，则该思路只值得在显存极紧的解码场景保留，不应作为通用驱逐改造。",
+  "mechanism": "prefill 后逐层计算注意力显著度统计（集中度 C 与层间稳定性 S），按阈值 τ=1−γ·S·C 保留累计显著度最先达阈值的最短前缀，保留量随输入显著度收缩；免训练、单参数 γ，与既有打分式驱逐（选谁留）正交（定留多少）。",
+  "expected_effect": "128K 解码峰值显存较全缓存降 22.8%（固定预算基线 15.5%）、LongBench 仅比全缓存低 0.82 分（ρmax=0.5 上限）；自有负载上以更低平均保留量守住质量线，容量规划从静态预算变为随输入分布的用量曲线。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "210df6b88c43c7bd715ce265",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.38937v1"
+      ],
+      "reason": "直接证据：ATP 免训练用 prefill 注意力统计逐层逐输入定保留量（τ=1−γ·S·C），ρmax=0.5 上限下实际保留 25.1%、仅比全缓存低 0.82 分，128K 解码峰值显存较全缓存降 22.8%、固定预算基线仅 15.5%；边界：单卡 batch size 1、无 serving 吞吐，全长 prefill 后才逐出、不缩短 TTFT，收益形态是解码峰值显存而非 TTFT/吞吐，不能当吞吐证据引用。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "自有负载输入显著性分布与 LongBench 的差异（保留量-质量曲线是否同样平缓）",
+    "收益形态限解码峰值显存，对吞吐与 TTFT 的间接影响未测（原证据无 serving 口径）",
+    "全长 prefill 后才逐出，对 prefill 时延受限或流式负载的适用性",
+    "与既有固定预算打分式驱逐管线叠加时的预算冲突与配置复杂度（γ 与 ρmax 双参数）"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "7B–8B 级开源长上下文模型单卡复现 ATP 逐层自适应阈值，再接入自有逐出管线",
+    "inputs": [
+      "自有长上下文请求样本（128K 级）",
+      "LongBench/RULER 复现集",
+      "γ 与 ρmax 扫描",
+      "固定预算档位对照（15.5% 档与若干档位）"
+    ],
+    "baselines": [
+      "全缓存",
+      "固定预算驱逐（15.5% 档）",
+      "中深层打分层驱逐（f4d5ce4b47c33e5cec51ec66 口径）"
+    ],
+    "metrics": [
+      "解码峰值显存",
+      "任务分数对全缓存的差值",
+      "平均实际保留量分布",
+      "阈值计算开销占 prefill 时间比例"
+    ],
+    "support_criteria": [
+      "任务分数较全缓存损失≤1 分且解码峰值显存较固定预算基线多降≥5 个百分点",
+      "阈值计算开销≤prefill 时间 5%"
+    ],
+    "reject_criteria": [
+      "显存节省与固定预算差距<5 个百分点",
+      "任务分数较全缓存损失>1 分"
+    ],
+    "limitations": [
+      "原证据限单卡 batch size 1、无 serving 吞吐与 TTFT 口径",
+      "不缩短 TTFT、不改变 prefill 峰值显存",
+      "免训练阈值在非 LongBench 分布上的稳定性未测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_0422b47af7db65609151",
+      "issue_date": "2026-12-25",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：ATP 证明缓存大小可以成为 prompt 的输出——逐层注意力统计自适应保留量在质量仅降 0.82 分下把解码峰值显存较全缓存降 22.8%、固定预算基线仅 15.5%，『按输入定留多少』与既有『选谁留』的打分式驱逐正交，值得在自有长上下文负载验证显存收益。",
+      "evidence_item_ids": [
+        "210df6b88c43c7bd715ce265"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_40353f0ff8450ccf1e48",
+  "identity": {
+    "problem_key": "token_expert_affinity_fragmentation",
+    "mechanism_key": "affinity_clustered_expert_replication",
+    "target_key": "moe_dispatch_latency"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "按token-expert亲和度重排放置加热点专家复制能否在不改路由语义下压缩MoE dispatch时延",
+  "problem": "块级并行解码叠加token级MoE路由使每步活跃专家集碎片化放大，dispatch通信与时延激增；静态专家并行放置不随运行时路由分布变化，局部性缺失成为MoE推理的时延瓶颈。",
+  "hypothesis": "按共激活谱聚类重排放置专家并复制热点专家、token按容量约束贪心指派到亲和GPU本地直写、运行时按上一步路由异步刷新，能在不改路由语义（精度几乎不变）下把MoE时延显著降低（对照LLaDA-MoE：MATH-500上7.030ms对Vanilla EP的9.572ms、2-8卡保持1.26-1.39倍加速），且收益随batch增大与一步滞后分配而衰减的边界可测。",
+  "mechanism": "按共激活谱聚类确定专家放置并复制热点专家；token按容量约束贪心指派到亲和GPU并本地直写，跳过远端dispatch；运行时按上一步路由异步刷新放置，不改路由函数本身。",
+  "expected_effect": "精度几乎不变下MoE时延最高1.36倍改善、2-8卡1.26-1.39倍加速；机制可视为通用locality感知放置，在现有多副本推理栈上复验通信削减。",
+  "topic_ids": [
+    "frontier_exploration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "9e5c456da923feb303ddf332",
+      "issue_date": "2026-12-29",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.34507v1"
+      ],
+      "reason": "该框架按token-expert亲和度重排放置并复制热点专家，LLaDA-MoE上MATH-500的MoE时延7.030ms对Vanilla EP的9.572ms、精度几乎不变，2-8卡保持1.26-1.39倍加速，project_relevance明示可把亲和聚类加热点复制视为通用locality感知放置机制、值得在现有多副本推理栈上小规模复验通信削减；boundary明示可见结果均来自L40且主设置batch为1、更大batch收益下降、一步滞后分配在窗口内可能过时。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "主设置batch=1且全部可见结果来自L40，更大batch与生产硬件上的收益衰减曲线未测",
+    "一步滞后分配在长解码窗口内的放置过时风险未量化",
+    "对非扩散LM的其他MoE架构的泛化未测",
+    "热点专家复制的显存开销与容量约束的权衡未量化"
+  ],
+  "validation_plan": {
+    "mode": "data_analysis",
+    "minimal_model": "在现有多副本推理栈上重放真实路由日志，离线仿真亲和聚类放置加热点复制，对比现有专家并行放置的dispatch通信量与时延，再选最优配置做小规模在线复验。",
+    "inputs": [
+      "生产路由日志与token-expert共激活统计",
+      "多副本推理栈拓扑与硬件参数",
+      "容量约束与显存上限配置"
+    ],
+    "baselines": [
+      "Vanilla专家并行",
+      "静态专家并行放置"
+    ],
+    "metrics": [
+      "MoE dispatch时延",
+      "端到端解码时延",
+      "任务精度回归",
+      "跨副本通信量与显存开销"
+    ],
+    "support_criteria": [
+      "小batch下dispatch时延或通信量改善不低于20%且精度无回归",
+      "收益随batch的衰减曲线可拟合并定位拐点"
+    ],
+    "reject_criteria": [
+      "生产batch下收益低于5%或出现精度回归"
+    ],
+    "limitations": [
+      "原证据限扩散LM、L40与batch=1主设置，结论外推需自有负载复测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-29",
+  "last_updated_issue": "2026-12-29",
+  "decision_log": [
+    {
+      "event_id": "idea_40353f0ff8450ccf1e48_created_2026-12-29",
+      "issue_date": "2026-12-29",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "9e5c456da923feb303ddf332实测按token-expert亲和度重排放置加热点复制在不改路由语义下把MoE时延从9.572ms降到7.030ms、2-8卡1.26-1.39倍加速，project_relevance明示可在现有多副本推理栈上复验通信削减；立此假说检验该locality感知放置在自有负载下的收益边界与batch衰减。",
+      "evidence_item_ids": [
+        "9e5c456da923feb303ddf332"
+      ]
+    }
+  ]
+}

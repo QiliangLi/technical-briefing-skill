@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_4e70a76282f59242e0b8",
+  "identity": {
+    "problem_key": "multicore_cpu_llm_memory_hierarchy_scalability_wall",
+    "mechanism_key": "cluster_controller_scaling_decoupled_prefetch",
+    "target_key": "simd_multicore_cpu_llm_inference"
+  },
+  "idea_type": "solution_concept",
+  "title": "每4核簇共享L3与按核扩配内存控制器叠加解耦预取，恢复SIMD多核CPU的LLM解码扩展性",
+  "problem": "当LLM模型规模超出GPU显存、转由带SIMD的多核CPU承载推理时，随着核数增加，执行瓶颈依次从计算迁向预取及时性再迁向内存带宽，高L2 demand-miss（约60%）与内存控制器配比不足使多核解码扩展性受阻。",
+  "hypothesis": "若按每4核簇共享L3与一个内存控制器组织内存层次、使内存控制器数量随核数扩展，并采用D12/K1预取解耦lookahead与degree以提升预取及时性而不放大DRAM流量，则在SIMD多核CPU的LLM解码中可将L2 demand-miss由约60%压至3.2–3.4%且DRAM流量增幅不到0.3%，并在64核尺度上恢复多核解码可扩展性。",
+  "mechanism": "每4个SIMD核组成一个簇，共享L3缓存与一个内存控制器，且内存控制器数量随核数扩展以匹配带宽需求；预取端采用D12/K1配置解耦lookahead与degree，在提升预取及时性、压低L2 demand-miss的同时避免放大DRAM流量。",
+  "target": "模型超出GPU显存场景下执行LLM解码与矩阵向量乘（MVM）的SIMD多核CPU内存层次与预取子系统（Sniper仿真评估至64核，端到端仅验证1B模型）。",
+  "expected_effect": "Sniper仿真口径下，L2 demand-miss从约60%降至3.2–3.4%且DRAM流量增幅不到0.3%；64核解码相对单核标量基线提速114倍，MVM快于RTX3060实测值（CPU仿真与GPU实测存在跨口径边界）。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-09",
+    "rationale": "Direct模式审阅触发证据ef29b53fc8c621e60d57447e（LinScaleLLM）：该记录同时给出具体问题（模型超GPU显存时SIMD多核CPU推理瓶颈由计算迁向预取及时性与内存带宽、L2 demand-miss约60%）、可解释机制（每4核簇共享L3与一个内存控制器并随核数扩展，叠加D12/K1解耦lookahead与degree的预取）、目标对象（面向LLM解码与MVM的SIMD多核CPU内存层次与预取子系统）与可检验效应（L2 demand-miss降至3.2–3.4%且DRAM流量增幅不到0.3%、64核解码较单核标量提速114倍、MVM快于RTX3060），四要素齐备且与既有候选及Idea的身份与含义均不同。"
+  },
+  "evidence": [
+    {
+      "item_id": "ef29b53fc8c621e60d57447e",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.37426v1"
+      ],
+      "reason": "《LinScaleLLM：面向SIMD多核LLM推理的内存层次组织》给出完整四要素与边界：模型超出GPU显存时SIMD多核CPU瓶颈依次迁向预取及时性与内存带宽；每4核簇共享L3和一个内存控制器且控制器随核数扩展、D12/K1预取解耦lookahead与degree以提升及时性且不放大DRAM流量；L2 demand-miss由约60%降至3.2–3.4%而DRAM流量增幅不到0.3%，64核解码相对单核标量基线提速114倍、MVM快于RTX3060；同时明确指出CPU结果全部来自Sniper仿真而非实测、与GPU实测值口径混用、端到端仅验证1B模型、属模拟参照而不构成部署证据。",
+      "independence_group": "arxiv:2611.37426"
+    }
+  ],
+  "evidence_item_ids": [
+    "ef29b53fc8c621e60d57447e"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.37426v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.37426"
+  ],
+  "unknowns": [
+    "CPU侧全部性能与缓存指标均来自Sniper仿真而非真实硬件实测，物理硅片上的片上互连、一致性协议与内存控制器竞争开销尚未验证",
+    "MVM对比中将CPU仿真结果与RTX3060实测值混用，未在统一实测或统一仿真口径下进行公平对照",
+    "端到端仅验证1B小模型，在模型超出GPU显存的典型目标规模（更大参数量与长上下文KV缓存）上的扩展性与内存层次表现尚未验证",
+    "每4核配一个内存控制器随核数扩展在64核及以上时的封装引脚、面积与功耗代价未量化",
+    "仅有单一arXiv v1预印本独立来源组（arxiv:2611.37426），缺乏独立复现与真实部署证据"
+  ],
+  "validation_plan": {
+    "mode": "simulation",
+    "minimal_model": "建议在Sniper及至少一个独立周期级多核CPU仿真器上复现每4核簇共享L3与按核扩配内存控制器叠加D12/K1解耦预取配置，先以现有SIMD多核CPU实测数据校准仿真器误差，再在同一口径下扩展模型规模（超出1B以覆盖超GPU显存的权重与KV规模）并扫描核数、控制器配比及预取lookahead/degree参数。",
+    "inputs": [
+      "1B与更大参数规模（超出消费级GPU显存）的LLM解码及MVM工作负载轨迹",
+      "核数扩展配置（1核至64核）与每4核簇共享L3加独立内存控制器映射参数",
+      "预取器lookahead与degree参数扫描矩阵（含D12/K1及传统耦合预取基线）",
+      "用于误差校准的真实SIMD多核CPU与GPU（如RTX3060）同负载实测参考基线"
+    ],
+    "baselines": [
+      "单核标量基线与未按核扩展内存控制器的多核SIMD基线",
+      "未解耦lookahead与degree的传统硬件预取配置",
+      "同口径（同为实测或同为校准后仿真）下的GPU（如RTX3060）MVM与端到端解码基线"
+    ],
+    "metrics": [
+      "L2 demand-miss率（对照约60%降至3.2–3.4%）与预取及时性",
+      "DRAM额外流量增幅（对照<0.3%）与有效内存带宽利用率",
+      "多核解码扩展比（对照64核相对单核标量114倍）与端到端tok/s",
+      "不同控制器配比下的带宽资源效率及仿真相对实测的校准误差"
+    ],
+    "support_criteria": [
+      "在校准后的多核仿真与大于1B的模型规模下，D12/K1解耦预取仍将L2 demand-miss稳定压至个位数且DRAM流量增量低于1%",
+      "每4核簇配控制器的组织在更大模型下保持显著多核解码扩展性，且同口径对比优势成立"
+    ],
+    "reject_criteria": [
+      "引入真实内存控制器竞争、片上互连延迟或校准误差后，预取及时性或64核扩展收益大幅坍塌",
+      "模型扩大到超出GPU显存的真实规模后，DRAM流量放大、KV访问模式变化或控制器扩展的硬件约束使方案失去可行性"
+    ],
+    "limitations": [
+      "本验证计划仅为建议，未执行任何仿真或硬件测量",
+      "每4核配一个内存控制器的配置在现成商用CPU上难以直接复现，真实部署可行性仍受限于封装通道数与芯片架构实现"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "触发记录ef29b53fc8c621e60d57447e四要素齐备：问题（模型超GPU显存时SIMD多核CPU推理瓶颈由计算迁向预取及时性与内存带宽、L2 demand-miss约60%）、机制（每4核簇共享L3与一个内存控制器并随核数扩展，叠加D12/K1解耦lookahead与degree的预取）、目标（面向LLM解码与MVM的SIMD多核CPU内存层次与预取子系统）与可检验效应（L2 demand-miss降至3.2–3.4%而DRAM流量增幅不到0.3%、64核解码相对单核标量提速114倍、MVM快于RTX3060）明确；且身份三元组与53个既有候选、11个既有Idea及3个并行新候选均不同（相近的candidate_c9e9231ff865bba7618a聚焦GPU+HBF页重放预取，candidate_85cbc88f81e2be83c31e聚焦GPU UVM张量级软件预取，问题、机制与目标硬件均不同）。但证据仅有单一arXiv v1预印本来源组（arxiv:2611.37426），CPU结果全部来自Sniper仿真而非实测、与GPU实测值口径混用、端到端仅验证1B模型，不构成部署证据且适用边界未划定，故按deferred观察。",
+  "related_candidate_ids": [
+    "candidate_c9e9231ff865bba7618a",
+    "candidate_85cbc88f81e2be83c31e"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_ea4a479c83c4f4c2ae29",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "触发记录ef29b53fc8c621e60d57447e四要素齐备：问题（模型超GPU显存时SIMD多核CPU推理瓶颈由计算迁向预取及时性与内存带宽、L2 demand-miss约60%）、机制（每4核簇共享L3与一个内存控制器并随核数扩展，叠加D12/K1解耦lookahead与degree的预取）、目标（面向LLM解码与MVM的SIMD多核CPU内存层次与预取子系统）与可检验效应（L2 demand-miss降至3.2–3.4%而DRAM流量增幅不到0.3%、64核解码相对单核标量提速114倍、MVM快于RTX3060）明确；且身份三元组与53个既有候选、11个既有Idea及3个并行新候选均不同（相近的candidate_c9e9231ff865bba7618a聚焦GPU+HBF页重放预取，candidate_85cbc88f81e2be83c31e聚焦GPU UVM张量级软件预取，问题、机制与目标硬件均不同）。但证据仅有单一arXiv v1预印本来源组（arxiv:2611.37426），CPU结果全部来自Sniper仿真而非实测、与GPU实测值口径混用、端到端仅验证1B模型，不构成部署证据且适用边界未划定，故按deferred观察。",
+      "evidence_item_ids": [
+        "ef29b53fc8c621e60d57447e"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

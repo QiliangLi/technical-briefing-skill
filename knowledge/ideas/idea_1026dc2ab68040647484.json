@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_1026dc2ab68040647484",
+  "identity": {
+    "problem_key": "tensor_unit_peak_delivery_gap",
+    "mechanism_key": "closed_form_latency_limit_attribution",
+    "target_key": "streaming_tensor_unit_utilization"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "张量单元峰值-交付利用率差距可由带宽-延迟-容量三极限闭式归因",
+  "problem": "roofline只含算力与带宽两条极限、不含访存延迟，无法解释峰值算力与交付利用率的差距：同一口径下六种公开流式张量设计的利用率从约33%到76%不等，设计者与选型者不知道该把差距归给带宽扩容还是片上缓存与供数设计，评估新加速器时缺少把峰值与实测吞吐差距定位到具体限制的判据。",
+  "hypothesis": "流式张量单元在最优blocking下的交付率由带宽项与操作数容量比C_min=(P/r_t)·L共同封顶、沿操作数流经的每级存储取最小值，最优blocking下主流公开设计均非带宽受限而是延迟受限——若该闭式延迟极限成立，则不必实测复跑即可把峰值-交付差距归因到带宽或延迟，并预测加深片上缓存或改善供数的收益上限。",
+  "mechanism": "单元须提前持有C_min=(P/r_t)·L字节操作数才能持续供数，交付率被带宽项与容量比封顶，沿寄存器到各级缓存的每级存储取最小值判定；分析给出B200 BF16利用率71%、MI355X 64%、M4 SME 75–76%、TPU v4i约33%，AMX单核与Coral NPU判定为延迟受限；既有实测旁证同方向：H100普通全局加载在总工作量严格匹配下随每线程负载深度K从2到8带宽降约35%而DRAM流量近恒定（交付率由在途字节数封顶），九款GPU的固定延迟停顿可实测复用、仅重算排队停顿即把跨配置预测误差降到8.3%。",
+  "expected_effect": "形成算力-带宽-延迟/容量三极限判定法：评估新加速器或新内核时先按闭式延迟极限把峰值-交付差距归因到带宽或延迟，再决定投资方向是扩带宽还是加深片上缓存与供数流水，避免按roofline带宽口径误判利用率差距来源、把延迟受限设计误当带宽受限扩容。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "2467c17fc222218f6b183db6",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.42285v1"
+      ],
+      "reason": "该Idea的直接来源：为流式张量单元推导闭式访存延迟极限，最优blocking下六种公开设计均非带宽受限（B200 BF16利用率71%、MI355X 64%、M4 SME 75–76%、TPU v4i约33%、AMX单核与Coral NPU延迟受限），首次把峰值-交付利用率差距做成带宽-延迟-容量三极限归因口径（基于公开数据分析而非实测复跑、AMD延迟用600纳秒代理、各来源负载口径不一致、小批量解码未评估）。"
+    },
+    {
+      "item_id": "f8f301ea0089ea93988b7609",
+      "issue_date": "2026-08-26",
+      "source_urls": [
+        "https://arxiv.org/abs/2608.15764v1"
+      ],
+      "reason": "H100净室微基准旁证交付率受延迟/在途字节数而非DRAM带宽封顶（inferred）：总逻辑工作量严格匹配下每线程加载深度K从2到8带宽从约3050降至1980GB/s（约-35%）、DRAM流量近恒定而L2扇区升50%，说明交付带宽由在途字节与供数深度决定，与『延迟/容量比封顶交付率』机理方向一致（cp.async对比仅计时测量、机制保持开放）。"
+    },
+    {
+      "item_id": "cd92167a888ea3dafdd6f9e1",
+      "issue_date": "2026-11-13",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.13762v1"
+      ],
+      "reason": "ForeSight旁证固定延迟停顿是跨配置预测失准的主因且可测可复用（inferred）：复用实测固定延迟停顿、仅重算排队停顿后九款GPU核函数时间MAPE降到8.3%（最优基线Habitat为14.1%），说明延迟项是一等限制且可显式建模，与三极限判定中延迟极限可计算的前提方向一致（设计空间探索最优配置只是模型预测、无实测或流片验证）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "闭式延迟极限基于公开数据推导而非实测复跑，AMD延迟用600纳秒代理且各来源负载口径不一致，实测复跑下判定是否成立未知",
+    "小批量解码场景未评估，解码期短核函数的延迟极限形态是否与流式大核一致未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在一款数据中心GPU（如B200）与一款端侧或嵌入式张量单元上，各选2至3个流式GEMM/注意力内核，扫描blocking与片上缓存驻留配置，实测交付利用率并对照闭式延迟极限预测的受限类型。",
+    "inputs": [
+      "被测张量单元的峰值算力、各级存储容量与带宽、访存延迟参数",
+      "可扫描blocking与缓存驻留的流式GEMM/注意力内核实现（Triton或CUDA）",
+      "交付利用率实测脚本（NCU或等效计数器）"
+    ],
+    "baselines": [
+      "传统roofline带宽极限判定",
+      "厂商标称峰值利用率口径",
+      "NCU实测利用率"
+    ],
+    "metrics": [
+      "交付利用率（实测TFLOPS除以峰值TFLOPS）",
+      "三极限判定给出的受限类型（带宽/延迟/算力）",
+      "延迟极限预测利用率与实测利用率的误差"
+    ],
+    "support_criteria": [
+      "最优blocking配置下实测利用率低于带宽极限且与延迟极限预测一致",
+      "加深片上缓存或改善供数后利用率提升方向与容量比预测一致"
+    ],
+    "reject_criteria": [
+      "最优blocking下实测利用率被带宽项封顶（带宽受限）",
+      "延迟极限预测利用率与实测误差显著大于roofline带宽口径基线"
+    ],
+    "limitations": [
+      "首版分析基于公开数据而非实测复跑，AMD延迟用代理值，各来源负载口径不一致",
+      "小批量解码未评估"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-08-26",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_3d9def3bdc0f7b91b86a",
+      "issue_date": "2026-12-31",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "本期发布的闭式延迟极限分析首次把峰值-交付利用率差距做成带宽-延迟-容量三极限归因口径：最优blocking下六种公开设计均非带宽受限（B200 71%、MI355X 64%、TPU v4i约33%、AMX单核与Coral NPU延迟受限），与既有H100加载深度实测（DRAM流量近恒定而带宽降约35%）及固定延迟停顿可复用建模证据同向；按problem+mechanism+target身份创建为正式Idea并保持seed（分析基于公开数据、未经实测复跑）。",
+      "evidence_item_ids": [
+        "2467c17fc222218f6b183db6",
+        "f8f301ea0089ea93988b7609",
+        "cd92167a888ea3dafdd6f9e1"
+      ]
+    }
+  ]
+}

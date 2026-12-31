@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_0481b429c8d3576f545a",
+  "identity": {
+    "problem_key": "trajectory_kv_dormant_state_residency_vs_recompute",
+    "mechanism_key": "retire_completed_reconstruct_dormant_verbatim_kv",
+    "target_key": "multi_turn_agent_kv_cache_lifecycle"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "退休完成页、重建休眠页：多轮Agent的KV生命周期按休眠与完成分类，休眠的逐字工具响应态以投影引导重建替代常驻与整段重算",
+  "problem": "多轮Agent轨迹KV随轮增长，现有压缩要么快照式逐出、分不清暂时休眠与已完成使命的页，要么整段保留；休眠的逐字工具响应态被逐出后只能整段重prefill，常驻则持续占用预算，两头都亏。",
+  "hypothesis": "KV生命周期应按页状态二分处理：使命完成的页经提交前后删除影响测量判据可安全退休；休眠但属逐字工具响应的页不必常驻，可降级为检查点并在需要时以投影引导重建恢复，精度损失有界。",
+  "mechanism": "CommitKV以提交前后成对删除影响测量区分完成页与休眠页，只退休高转低的完成页、保留休眠页；REPRISE证明被压缩逐出的逐字响应态可沿新旧前缀平均表示方向投影引导重建KV与混合架构循环状态，精度差仅0.33–1.66%。联合机制：逐出策略按该分类执行——完成页退休，休眠的逐字态降级为可重建检查点，其余休眠态保留。",
+  "target": "多轮Agent的KV缓存生命周期管理：逐出策略与重建路径，覆盖普通KV与混合架构循环状态。",
+  "expected_effect": "等正确率下resident KV预算占用下降（完成页退休且休眠逐字态不再常驻）；休眠态恢复路径从整段重prefill（REPRISE基线34.58分钟）降为投影引导重建（14.90分钟）；对全量重算的精度差控制在约1.7%以内。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-19",
+    "rationale": "同专题两条不同issue_date、两个独立来源的记录共同支撑任一单条未陈述的机制，故按cross_issue_synthesis综合立项。"
+  },
+  "evidence": [
+    {
+      "item_id": "d7e1069a4fdae00e2b3ccbd0",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.25827v1"
+      ],
+      "reason": "触发项：证明被压缩逐出的逐字响应态可低成本重建（14.90对34.58分钟、精度差0.33–1.66%），是休眠页从常驻改为检查点重建的机制证据。",
+      "independence_group": "arxiv:2612.25827"
+    },
+    {
+      "item_id": "4799def8e3350e68436b3044",
+      "issue_date": "2026-08-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2608.07855v1"
+      ],
+      "reason": "早四个月的独立来源：提交前后成对删除影响测量给出完成页与休眠页的可操作分类判据，是退休半边的机制证据，与触发项共同构成联合生命周期。",
+      "independence_group": "arxiv:2608.07855"
+    }
+  ],
+  "evidence_item_ids": [
+    "d7e1069a4fdae00e2b3ccbd0",
+    "4799def8e3350e68436b3044"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.25827v1",
+    "https://arxiv.org/abs/2608.07855v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.25827",
+    "arxiv:2608.07855"
+  ],
+  "unknowns": [
+    "非逐字休眠态（推理段、用户约束）是否存在低成本重建路径，两条记录均未覆盖",
+    "退休判据与重建路径在普通transformer与混合循环架构上是否一致",
+    "重建参数跨Agent/harness的迁移性（REPRISE边界：Pi最优参数在Codex上恶化timeout）",
+    "小预算下与不压缩的差距（CommitKV边界）在联合生命周期下是否收敛"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在多轮工具调用轨迹回放上实现提交前后删除影响测量分类器加逐字响应态投影引导重建检查点，对比常驻、快照逐出与联合生命周期三种策略。",
+    "inputs": [
+      "录制多轮工具调用轨迹（含逐字工具响应）",
+      "4096/2048 token KV预算档",
+      "同一骨干的混合架构变体"
+    ],
+    "baselines": [
+      "不压缩常驻",
+      "快照式逐出",
+      "仅CommitKV退休",
+      "仅REPRISE全量重建对照"
+    ],
+    "metrics": [
+      "等正确率下resident KV峰值与预算占用",
+      "休眠态恢复时延与重算token量",
+      "任务正确率与Pass@3",
+      "重建精度差（对全量重算）"
+    ],
+    "support_criteria": [
+      "联合生命周期在等正确率下KV预算占用低于仅退休与仅重建任一单侧",
+      "休眠逐字态恢复时延显著低于整段重prefill且精度差不超过1.7%"
+    ],
+    "reject_criteria": [
+      "重建路径对非逐字休眠态精度差超过3%",
+      "分类误判导致完成页被重建或休眠页被退休且正确率下降",
+      "联合策略端到端时延劣于常驻基线"
+    ],
+    "limitations": [
+      "两条记录分别验证分类与重建，联合生命周期本身无直接证据",
+      "CommitKV评测限于单机轨迹",
+      "REPRISE仅支持逐字重现响应且steering粒度与Agent强耦合"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制两半各有独立来源与量化证据（CommitKV的分类退休判据、REPRISE的投影引导重建），但联合生命周期（休眠逐字态降级为可重建检查点而非常驻）没有被任何记录直接验证，且重建仅覆盖逐字响应、退休判据限于单机轨迹；独立支持不完整，记deferred待联合验证后再议晋升。",
+  "related_candidate_ids": [
+    "candidate_add3e511f2d30a5279d5"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-08-17",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "evt_0481b429c8d3576f545a_20261219_create",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制两半各有独立来源与量化证据（CommitKV的分类退休判据、REPRISE的投影引导重建），但联合生命周期（休眠逐字态降级为可重建检查点而非常驻）没有被任何记录直接验证，且重建仅覆盖逐字响应、退休判据限于单机轨迹；独立支持不完整，记deferred待联合验证后再议晋升。",
+      "evidence_item_ids": [
+        "d7e1069a4fdae00e2b3ccbd0",
+        "4799def8e3350e68436b3044"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

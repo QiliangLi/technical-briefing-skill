@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_cdbe51b35e6c0b628556",
+  "identity": {
+    "problem_key": "bandwidth_variable_remote_kv_transfer",
+    "mechanism_key": "embedded_progressive_kv_stream",
+    "target_key": "remote_kv_cache_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "远程KV传输应做成带宽自适应的嵌入式码流，按带宽与TTFT时限截取任意前缀",
+  "problem": "远程KV缓存经异构且时变的链路传输，固定压缩档与固定码率无法适配波动带宽：未压缩缓存在10Gbit/s下加载比重算还慢，而多档拷贝又成倍放大存储开销；KVCache感知调度缺一个能按当前带宽与TTFT时限连续截断的KV传输单位。",
+  "hypothesis": "若把KV缓存一次编码为嵌入式码流，使任意前缀都是按率失真最优的低速率完整缓存，则调度器只需按当前带宽与TTFT时限截取前缀，即可让远程KV命中在更低带宽下仍胜过重算，且存储开销远低于多档拷贝。",
+  "mechanism": "KLT对全层通道去相关、按敏感度加权分配码率，比特平面按率失真排序使任意前缀即最优截断（冗余仅2到4%）、GPU端rANS编解码；传输时按带宽与TTFT时限选截断点，存储约为七档拷贝的1/2.4。",
+  "expected_effect": "LongBench八任务上67到123倍压缩保持BF16分数的95%；31.5k上下文在10Gbit/s下首token0.09秒对重算0.96秒，远程命中在带宽与压缩档之间连续可调而非逐档跳变。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "77d790b238430241da1c05f0",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.30841v1"
+      ],
+      "reason": "EmbedKV首次给出『任意前缀即完整低速率缓存』的带宽自适应码流机制：KLT去相关加敏感度加权码率分配、比特平面按率失真排序、GPU端rANS编解码，LongBench八任务67到123倍压缩保持BF16分数的95%、31.5k上下文10Gbit/s首token0.09秒对重算0.96秒、存储仅约七档拷贝的1/2.4；为『按带宽连续截断的KV传输单位』提供首个已发布机制样本（首token时间按固定带宽建模、带宽中途变化适应未报告、无端到端实测与集群验证）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "带宽中途变化时的码流适应未报告：首token时间按固定带宽建模，时变链路上截断点的在线重选未验证。",
+    "无端到端实测与集群验证：编码与截断未接入KVCache感知调度器，与LatentJoin式表征选择、BRACE的44.8Gb/s传输-修复门限的联动未量化。",
+    "KLT变换与GPU端rANS编解码的时延开销及其对decode吞吐的影响未见报告。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在双节点RDMA限速链路上把EmbedKV编码的KV传输接入Mooncake/LMCache类远程缓存取回路径，由调度器按实时带宽与TTFT时限选择码流截断点。",
+    "inputs": [
+      "10/25/100Gbit/s限速链路与带宽阶跃变化脚本",
+      "LongBench类长上下文RAG负载",
+      "远程CPU KVCache池的容量与命中率档位"
+    ],
+    "baselines": [
+      "全量BF16传输与就地重算",
+      "固定压缩档多拷贝方案",
+      "LatentJoin式压缩latent传输"
+    ],
+    "metrics": [
+      "各带宽点的首token时延",
+      "命中胜过重算的带宽交叉点位置",
+      "压缩比与BF16分数保持率",
+      "存储开销与编解码时延"
+    ],
+    "support_criteria": [
+      "在至少两档带宽下码流截断使远程命中TTFT低于重算且质量保持BF16分数95%以上，交叉点较固定压缩档左移。"
+    ],
+    "reject_criteria": [
+      "仅单一带宽点占优，或带宽中途变化时截断适应失效使TTFT劣于固定压缩档。"
+    ],
+    "limitations": [
+      "公开证据为固定带宽建模与离线评测，需在真实RDMA链路与并发负载下独立复现。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_9cc2730b94842df4b3df",
+      "issue_date": "2026-12-28",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "EmbedKV首次给出任意前缀即完整缓存的带宽自适应码流原语，并在10Gbit/s下实测首token0.09秒对重算0.96秒、67到123倍压缩保持BF16分数的95%，为『按带宽连续截断的KV传输单位』建立首个已发布机制样本，因此建立Idea；当前没有执行实验。",
+      "evidence_item_ids": [
+        "77d790b238430241da1c05f0"
+      ]
+    }
+  ]
+}

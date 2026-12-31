@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_588ee5d991cddefb2ec2",
+  "identity": {
+    "problem_key": "hybrid_checkpoint_bulk_limits_prefix_residency",
+    "mechanism_key": "closed_loop_residual_checkpoint_chaining",
+    "target_key": "hybrid_llm_prefix_cache_checkpoint_object"
+  },
+  "idea_type": "solution_concept",
+  "title": "PrefixChain把混合LLM循环状态检查点压成I/P闭环残差链：同等显存多驻恢复位置压低重算TTFT",
+  "problem": "混合LLM循环状态检查点体积大，高并发下前缀缓存同等显存只能驻留少数检查点，可恢复位置稀疏导致大量前缀重算与高TTFT。",
+  "hypothesis": "利用线性注意力decay-then-update的帧间冗余，把循环状态检查点压成I/P闭环残差链后，同等显存可驻留更多恢复位置，使token复用率显著上升、平均TTFT显著下降，且质量不劣化。",
+  "mechanism": "P-state只编码对前驱重建结果的量化低秩残差，I/P闭环防止误差跨检查点累积，按头敏感度分配异构秩；前缀缓存的驻留对象由原始循环状态检查点换成压缩状态链。",
+  "target": "混合LLM服务前缀缓存的检查点驻留对象（I/P状态链）",
+  "expected_effect": "每检查点存储压缩31.3-55.7倍，同等显存多驻恢复位置；平均TTFT较基线至多降5.03倍，token复用率达81.8%；LongBench 15项中13项与基线差距1分内。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-09",
+    "rationale": "单条已发布记录同时给出问题（检查点过大导致前缀缓存驻留稀疏与大量重算）、可解释机制（帧间冗余上的量化低秩残差加闭环防误差累积）、目标对象（混合LLM前缀缓存检查点驻留对象）与可检验效应（压缩31.3-55.7倍、平均TTFT至多降5.03倍、复用率81.8%），支持成立单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "30d695bc35253d4a182bbc74",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.40264v1"
+      ],
+      "reason": "PrefixChain给出把混合LLM循环状态检查点压成I/P闭环残差链的机制与对照结果：每检查点存储压缩31.3-55.7倍、平均TTFT较基线至多降5.03倍、token复用率81.8%、LongBench 13/15项差距1分内，并给出重建在关键路径（全恢复中位2.38ms）与仅适用混合LLM的边界。",
+      "independence_group": "arxiv:2611.40264"
+    }
+  ],
+  "evidence_item_ids": [
+    "30d695bc35253d4a182bbc74"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.40264v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.40264"
+  ],
+  "unknowns": [
+    "压缩率与TTFT数字为作者自报，无独立工作线复现",
+    "状态重建在关键路径上（全恢复中位2.38ms），高并发下重建开销与调度的交互未报告",
+    "跨骨干压缩率差异大（Kimi-Linear仅31.3倍），按头敏感度的秩分配与量化策略适用边界未展开",
+    "闭环防误差累积只在LongBench部分任务验证，长链深与分布外任务的质量边界未知",
+    "与重放式重建路线（后缀/尾部重放、事后重放物化）的正交性与组合方式未比较"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在含线性注意力层的混合LLM serving上实现I/P闭环残差检查点链，在固定显存缓存预算下与原始检查点驻留及缺失时全量重算基线对比。",
+    "inputs": [
+      "含线性注意力骨干的混合LLM（如论文所用Kimi-Linear等）",
+      "多轮共享前缀、高并发到达的请求负载",
+      "固定的显存缓存预算"
+    ],
+    "baselines": [
+      "同等预算下的原始循环状态检查点驻留",
+      "检查点未命中时的全量前缀重算"
+    ],
+    "metrics": [
+      "每检查点存储压缩比",
+      "同等预算下可驻留的恢复位置数",
+      "平均与分位TTFT",
+      "token复用率",
+      "LongBench等质量指标与基线的差距"
+    ],
+    "support_criteria": [
+      "同等显存预算下可驻恢复位置显著增多，平均TTFT相对基线明显下降，且质量差距维持在误差带内"
+    ],
+    "reject_criteria": [
+      "状态重建开销抵消TTFT收益，或质量差距超出可接受带，或压缩率不足以提升驻留数"
+    ],
+    "limitations": [
+      "单条作者自报预印本，无独立复现",
+      "仅适用混合LLM，纯全注意力RadixTree复用前提不同",
+      "重建在关键路径上，高并发与连续批处理行为未测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应齐备，且与既有重放式重建路线不同义：本条压缩检查点对象本身以增加同等显存下的驻留恢复位置，而后缀/尾部重放与事后重放物化均以重放重建状态换取命中粒度，不做检查点存储压缩。但证据为单一独立来源组的作者自报预印本，跨骨干压缩率差异大（Kimi-Linear仅31.3倍）、重建在关键路径上的高并发行为未报，先观察。",
+  "related_candidate_ids": [
+    "candidate_7706ef7dd120bbd9856f",
+    "candidate_64736eb7c2c176236f6e"
+  ],
+  "related_idea_ids": [
+    "idea_791733287c306fe0d68e"
+  ],
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_aa5ec9cb64541442b79d",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可检验效应齐备，且与既有重放式重建路线不同义：本条压缩检查点对象本身以增加同等显存下的驻留恢复位置，而后缀/尾部重放与事后重放物化均以重放重建状态换取命中粒度，不做检查点存储压缩。但证据为单一独立来源组的作者自报预印本，跨骨干压缩率差异大（Kimi-Linear仅31.3倍）、重建在关键路径上的高并发行为未报，先观察。",
+      "evidence_item_ids": [
+        "30d695bc35253d4a182bbc74"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

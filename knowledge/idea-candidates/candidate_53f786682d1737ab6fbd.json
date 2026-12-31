@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_53f786682d1737ab6fbd",
+  "identity": {
+    "problem_key": "eviction_savings_and_idle_weight_frames_pool_isolated",
+    "mechanism_key": "eviction_zero_copy_return_weight_frame_rebinding",
+    "target_key": "moe_serving_kv_weight_shared_frame_allocator"
+  },
+  "idea_type": "solution_concept",
+  "title": "驱逐自键分数零拷贝归还接入typed帧池：回收KV页即时重绑定转借专家权重，MoE服务显存双向流动",
+  "problem": "显存受限的MoE服务把专家权重显存与KVCache池静态或单向隔离：EvictOnce证明页分数只依赖自身keys时在线驱逐等价全知策略、被驱逐页可零拷贝即时归还分配器，但归还只兑回固定KV池内的并发，池边界不开放；ReFrame让专家权重闲置帧经typed frame rebinding借给KV，但借用由分配失败且压力达阈值触发、原型禁用prefix caching，与页级驱逐互不可见。驱逐省出的帧与闲置权重帧分属两套机制，任一侧的容量释放都无法流向另一侧。",
+  "hypothesis": "把EvictOnce的自键分数零拷贝归还端接到ReFrame的typed帧池上：低价值KV页按等价全知的在线分数即时归还，归还帧进入同一可重绑定帧池，按KV与专家权重两侧压力重绑定转借（先私后借、按阈触发、末引用归还），则固定总显存下的MoE服务可同时兑现『驱逐省出→并发』与『闲置权重→KV容量』，总并发或完成时间优于只启用任一机制的配置。",
+  "mechanism": "回收端（EvictOnce）：页分数只依赖自身keys时在线驱逐决策等价全知策略，每页取跨层跨头单一分数，被驱逐页零拷贝立即归还分配器，368行Python并入vLLM且不加新kernel。再分配端（ReFrame）：typed frame rebinding把物理所有权与逻辑视图分离，KV分配失败且压力持续约1,000毫秒时借专家权重帧，末个KV引用释放后归还。合成（跨记录推断）：归还帧进入typed帧池后按类型重绑定，驱逐分数决定『何时回收』，typed rebinding决定『回收给谁』，KV页与专家权重帧在同一物理池上双向流动；两记录未在同一引擎实测该组合。",
+  "target": "显存受限MoE serving引擎（vLLM/SGLang类）中KV页与专家权重帧共用的typed帧池与块管理器。",
+  "expected_effect": "单记录口径：EvictOnce在固定64GB KV池、64条4K上下文请求下并发达stock vLLM的1.45–1.68倍、吞吐1.22–1.24倍，与离线SACC决策一致率不低于99.64%，评分使prefill延长0.5%–3%；ReFrame在Qwen3-235B权重超四卡显存（基线加40 GiB/GPU CPU offload）时完成时间较vLLM 0.29加速2.75倍、较SGLang 0.5.17加速2.94倍，TTFT尾部同步改善。合成预期（跨记录推断，未实测）：同固定总显存的MoE负载下，组合机制相对仅EvictOnce（固定池、无借用）与仅typed借用（无驱逐分数）任一单独配置提高总并发或降低完成时间，且答案质量不退化。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "cross_source_synthesis",
+    "trigger_issue": "2026-12-31",
+    "rationale": "同期两条独立来源各支一端：2026-12-31 EvictOnce记录（arxiv:2612.43371）给出『自键分数在线驱逐等价全知、零拷贝即时归还』的回收端证据，2026-12-31 ReFrame记录（arxiv:2612.41967）给出『typed frame rebinding分离所有权与逻辑视图、先私后借按阈触发』的再分配端证据；两记录单独都不陈述『驱逐回收页经同一typed帧池即时重绑定转借专家权重、容量双向流动』的组合机制，合成后成立。"
+  },
+  "evidence": [
+    {
+      "item_id": "795bcdd05b738b001e5cf97d",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.43371v1"
+      ],
+      "independence_group": "arxiv:2612.43371",
+      "reason": "回收端证据：证明页分数只依赖自身keys时在线驱逐等价全知策略，被驱逐页零拷贝即时归还分配器，固定KV池下并发提升1.45–1.68倍，给出『驱逐省出容量可即时兑现』的直接度量。"
+    },
+    {
+      "item_id": "0c2ad6a2899bbb9b26383c82",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.41967v1"
+      ],
+      "independence_group": "arxiv:2612.41967",
+      "reason": "再分配端证据：typed frame rebinding分离物理所有权与逻辑视图，专家权重闲置帧按阈借给KV、末引用归还，给出『帧所有权可重绑定、容量可跨KV与权重流动』的直接度量。"
+    }
+  ],
+  "evidence_item_ids": [
+    "795bcdd05b738b001e5cf97d",
+    "0c2ad6a2899bbb9b26383c82"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.43371v1",
+    "https://arxiv.org/abs/2612.41967v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.43371",
+    "arxiv:2612.41967"
+  ],
+  "unknowns": [
+    "自键分数等价性定理在帧被借出与归还扰动池结构时是否仍成立（证明限固定KV池）",
+    "ReFrame原型禁用prefix caching，开启前缀缓存后typed rebinding与共享页引用计数在驱逐与借用并发下的正确性未知",
+    "KV与权重两侧压力同高时的仲裁策略，借用阈值与驱逐回收节拍的竞争和抖动",
+    "EvictOnce评分的prefill延长0.5%–3%与借用切换开销叠加后的尾延迟"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "单机vLLM并入EvictOnce页驱逐与typed帧借用池的原型，服务权重超过可用显存的MoE模型（如Qwen3-235B级或缩小的MoE）",
+    "inputs": [
+      "EvictOnce口径的固定KV池生产trace回放（64条4K上下文）",
+      "Qwen3-235B级MoE权重布局与固定总显存预算",
+      "prefix caching开启与关闭两种配置"
+    ],
+    "baselines": [
+      "stock vLLM 0.29/0.35（按ReFrame口径加40 GiB/GPU CPU offload对齐）",
+      "仅EvictOnce页驱逐、固定KV池、无借用",
+      "仅typed帧借用（分配失败触发、无驱逐分数）"
+    ],
+    "metrics": [
+      "并发请求数与吞吐",
+      "P99 TTFT与完成时间",
+      "与离线全知决策的一致率",
+      "驱逐回收延迟与借用/归还窗口时长",
+      "答案质量相对全量prefill"
+    ],
+    "support_criteria": [
+      "固定总显存下组合机制的总并发或完成时间优于两个单机制基线",
+      "答案质量相对全量prefill不退化",
+      "借用扰动下驱逐决策一致率不显著下降"
+    ],
+    "reject_criteria": [
+      "组合不优于任一单机制基线",
+      "开启prefix caching后出现输出发散或引用计数/归还正确性检查失败"
+    ],
+    "limitations": [
+      "等价性定理未覆盖借用扰动下的池结构",
+      "ReFrame边界含40 GiB/GPU CPU offload基线且原型禁用prefix caching",
+      "逐配置数值仅见于论文图"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "proposed",
+  "disposition_reason": "同期两条独立来源组分别覆盖回收端与再分配端，机制组合完整、目标与可检验效应明确，且与既有身份不同义：idea_22444176f4b938e1c976仅立固定池内『驱逐省出兑并发』，idea_4d1789164068eed4cea8与candidate_d636e61ae696f3bd677f仅立权重单向借出，candidate_f232d987860feecaa9fb组合的是每请求占用缩减与借出、不含驱逐分数；组合本身未被任何记录实测，记proposed待人工晋升。",
+  "related_candidate_ids": [
+    "candidate_d636e61ae696f3bd677f",
+    "candidate_f232d987860feecaa9fb"
+  ],
+  "related_idea_ids": [
+    "idea_22444176f4b938e1c976",
+    "idea_4d1789164068eed4cea8"
+  ],
+  "first_seen_issue": "2026-12-31",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_53f786682d1737ab6fbd",
+      "issue_date": "2026-12-31",
+      "decision": "proposed",
+      "from_disposition": null,
+      "to_disposition": "proposed",
+      "reason": "同期两条独立来源组分别覆盖回收端与再分配端，机制组合完整、目标与可检验效应明确，且与既有身份不同义：idea_22444176f4b938e1c976仅立固定池内『驱逐省出兑并发』，idea_4d1789164068eed4cea8与candidate_d636e61ae696f3bd677f仅立权重单向借出，candidate_f232d987860feecaa9fb组合的是每请求占用缩减与借出、不含驱逐分数；组合本身未被任何记录实测，记proposed待人工晋升。",
+      "evidence_item_ids": [
+        "795bcdd05b738b001e5cf97d",
+        "0c2ad6a2899bbb9b26383c82"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

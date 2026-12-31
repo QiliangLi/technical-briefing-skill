@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_51a518e0dff7de88d2b5",
+  "identity": {
+    "problem_key": "stale_reused_read_results",
+    "mechanism_key": "workspace_state_bound_reuse_invalidation",
+    "target_key": "coding_agent_read_reuse_acceleration"
+  },
+  "idea_type": "solution_concept",
+  "title": "把读取与检索结果的复用绑定到工作区状态版本，状态变化后强制失效重读",
+  "problem": "复用读取与检索结果是编码Agent最直接的加速形态：FlowPlan实测基线96–98%的token是缓存重读，CORVUS仅靠每周期重读同步集合就省50.42%输入token。但SWE-Shift显示17个Agent系统在注入中途工作区变化后配对成功率最高仅20.34%，工具与会话变化、过期证据两类在全部系统上配对成功率均为0——默认沿用旧读取结果在状态变化后静默失效；StateTape引用的TraceBench实测Claude Code持有token的73.4%不需要、所需的58.5%缺失且浪费随编辑数增长。复用类加速缺少统一的失效绑定口径。",
+  "hypothesis": "可证伪问题：给每条复用的读取/检索结果绑定产生时的工作区状态版本（文件内容哈希、写事件序号或AST限界新鲜度检查），使用前校验状态未变、变化即失效并触发定点重读，能否在SWE-Shift式的中途变化注入下把过期证据类配对成功率从0显著抬升，同时在无变化场景保留大部分复用token节省？",
+  "mechanism": "复用缓存条目附带状态版本戳；命中时先做廉价一致性校验（内容哈希对账或AST限界新鲜度检查），一致才复用，不一致即失效并只重读受影响的文件或符号；失效粒度绑定到具体路径与符号而非整段上下文，校验失败不回退为全文重读。",
+  "expected_effect": "变化场景下消除因过期读取结果导致的静默失败（SWE-Shift当前为0的两类），无变化场景下保留CORVUS式复用收益（输入token约省一半）且失效校验自身开销不超过复用节省的一成。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "febf619bc6abac07ecf03790",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.32196v1"
+      ],
+      "reason": "SWE-Shift直接实测该问题：从同一检查点分叉配对续跑，17个系统注入变化后配对成功率最高仅20.34%、工具与会话变化与过期证据两类均为0，其项目判断明示复用Read/Grep结果的加速方案须把复用结果绑定到工作区状态、状态变化后强制重新读取；边界为120个场景、单次注入、点值未报方差。"
+    },
+    {
+      "item_id": "11855421cd8ed61e8e37a89d",
+      "issue_date": "2026-08-02",
+      "source_urls": [
+        "https://arxiv.org/abs/2607.22711v1"
+      ],
+      "reason": "CORVUS给出机制侧直接实例：注册文件与读取内容分离、每推理周期前重读同步集合以消除轨迹中重复与过期快照，Claude Sonnet 4.5输入token减50.42%、平均周期45.03降至28.22且四模型Pass@1变化在-1.22至+1.39个百分点内；边界为仅整文件同步、无法移除失去相关性的文件且可能降低Prompt Cache复用。"
+    },
+    {
+      "item_id": "b54170ab85b9489beec0628b",
+      "issue_date": "2026-08-26",
+      "source_urls": [
+        "https://arxiv.org/abs/2608.16295v1"
+      ],
+      "reason": "ECK把新鲜度做成AST限界检查绑进代码单元：50个过期扰动检出50/50而规则快照0/50，为复用前新鲜度校验的可行性提供机制面；边界为选择性署名仅覆盖17单元11补丁、新鲜度为受控扰动测试而非自然编辑分布。"
+    },
+    {
+      "item_id": "a502c5ec42feccc21c908531",
+      "issue_date": "2026-09-30",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.36319v1"
+      ],
+      "reason": "StateTape给出写入驱动的失效信号：仓库建模为符号级代码图、tape记录每次写入改变的符号并提名被证伪记录，小型manager驱逐过时项后六agent三基准全部最高resolve rate、开销仅为主agent的0.4%–4.7%；边界为TraceBench银标签且限于单一agent与套件。"
+    },
+    {
+      "item_id": "9bf3ffc76655c39f9f6923bc",
+      "issue_date": "2026-09-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.03871v1"
+      ],
+      "reason": "Bioinfoysis给出状态变化即失效的交接维度实例：交接绑定计划版本、重规划后旧记录失效，脚本、表格与图进入下游前校验，LAB-Bench2两轨道跨四模型分别提升约28与24.5点；边界为技术报告口径、溯源效果未单独量化、限于生物信息。"
+    },
+    {
+      "item_id": "8f2bc0946450d15e7e1da0d3",
+      "issue_date": "2026-10-29",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.25899v1"
+      ],
+      "reason": "SWE-Residual给出相邻问题侧证据：干净起点已解任务在前任声称完成的残留状态下失败61.9%–81.3%，说明复用前任状态不能信任其声明、须以状态校验为前置门；边界为覆盖111个任务、前任分组任务集不同不可比。"
+    },
+    {
+      "item_id": "2e970bfcf171c3e51b6ed34a",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.00191v1"
+      ],
+      "reason": "Proactive compute扩大了本Idea的适用面：任务前预习产物是新的复用资产（128k预习等效15×测试预算、16k预习使每任务工具调用46.9降至4.5），但作者明示真实代码库演进下study失效与更新为待解问题、长预习收益递减——预习类复用同样缺少失效绑定，须纳入工作区状态版本绑定与变化后强制失效的口径。"
+    },
+    {
+      "item_id": "492d511c2d13242b581b9916",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.29004v1"
+      ],
+      "reason": "有状态AI运行时论文把复用失效绑定推进到消费时校验：取消、回滚或审批只在被接收组件记录而下游消费时状态可能已变化，vLLM+LMCache上10/10次故障注入复现跨租户错误目标调用、修复后恢复正确，变更类tool call派发时绑定目标当前修订κ的revision-bound dispatch阻断160次审批冲突、GPU-free离线verifier缺失witness即判失败；支持“复用/消费前须校验状态与授权新鲜度、过期即失效”，并把失效绑定从读取结果扩展到跨组件状态与授权维度；边界为五个pinned实现与故障协议、42/42为符合性验证而非独立真值、正常负载开销未见。"
+    },
+    {
+      "item_id": "6967289b357c8c569e3bd9b5",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.21412v1"
+      ],
+      "reason": "ST-DAG把复用安全推进到复现验证：转移记录绑定规范化调用与状态条件、复用前在隔离副本验证复现，六基准工具服务对No Cache加速1.308×–3.958×且六个负载观测不匹配均为0，支持“复用须绑定状态、复用前校验”的口径并把校验点从消费时扩展到复现验证；边界为复用仅限同状态同后端版本的确定性动作、迁移到单轨迹生产Agent需重估复用机会与开销。"
+    },
+    {
+      "item_id": "d7e1069a4fdae00e2b3ccbd0",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.25827v1"
+      ],
+      "reason": "REPRISE给出压缩与复用叠加下的KV级复用实例与评价模板：工具响应约占长程轨迹token的60%–80%、压缩后重复响应被迫重新prefill，按新旧前缀平均表示方向投影引导重建KV缓存与混合架构循环状态、仅支持逐字重现的响应，四个设置精度差仅0.33–1.66%、单trial时延14.90分钟对LinearKV基线34.58分钟且Qwen3.8-27B精度38.33、Pass@3 57反超全量重算上限，复用正确性按与全量重算的精度差和timeout不恶化度量——为“复用须校验、复用风险须同账评价”补充KV缓存维度的正确性模板；边界为steering粒度与Agent强耦合、Pi最优参数在Codex上恶化timeout。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "失效校验粒度（整文件哈希、符号级还是写事件序号）对误失效率与校验开销的权衡未测",
+    "复用元数据自身的存储与维护成本是否随仓库规模线性增长",
+    "跨会话持久记忆类复用（如STRATUM式知识图）如何与工作区状态绑定尚无证据"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在一个开源编码harness上加一层读取/检索结果复用缓存：缓存键为(路径, 产生时内容哈希或写事件序号)，命中前先校验当前文件内容哈希或写事件序号一致，不一致即失效并触发定点重读，其余管线不动。",
+    "inputs": [
+      "SWE-Shift式配对任务集：同一检查点分叉的Clean与Shifted续跑（可用其120个设计场景或自建同构场景）",
+      "无变化基线任务集（Clean续跑）",
+      "带编辑注入的真实仓库任务（分别注入文件修改、工具版本与会话变化各一类）"
+    ],
+    "baselines": [
+      "无缓存直读（每步重新Read/Grep）",
+      "无校验的纯缓存复用（命中即返回）",
+      "CORVUS式整文件每周期同步重读"
+    ],
+    "metrics": [
+      "Shifted对Clean的配对成功率",
+      "过期证据类与工具/会话变化类配对成功率",
+      "每任务输入token与重读次数",
+      "端到端时延",
+      "失效校验自身开销（哈希对账耗时与IO）"
+    ],
+    "support_criteria": [
+      "Shifted配对成功率较纯缓存复用显著提升，过期证据类从0抬升到显著为正",
+      "Clean场景下相对无缓存直读仍保留大部分token节省（不低于八成）",
+      "失效校验自身开销不超过复用节省的一成"
+    ],
+    "reject_criteria": [
+      "加失效校验后每任务总成本（token与时延）超过无缓存直读",
+      "Shifted配对成功率与纯缓存复用无显著差异",
+      "误失效使Clean场景重读次数接近无缓存直读"
+    ],
+    "limitations": [
+      "单harness单模型的结论不外推",
+      "SWE-Shift每次运行只注入一次变化且仅120个场景，多次变化与真实编辑分布未覆盖",
+      "哈希对账在超大仓库的IO成本可能改变成本结论",
+      "不覆盖跨会话持久记忆类复用的新鲜度问题"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-08-02",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_241df22b46cfe30f6267",
+      "issue_date": "2026-12-07",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "已发布证据覆盖问题侧（SWE-Shift过期证据与工具/会话变化配对成功率均为0、SWE-Residual残留状态继续失败61.9%–81.3%）与机制侧（CORVUS每周期重读同步集合省50.42%输入token、ECK的AST限界新鲜度检查50/50检出过期扰动、StateTape写入驱动失效、Bioinfoysis计划版本失效交接），建立复用绑定工作区状态的方案概念Idea；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "febf619bc6abac07ecf03790",
+        "11855421cd8ed61e8e37a89d",
+        "b54170ab85b9489beec0628b",
+        "a502c5ec42feccc21c908531",
+        "9bf3ffc76655c39f9f6923bc",
+        "8f2bc0946450d15e7e1da0d3"
+      ]
+    },
+    {
+      "event_id": "idea_decision_effa5d147d31b67dce40",
+      "issue_date": "2026-12-09",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增预习产物过期失效的直接证据：proactive compute把任务前预习做成可复用加速资产，但作者明示真实代码库演进下study失效与更新待解、长预习收益递减，把“复用须绑定工作区状态、变化后强制失效”的适用面扩展到预习类复用；状态保持observing。",
+      "evidence_item_ids": [
+        "2e970bfcf171c3e51b6ed34a"
+      ]
+    },
+    {
+      "event_id": "idea_decision_52f02c80a355aa47d600",
+      "issue_date": "2026-12-14",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增消费时校验证据：仅在派发时记录状态的运行时在故障注入下10/10复现错误目标调用，消费点校验状态与授权新鲜度后恢复正确并阻断160次审批冲突，把“复用须绑定工作区/目标状态版本、过期即失效”的口径扩展到跨组件消费时维度；状态保持observing。",
+      "evidence_item_ids": [
+        "492d511c2d13242b581b9916"
+      ]
+    },
+    {
+      "event_id": "idea_decision_d2553fdcd8844cadec3d",
+      "issue_date": "2026-12-17",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增复现验证侧证据：ST-DAG在Agentic RL工具服务侧证明状态条件绑定加隔离副本复现验证的复用可不牺牲正确性（观测不匹配0）并加速1.308×–3.958×，把“复用须绑定状态、变化即失效/校验”的口径从消费时校验扩展到复现验证后再复用；状态保持observing。",
+      "evidence_item_ids": [
+        "6967289b357c8c569e3bd9b5"
+      ]
+    },
+    {
+      "event_id": "idea_decision_b8bf21f1fb9f4ed0ba6c",
+      "issue_date": "2026-12-19",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增KV缓存维度复用证据：REPRISE证明压缩后逐字重现的工具响应可经投影引导复用，且按与全量重算的精度差（0.33–1.66%）与timeout不恶化评价复用风险，把“复用须绑定/校验、风险须同账评价”的口径从内容级复用扩展到KV缓存复用；状态保持observing。",
+      "evidence_item_ids": [
+        "d7e1069a4fdae00e2b3ccbd0"
+      ]
+    }
+  ]
+}

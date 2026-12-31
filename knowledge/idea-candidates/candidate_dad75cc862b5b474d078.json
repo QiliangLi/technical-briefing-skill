@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_dad75cc862b5b474d078",
+  "identity": {
+    "problem_key": "cc_kv_backup_restore_driver_lock_foreground_blocking",
+    "mechanism_key": "transfer_resource_reuse_with_prioritized_restore",
+    "target_key": "confidential_compute_tiered_kv_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "机密计算下重组分层 KV 后台搬移：复用传输资源并以 token 回读优先消除驱动锁阻塞",
+  "problem": "GPU 机密计算下，受保护 KV 备份与恢复的 CPU 侧处理长时间持有驱动锁并阻塞前台请求，分层 KV 的后台搬移成为前台延迟的直接来源。",
+  "hypothesis": "复用传输资源、协调备份与恢复的资源生命周期、限制 KV 备份提交并优先处理延迟敏感的 token 回读，再用辅助 CUDA 上下文并行恢复，可在机密计算分层 KV 服务下显著抬升吞吐并压低 TTFT。",
+  "mechanism": "传输资源复用加备份/恢复资源生命周期协调；限制 KV 备份提交；延迟敏感 token 回读优先；辅助 CUDA 上下文并行恢复，使后台搬移不占用前台关键路径。",
+  "target": "GPU 机密计算下的分层 KV 缓存服务路径",
+  "expected_effect": "H200 九个模型与负载配对的峰值负载下，吞吐相对 HiCache-Workers 几何平均加速 1.74 倍、TTFT 平均降 36%；受恢复限制的 NarrativeQA 增益最大，但吞吐仍仅为关闭机密计算时的 65-73%。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "单条已发布记录同时给出问题（受保护 KV 备份恢复的 CPU 侧处理持锁阻塞前台）、可解释机制（传输资源复用、生命周期协调、回读优先与并行恢复）、目标对象（GPU 机密计算分层 KV 服务路径）与可检验效应（对 HiCache-Workers 的吞吐与 TTFT 对照）。"
+  },
+  "evidence": [
+    {
+      "item_id": "ab5c998f701001390783c84e",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.28702v1"
+      ],
+      "reason": "HiPerfCC-KVCache 给出机密计算下后台 KV 搬移重组的机制与对照结果：H200 九配对峰值负载吞吐较 HiCache-Workers 几何平均 1.74 倍、TTFT 平均降 36%，并给出机密计算下吞吐仅为关闭时的 65-73% 的边界。",
+      "independence_group": "arxiv:2611.28702"
+    }
+  ],
+  "evidence_item_ids": [
+    "ab5c998f701001390783c84e"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.28702v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.28702"
+  ],
+  "unknowns": [
+    "前提仅在启用 GPU 机密计算时成立，未用机密计算的部署无此瓶颈",
+    "机密计算下吞吐仍仅为关闭时的 65-73%，剩余差距来源未解释",
+    "驱动锁持有时长与恢复排队行为的量化画像缺失",
+    "单一预印本，无独立工作线复现"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在启用 GPU 机密计算的 vLLM HiCache 环境复现后台 KV 搬移重组，以 HiCache-Workers 为基线验证。",
+    "inputs": [
+      "H200 机密计算环境",
+      "分层 KV 卸载负载（含受恢复限制负载如 NarrativeQA）",
+      "备份/恢复资源生命周期配置"
+    ],
+    "baselines": [
+      "HiCache-Workers",
+      "关闭机密计算的同负载运行"
+    ],
+    "metrics": [
+      "吞吐",
+      "TTFT",
+      "驱动锁持有时长",
+      "恢复排队延迟"
+    ],
+    "support_criteria": [
+      "相对 HiCache-Workers 吞吐与 TTFT 显著改善",
+      "机密计算与非机密计算的吞吐差距明显收窄"
+    ],
+    "reject_criteria": [
+      "收益仅出现在单一负载",
+      "吞吐仍远低于关闭机密计算水平且无解释"
+    ],
+    "limitations": [
+      "原文机密计算下吞吐仅 65-73%",
+      "前提依赖机密计算部署"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制与效应完整且无既有同义候选，但证据为单一预印本，前提仅在启用 GPU 机密计算时成立，且机密计算下吞吐仍仅为关闭时的 65-73%，先观察。",
+  "related_candidate_ids": [
+    "candidate_a7843920cea22c6b1550"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_7449275bae305907516e",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制与效应完整且无既有同义候选，但证据为单一预印本，前提仅在启用 GPU 机密计算时成立，且机密计算下吞吐仍仅为关闭时的 65-73%，先观察。",
+      "evidence_item_ids": [
+        "ab5c998f701001390783c84e"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

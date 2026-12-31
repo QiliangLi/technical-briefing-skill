@@ -1,0 +1,169 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_89ba604593a5efe6de96",
+  "identity": {
+    "problem_key": "gds_datapath_production_adoption_uncertainty",
+    "mechanism_key": "lts_bundled_gds_with_counter_verified_dma_and_diag_tooling",
+    "target_key": "dgx_vera_rubin_gds_datapath"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "GDS 1.20随BaseOS 10.1 LTS进入生产栈：计数器验证与诊断工具补齐部署闭环，直连路径扩展到Vera Rubin NVL72",
+  "problem": "GPUDirect Storage存储-显存直连路径的采用证据此前散落在驱动版本页、单点PoC、教程与云公告中，没有生产栈级交付与配套运维闭环，生产采用者无法判断该路径在新平台代际上是否可信、可验证、可诊断，也难以决定是否把KV缓存外置或向量检索建立在内核GDS路径上。",
+  "hypothesis": "当GDS路径同时具备生产LTS栈捆绑交付（BaseOS 10.1随栈提供GDS 1.20、绑定CUDA 13.5.0与R620驱动、新增Vera Rubin NVL72）、计数器可验证的真DMA路径保真（第三方五节点PoC与官方教程均以nvfs/posix计数确认零回退）与统一配置诊断工具（gds-diag装前校验/装后审计）三要素时，它即完成从原型验证到生产默认直连通道的成熟度跨越，可作为DGX/Vera Rubin平台上KV缓存外置与向量检索的默认试点路径，采用成本低于自建用户态NVMe栈。",
+  "mechanism": "部署闭环分三层。交付层：BaseOS 10.1 LTS把GDS 1.20随CUDA 13.5.0、620.70.10驱动与DOCA OFED按10个DGX系统家族（x86_64与ARM64）交付，路径由cuFile用户态库与nvidia-fs内核驱动构成、保留兼容模式与POSIX回退，v1.19线已补齐分散聚集API与NVMe RAID1/10等工程可用性。验证层：gds_stats/cuFile计数器把'数据是否真经nvfs DMA直达显存'变成可计数事实——五节点PoC 124012次I/O全走nvfs DMA零回退、H100教程256次1GiB读全部nvidia-fs加速路径，而16KiB以下读与兼容模式会回退POSIX主机暂存。运维层：gds-diag用单一脚本统一裸机、虚拟机与容器的装前校验、装后审计与深度诊断，输出FAIL/WARN徽章与JSON报告且不修改系统。三层叠加使直连路径在生产环境可交付、可验证、可诊断。",
+  "target": "DGX系统家族（x86_64与ARM64共10个家族，含新增Vera Rubin NVL72）上BaseOS 10.1 LTS栈的存储-显存GPUDirect Storage直连数据路径，服务于KV缓存外置与向量检索负载。",
+  "expected_effect": "在BaseOS 10.1栈上启用GDS 1.20后：gds-diag检查无FAIL；读写操作计数中nvfs DMA占比接近1（POSIX回退仅出现在兼容模式或有意为之的场景）；相对POSIX暂存或主机中转基线，大块读吞吐达到可用直连水平（第三方五节点PoC聚合读132.1 GiB/s作参照上限），外置KV/向量检索的TTFT与时延不劣于主机路径，且无需自建用户态NVMe栈即获得可验证的直连数据路径。",
+  "topic_ids": [
+    "accelerator_io_datapath"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-23",
+    "rationale": "跨五个issue_date的交付-验证-运维闭环：v1.19线补齐工程可用性、第三方五节点PoC以计数器证实真DMA、官方教程给出路径验证方法、gds-diag统一配置诊断、BaseOS 10.1 LTS捆绑GDS 1.20并扩展Vera Rubin NVL72；GDS路径完成生产成熟度跨越这一机制是任一单条记录均未陈述的。"
+  },
+  "evidence": [
+    {
+      "item_id": "6b1b36b87ef9d28a4e47b854",
+      "issue_date": "2026-10-18",
+      "source_urls": [
+        "https://docs.nvidia.com/gpudirect-storage/release-notes/index.html"
+      ],
+      "reason": "GDS v1.19线补齐工程可用性：新增分散聚集cuFile API、POSIX回退、稀疏文件读优化与NVMe RAID1/10支持，说明直连路径在进入LTS前已在API与兼容层持续工程化；其P2PDMA不支持RAID0与多路径的边界同时界定本候选适用范围。",
+      "independence_group": "url:https://docs.nvidia.com/gpudirect-storage/release-notes/index.html"
+    },
+    {
+      "item_id": "363c4ba5b9dc1ce36a6f1bec",
+      "issue_date": "2026-11-02",
+      "source_urls": [
+        "https://xinnor.io/blog/disaggregated-tier-0-storage-for-hpc-and-ai-xiraid-opus-and-ibm-storage-scale-poc-at-the-weizmann-institute-of-science"
+      ],
+      "reason": "第三方五节点PoC以gds_stats计数证实124012次I/O全部走nvfs DMA、零次兼容回退，聚合读132.1 GiB/s，把真DMA路径保真变成可计数事实而非吞吐推断（厂商自测于单一五节点集群，未测能耗与端到端负载，收敛角色下真DMA受限）。",
+      "independence_group": "url:https://xinnor.io/blog/disaggregated-tier-0-storage-for-hpc-and-ai-xiraid-opus-and-ibm-storage-scale-poc-at-the-weizmann-institute-of-science"
+    },
+    {
+      "item_id": "d59c4f170f90422f4b1de849",
+      "issue_date": "2026-11-06",
+      "source_urls": [
+        "https://developer.nvidia.com/blog/how-to-read-data-into-gpu-memory-in-python-with-nvidia-gpudirect-storage"
+      ],
+      "reason": "官方教程给出路径保真验证方法：KvikIO按兼容模式与16KiB阈值回退POSIX主机暂存，用cuFile统计计数核实H100上1GiB读256次操作全部走nvidia-fs加速路径，为LTS栈上的路径检查提供可复制方法（未报吞吐时延，依赖ext4与关闭IOMMU）。",
+      "independence_group": "url:https://developer.nvidia.com/blog/how-to-read-data-into-gpu-memory-in-python-with-nvidia-gpudirect-storage"
+    },
+    {
+      "item_id": "6c0d9311629d4bce7c42e137",
+      "issue_date": "2026-11-09",
+      "source_urls": [
+        "https://developer.nvidia.com/blog/how-to-check-and-configure-nvidia-gpudirect-storage-for-your-platform"
+      ],
+      "reason": "gds-diag把散布在裸机/虚拟机/容器的GDS配置问题收进单一脚本：装前校验、装后审计与深度诊断，FAIL/WARN徽章加JSON报告且自身不修改系统，补齐部署闭环的运维层（属运维诊断工具而非数据路径改进，无性能数字）。",
+      "independence_group": "url:https://developer.nvidia.com/blog/how-to-check-and-configure-nvidia-gpudirect-storage-for-your-platform"
+    },
+    {
+      "item_id": "6200144874b85ec88f987cda",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://docs.nvidia.com/baseos/baseos-10-user-guide/release-notes"
+      ],
+      "reason": "BaseOS 10.1 LTS随栈提供GDS 1.20并绑定CUDA 13.5.0与R620驱动、新增Vera Rubin NVL72支持（x86_64与ARM64共10个DGX系统家族），GDS直连路径交付层首次进入生产LTS栈；但1.20版变更与性能数据不可见，验证仅限DGX平台、ARM64仅Ubuntu。",
+      "independence_group": "url:https://docs.nvidia.com/baseos/baseos-10-user-guide/release-notes"
+    }
+  ],
+  "evidence_item_ids": [
+    "6b1b36b87ef9d28a4e47b854",
+    "363c4ba5b9dc1ce36a6f1bec",
+    "d59c4f170f90422f4b1de849",
+    "6c0d9311629d4bce7c42e137",
+    "6200144874b85ec88f987cda"
+  ],
+  "source_urls": [
+    "https://docs.nvidia.com/gpudirect-storage/release-notes/index.html",
+    "https://xinnor.io/blog/disaggregated-tier-0-storage-for-hpc-and-ai-xiraid-opus-and-ibm-storage-scale-poc-at-the-weizmann-institute-of-science",
+    "https://developer.nvidia.com/blog/how-to-read-data-into-gpu-memory-in-python-with-nvidia-gpudirect-storage",
+    "https://developer.nvidia.com/blog/how-to-check-and-configure-nvidia-gpudirect-storage-for-your-platform",
+    "https://docs.nvidia.com/baseos/baseos-10-user-guide/release-notes"
+  ],
+  "independence_groups": [
+    "url:https://docs.nvidia.com/gpudirect-storage/release-notes/index.html",
+    "url:https://xinnor.io/blog/disaggregated-tier-0-storage-for-hpc-and-ai-xiraid-opus-and-ibm-storage-scale-poc-at-the-weizmann-institute-of-science",
+    "url:https://developer.nvidia.com/blog/how-to-read-data-into-gpu-memory-in-python-with-nvidia-gpudirect-storage",
+    "url:https://developer.nvidia.com/blog/how-to-check-and-configure-nvidia-gpudirect-storage-for-your-platform",
+    "url:https://docs.nvidia.com/baseos/baseos-10-user-guide/release-notes"
+  ],
+  "unknowns": [
+    "GDS 1.20具体变更明细与性能数据不可见（发布页未渲染变更，需版本说明另行取证）。",
+    "第三方PoC为1.20之前版本、单一五节点集群的厂商自测，收敛角色下真DMA受限，未测能耗与端到端负载。",
+    "KvikIO路径验证依赖H100、ext4与关闭IOMMU，其他平台与文件系统条件未证。",
+    "16KiB以下小IO与兼容模式回退的时延代价未量化，小IO场景收益未证。",
+    "ARM64仅Ubuntu，非DGX平台适用性未知；错误恢复与隔离语义未评估。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单台DGX（或带数据中心GPU、支持GDS的服务器）安装BaseOS 10.1 LTS栈（CUDA 13.5.0、620.70.10驱动、DOCA OFED）与GDS 1.20，本地NVMe挂载ext4，经cuFile/KvikIO把数据读入GPU显存。",
+    "inputs": [
+      "BaseOS 10.1仓库GDS 1.20组件",
+      "gds-diag脚本",
+      "cuFile/gds_stats统计计数器",
+      "KvikIO",
+      "本地NVMe设备",
+      "KV缓存外置与向量检索负载"
+    ],
+    "baselines": [
+      "强制兼容模式的POSIX主机暂存路径",
+      "经主机内存中转的常规读取（不启用GDS）",
+      "用户态NVMe直通路径（uGDS式，作路线对照）"
+    ],
+    "metrics": [
+      "nvfs与posix计数占比",
+      "聚合读吞吐",
+      "4KiB/8KiB/512B小IO时延",
+      "KV外置TTFT与时延",
+      "CPU占用"
+    ],
+    "support_criteria": [
+      "gds-diag检查无FAIL",
+      "nvfs DMA计数占比接近1、兼容回退仅出现在有意场景",
+      "相对POSIX与主机中转基线吞吐或时延显著改善且小IO不退化"
+    ],
+    "reject_criteria": [
+      "计数器显示大量posix回退",
+      "小IO时延劣化或TTFT不改善",
+      "GDS 1.20在目标DGX平台不可用或gds-diag持续FAIL"
+    ],
+    "limitations": [
+      "证据以厂商口径为主，缺独立复测",
+      "1.20版变更明细不可见",
+      "验证平台限于DGX家族，ARM64仅Ubuntu",
+      "未覆盖能耗与端到端生产负载"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应齐备，身份与既有Candidate/Idea含义不同；但成熟度主张主要依赖NVIDIA自身公告与教程（LTS捆绑、诊断工具、路径验证方法），独立支持仅一条1.20之前版本的厂商自测PoC且为单一集群，GDS 1.20变更与性能数据不可见，适用边界（小IO、非DGX平台、错误恢复与隔离语义）未证，先缓议观察，待独立复测或GDS 1.20版本说明取证后可上调。",
+  "related_candidate_ids": [
+    "candidate_5793492d38cc44d3e3bd",
+    "candidate_bdb0696e327a14d413de"
+  ],
+  "related_idea_ids": [
+    "idea_e201a2fc3d5bd226c7fe"
+  ],
+  "first_seen_issue": "2026-10-18",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_d2b1503b7494b28808eb",
+      "issue_date": "2026-12-23",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可检验效应齐备，身份与既有Candidate/Idea含义不同；但成熟度主张主要依赖NVIDIA自身公告与教程（LTS捆绑、诊断工具、路径验证方法），独立支持仅一条1.20之前版本的厂商自测PoC且为单一集群，GDS 1.20变更与性能数据不可见，适用边界（小IO、非DGX平台、错误恢复与隔离语义）未证，先缓议观察，待独立复测或GDS 1.20版本说明取证后可上调。",
+      "evidence_item_ids": [
+        "6b1b36b87ef9d28a4e47b854",
+        "363c4ba5b9dc1ce36a6f1bec",
+        "d59c4f170f90422f4b1de849",
+        "6c0d9311629d4bce7c42e137",
+        "6200144874b85ec88f987cda"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

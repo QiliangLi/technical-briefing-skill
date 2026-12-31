@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_be3b289f39875e2e7208",
+  "identity": {
+    "problem_key": "deployed_accelerator_quantization_bitwidth_mispredicts_speed_accuracy",
+    "mechanism_key": "per_format_on_chip_screening_with_budgeted_mixed_precision_allocation",
+    "target_key": "edge_accelerator_quantization_deployment"
+  },
+  "idea_type": "solution_concept",
+  "title": "已部署加速器上量化格式按目标芯片逐格式实测筛选并以存储与解码预算分配混合精度",
+  "problem": "已部署芯片无法随模型迭代刷新，量化格式选型长期依赖位宽与跨硬件声明（K-quant谱系、「按构造不劣」的构造性预测），这类代理在非GPU加速器上系统性失真：近等位宽格式吞吐可差1.6倍、误差可差3.3倍，构造性预测为不劣的Q4_0预算实测反慢3%至8%。",
+  "hypothesis": "在固定目标芯片上先逐格式实测decode吞吐淘汰不可行格式，再在存储与解码预算约束下逐张量分配混合精度，可在等存储下较K-quant显著提速（24%至67%）且平均精度差保持在1点内。",
+  "mechanism": "逐格式在目标芯片实测decode吞吐淘汰不可行格式（1088核RISC-V加速器ET-SoC-1上从全集留下14个候选），随后逐张量混合精度分配并同时约束存储与解码预算；位宽与构造性预测均不作为格式取舍依据，一切以目标芯片实测为准。",
+  "target": "已部署边缘/非GPU加速器（如ET-SoC-1一类RISC-V核阵）上的权重量化格式选型与部署",
+  "expected_effect": "三个模型（35B-A3B、4B、8B）等存储decode较K-quant分别提速38%、67%、24%，平均精度差多在1点内；同一预算下不同格式实测吞吐差1.6倍、误差差3.3倍，按位宽选格式会引入实测反慢3%至8%的负收益。",
+  "topic_ids": [
+    "ai_infra_horizontal"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-23",
+    "rationale": "单条已发表实测记录同时给出问题（位宽与构造性预测不能代理目标芯片速度与精度）、机制（逐格式实测筛选加预算化混合精度分配）、目标（已部署边缘加速器的量化部署）与可检验效应（等存储decode提速24%至67%）。"
+  },
+  "evidence": [
+    {
+      "item_id": "b85355f6b565bc30f54cdc12",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.31117v1"
+      ],
+      "reason": "10xEngineers在已部署的1088核RISC-V加速器ET-SoC-1上逐格式实测decode吞吐淘汰不可行格式后逐张量混合精度分配，等存储decode较K-quant提速24%至67%且平均精度差多在1点内；近等位宽格式吞吐差1.6倍、误差差3.3倍，Q4_0「按构造不劣」预测实测反慢3%至8%，直接证明位宽不能代理目标硬件的速度与精度。",
+      "independence_group": "arxiv:2612.31117"
+    }
+  ],
+  "evidence_item_ids": [
+    "b85355f6b565bc30f54cdc12"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.31117v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.31117"
+  ],
+  "unknowns": [
+    "结论限ET-SoC-1单芯片等存储对比，无GPU与服务端数字",
+    "混合精度分配方法是否迁移到其他非GPU加速器或服务端GPU未测",
+    "1点内的平均精度差在下游任务端到端质量上的影响未评估"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在1个可获取的非GPU边缘加速器（或其周期精确模拟环境）上对1个小型开源LLM复现逐格式实测筛选与逐张量混合精度分配，与等存储K-quant对比",
+    "inputs": [
+      "目标芯片及可用的decode吞吐实测通道",
+      "候选量化格式集合",
+      "至少1个小型开源LLM权重",
+      "固定精度评测集"
+    ],
+    "baselines": [
+      "等存储K-quant格式",
+      "位宽相同的标准格式（如Q4_0）",
+      "逐格式未实测、仅按构造性预测的格式选择"
+    ],
+    "metrics": [
+      "等存储decode吞吐",
+      "相对基线的平均精度差",
+      "存储与解码预算约束违反数"
+    ],
+    "support_criteria": [
+      "等存储decode吞吐稳定高于等存储K-quant且平均精度差在1点内"
+    ],
+    "reject_criteria": [
+      "实测筛选加混合精度分配相对K-quant无稳定吞吐优势，或精度差超出1点阈值"
+    ],
+    "limitations": [
+      "单芯片等存储对比，无GPU对照",
+      "「按构造不劣」预测不可作为接受依据（Q4_0预算实测反慢3%至8%）"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制完整、效应可检验，但仅单一独立来源组的单芯片等存储实测，无第二独立来源支持，且适用边界（单芯片、无GPU数字、端到端质量影响未评估）未补齐，先观察。",
+  "related_candidate_ids": [
+    "candidate_36df74f7c798ab51d427"
+  ],
+  "related_idea_ids": [
+    "idea_64175b1dc4ee2e22bd8c"
+  ],
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_780cc6f8e67a6c29732a",
+      "issue_date": "2026-12-23",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建单证据候选：逐格式目标芯片实测加预算化混合精度分配的机制与效应可检验，但仅单一独立来源且限单芯片等存储对比，按惯例记deferred先观察；同一记录对迁移预测假设的支持已由idea_64175b1dc4ee2e22bd8c吸收，本候选只承载量化格式部署语义。",
+      "evidence_item_ids": [
+        "b85355f6b565bc30f54cdc12"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

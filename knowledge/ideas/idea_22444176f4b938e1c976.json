@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_22444176f4b938e1c976",
+  "identity": {
+    "problem_key": "eviction_savings_unrealized_as_concurrency",
+    "mechanism_key": "self_key_page_score_zero_copy_return",
+    "target_key": "fixed_kv_pool_concurrency_throughput"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "页级自键分数驱逐零拷贝归还分配器把省出显存兑换成并发的假设",
+  "problem": "KV 驱逐方法按保留 token 口径比较质量，省出的显存停在池内不能兑现成并发——容量收益要进入调度必须把被逐页立即归还分配器；同时驱逐打分通常依赖跨层跨头聚合或未来查询信号，决策成本高且难以在线逼近全知策略。",
+  "hypothesis": "在自有 vLLM 固定 KV 池负载上，把驱逐粒度降到页级并让页分数只由自身 keys 计算（在线决策等价全知策略），被逐页零拷贝立即归还分配器且对问答类页保留豁免，能否把同池并发达 stock vLLM 的 1.45–1.68 倍口径、吞吐不低于基线且 prefill 评分开销≤3%？若自有池结构中可整页逐出的页占比过低、或评分开销与被逐页重算代价吃掉并发收益，则页级自键驱逐只应部署在页可再生、池结构规整的负载。",
+  "mechanism": "每页跨层跨头合成单一分数且仅依赖该页自身 keys，驱逐决策在线做出、与离线全知决策一致率 99.64% 以上；被驱逐页零拷贝立即归还分配器，实现按 368 行 Python 并入 vLLM、不新增 kernel。",
+  "expected_effect": "对照口径：固定 KV 池 64 条 4K 上下文请求并发达 stock vLLM 的 1.45–1.68 倍、吞吐 1.22–1.24 倍；自有栈期望同等显存下并发与吞吐同步上升，驱逐收益从『省了多少 token』变为『多承接多少请求』。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "795bcdd05b738b001e5cf97d",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.43371v1"
+      ],
+      "reason": "直接证据：页分数只由自身 keys 计算时在线驱逐等价全知决策，被逐页零拷贝立即归还分配器把省出显存兑换成并发，固定 KV 池并发 1.45–1.68 倍、吞吐 1.22–1.24 倍、与离线 SACC 一致率 99.64% 以上；边界：评分使 prefill 延长 0.5%–3%，收益受池结构与不驱逐问答页约束，逐配置数值仅在图中。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "自有池结构（共享系统前缀、长会话页占比）下可整页逐出页的比例与并发上限",
+    "评分导致的 prefill 延长与被逐页重算代价在自有负载的合计量",
+    "问答页、共享前缀等不可逐页的豁免集如何与现有驱逐策略组合",
+    "逐配置数值仅在图中，向自有模型与并发档位的外推未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "自有 vLLM 部署加页级自键分数驱逐补丁（被逐页零拷贝归还分配器），固定 KV 池与 stock vLLM 对照",
+    "inputs": [
+      "自有生产负载回放（含共享前缀与问答页比例标注）",
+      "固定 KV 池容量档位扫描",
+      "页分数实现（跨层跨头单一分数）",
+      "问答页/共享页豁免清单"
+    ],
+    "baselines": [
+      "stock vLLM 同池同负载",
+      "离线全知驱逐决策（SACC 口径）",
+      "现有 LRU/会话感知驱逐（37d70c4e94dbbab119def6ba 口径）"
+    ],
+    "metrics": [
+      "并发请求数",
+      "吞吐",
+      "prefill 评分开销",
+      "被逐页重算量"
+    ],
+    "support_criteria": [
+      "并发较 stock vLLM 提升≥1.45 倍且吞吐不降",
+      "prefill 评分开销≤3% 且与离线全知决策一致率≥99%"
+    ],
+    "reject_criteria": [
+      "可逐页占比过低使并发提升<10%",
+      "评分与重算开销吃掉并发收益（端到端吞吐低于基线）"
+    ],
+    "limitations": [
+      "原证据为固定 KV 池 64 条 4K 上下文的单池设置，逐配置数值仅在图中",
+      "收益受池结构与不驱逐问答页约束，未覆盖共享系统前缀密集负载",
+      "未与分层卸载共存验证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-31",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_6d2a110a751924e05f74",
+      "issue_date": "2026-12-31",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：EvictOnce 证明页分数只由自身 keys 计算时在线驱逐等价全知决策、被逐页零拷贝立即归还分配器，把以往按保留 token 比较却无法兑现的驱逐显存收益兑换成并发与吞吐（固定池并发 1.45–1.68 倍），为驱逐收益给出可直接在自有栈验证的兑现机制与评价口径。",
+      "evidence_item_ids": [
+        "795bcdd05b738b001e5cf97d"
+      ]
+    }
+  ]
+}

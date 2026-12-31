@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_5d70246fa5272670b3c1",
+  "identity": {
+    "problem_key": "cpu_kernel_divergence_invalidates_gpu_prefix_keys",
+    "mechanism_key": "bitwise_identical_cpu_execution_eligibility_gate",
+    "target_key": "memory_capped_moe_prefix_reuse_ttft"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "CPU 逐位一致执行保住显存受限 MoE 前缀缓存键的收益假设",
+  "problem": "显存受限 MoE 服务把部分执行放到 CPU 时，常规 CPU 内核改变贪心解码轨迹，使已缓存的 GPU 前缀 key 失效、前缀复用退化为重复 prefill；CPU 端缓存读取成本已有刻画，算术一致性这个失效根因此前未被识别。",
+  "hypothesis": "CPU 逐位一致执行（镜像 GPU 算术＋eligibility gate 选步骤）能让 CPU 参与执行的显存受限部署保住 GPU 前缀缓存命中并兑现缓存收益；若逐位一致的计算开销吃掉收益、或 eligible 步骤覆盖不足使轨迹仍分叉，则 CPU 参与只适合不在乎缓存失效的负载。",
+  "mechanism": "把通道映射到 AVX2 lane 镜像 Tensor Core 算术、与 GPU 共享 host 权重布局；显存帽下 eligibility gate 选择逐位一致执行的步骤并原位恢复。",
+  "expected_effect": "196 任务约 36.7 亿 logits 最大误差 0；15 GiB FP8 帽下 156.1 tok/s（GPU staging 的 2.10 倍）、共享池复用 272 token/请求、TTFT 降 41.81%。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "8bf16aa4bbd09d76c534db79",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.28716v1"
+      ],
+      "reason": "TwinCore 证明 CPU 内核数值分叉是显存受限 MoE 前缀复用的失效根因并给出逐位一致修复：3,667,438,080 个 logits 最大误差 0、共享池复用升到 272 token/请求、TTFT 降 41.81%、吞吐为 GPU staging 的 2.10 倍；其边界明示收益随 fork 位置与物化程度在 1.00-15.27 倍间变化、逐位一致仅限 eligible 步骤——覆盖面与开销是本假设待验证部分。"
+    },
+    {
+      "item_id": "92cbdb7d1a1d2e48eed86d66",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.12029v1"
+      ],
+      "reason": "TileKV 刻画 GPU 式 KV 缓存搬到 CPU 后读缓存时间与容量同样关键、前缀命中因重复读取拖慢解码（goodput 最高达 vLLM 48.3 倍），佐证 CPU 参与前缀缓存路径是现实部署形态、保住命中才有收益可谈；跨条目推断(inferred)：它与 TwinCore 分别从读取时间与算术一致性两侧约束 CPU 参与的复用路径，收益评估需同时计入两者。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "逐位一致执行在非 AVX2 硬件上的开销与可迁移性",
+    "eligible 步骤覆盖率与 fork 位置分布对复用收益的影响",
+    "与 GPU/CPU/SSD 分层放置组合后的一致性维护",
+    "FP8/低精度 KV 与多卡场景下的逐位一致口径"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "显存受限 MoE 开源模型（15 GiB FP8 帽场景）在 CPU-GPU 异构原型上复现 eligibility gate 与逐位一致内核",
+    "inputs": [
+      "fork 位置与物化程度扫描",
+      "显存帽扫描",
+      "开/关逐位一致对照"
+    ],
+    "baselines": [
+      "GPU staging",
+      "常规 CPU 内核（轨迹分叉、缓存失效）",
+      "纯 GPU 显存受限口径"
+    ],
+    "metrics": [
+      "logits 最大误差与贪心轨迹一致率",
+      "前缀缓存命中率",
+      "TTFT P50/P95",
+      "吞吐 tok/s"
+    ],
+    "support_criteria": [
+      "贪心轨迹与纯 GPU 逐位一致",
+      "共享池复用与 TTFT 改善同向复现",
+      "逐位一致开销小于缓存收益"
+    ],
+    "reject_criteria": [
+      "eligible 覆盖不足致轨迹仍分叉",
+      "逐位一致开销吃掉缓存收益",
+      "命中率提升不转化为 TTFT 改善"
+    ],
+    "limitations": [
+      "证据限于单卡 GPU＋AVX2 主机与 MoE 模型",
+      "复用收益随 fork 位置在 1.00-15.27 倍间波动、非普适",
+      "非 FP8 精度与多卡场景未覆盖"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_d123b1ff61af48dc0f22",
+      "issue_date": "2026-12-19",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：CPU 内核数值分叉被证实是显存受限 MoE 前缀缓存失效的根因、逐位一致执行可修复并兑现 41.81% TTFT 改善；收益波动区间与逐位一致开销留作待验证。",
+      "evidence_item_ids": [
+        "8bf16aa4bbd09d76c534db79",
+        "92cbdb7d1a1d2e48eed86d66"
+      ]
+    }
+  ]
+}

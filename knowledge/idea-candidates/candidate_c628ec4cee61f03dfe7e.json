@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_c628ec4cee61f03dfe7e",
+  "identity": {
+    "problem_key": "multimodal_kv_compression_ignores_per_query_evidence",
+    "mechanism_key": "prompt_conditioned_evidence_selection_budget_packing",
+    "target_key": "per_query_compressed_multimodal_kv_cache"
+  },
+  "idea_type": "solution_concept",
+  "title": "按查询在固定字节预算内选择并打包多模态KV证据：免训练保位置的压缩缓存可作跨域传输载荷",
+  "problem": "多模态KV cache初始字节巨大（触发项口径下FullKV初始K/V达301.50 MiB），而通用压缩不按查询取舍跨模态证据、也不保证字节预算封顶；跨域若先压缩再传，缺乏匹配容量口径下的字节-质量权衡依据。",
+  "hypothesis": "若以prompt条件化需求对跨模态覆盖条目做价值敏感打分，在固定字节预算内以共享容量事务打包选中的原始K/V并保持位置，则匹配容量下任务质量可超过最强基线，缓存字节大幅低于FullKV；压缩后缓存可直接作为跨域先压缩再传的载荷，其字节与时延收益按匹配容量口径可估。",
+  "mechanism": "免训练两步：先用prompt条件化的需求加值对跨模态覆盖条目做价值敏感打分选出证据；再以共享容量事务在字节预算内打包选中原始K/V并保持位置不变。另一配置改为量化共享源存储并在接收端逐层重建K/V。",
+  "target": "多模态（图文）模型按查询压缩、受固定字节预算约束的KV cache，可本地驻留，也可作为跨域压缩传输的载荷。",
+  "expected_effect": "匹配容量口径下任务质量提升（触发项测得COCO CIDEr由107.84升至111.48），初始K/V从FullKV的301.50 MiB降到41.14 MiB（约1/7）；预期迁移到跨域先压缩再传时，按预算压缩后的传输字节与预填充时延收益可用匹配容量口径量化估计。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-29",
+    "rationale": "Direct模式：触发项ea27f6e88ed77c685be342a4单独给出问题（多模态KV压缩不按查询取舍证据且无字节预算保证）、可解释机制（prompt条件化证据选择加共享容量事务预算内打包保位置）、目标对象（按查询压缩的多模态KV cache）与可测效应（匹配容量CIDEr 107.84至111.48、初始K/V 301.50至41.14 MiB），按单证据立候选；因单一独立来源组记deferred。"
+  },
+  "evidence": [
+    {
+      "item_id": "ea27f6e88ed77c685be342a4",
+      "issue_date": "2026-12-29",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.36649v1"
+      ],
+      "reason": "EviCastKV给出免训练按查询多模态KV证据选择与字节预算内打包机制（以共享容量事务保位置；另一配置量化共享源存储并逐层重建K/V），并给出匹配容量下COCO CIDEr 107.84升至111.48、初始K/V从FullKV 301.50 MiB降到41.14 MiB的可测效应；同时明示统计显著仅对PrefixKV确立、单机eager测量未证serving吞吐、逐层重建成本未按接收端完整请求口径验证的边界，是本候选的唯一证据来源。",
+      "independence_group": "arxiv:2611.36649"
+    }
+  ],
+  "evidence_item_ids": [
+    "ea27f6e88ed77c685be342a4"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.36649v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.36649"
+  ],
+  "unknowns": [
+    "统计显著增益仅相对PrefixKV确立，对其他压缩基线的优势未证",
+    "测量为单机eager执行，serving吞吐收益未证",
+    "量化共享源存储配置的逐层重建成本未按接收端完整请求口径验证",
+    "按查询选择对未见查询分布的泛化及其与跨请求前缀共享复用的兼容性未测"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单机多模态（图文）模型上实现prompt条件化证据选择加固定字节预算打包的可插拔KV压缩，按匹配容量口径与FullKV及查询无关压缩对比生成质量与缓存字节。",
+    "inputs": [
+      "图文请求集（COCO类描述与问答）",
+      "每请求字节预算档位",
+      "prompt与查询分布"
+    ],
+    "baselines": [
+      "FullKV不压缩",
+      "PrefixKV同容量基线",
+      "查询无关一次性压缩（自生成问答锚句打分式）"
+    ],
+    "metrics": [
+      "匹配容量下CIDEr等任务指标",
+      "初始K/V字节（MiB）",
+      "预算封顶遵守情况",
+      "压缩后载荷的传输字节与接收端逐层重建耗时"
+    ],
+    "support_criteria": [
+      "匹配容量下任务质量不低于PrefixKV且显著优于查询无关压缩",
+      "缓存字节按预算封顶并接近41 MiB量级（相对FullKV约1/7）",
+      "压缩后载荷的传输字节收益在匹配容量口径下成立"
+    ],
+    "reject_criteria": [
+      "按查询选择在匹配容量下劣于查询无关压缩",
+      "预算打包频繁溢出或位置保持失效导致质量下降",
+      "逐层重建耗时抵消传输字节收益使端到端劣于全量传输"
+    ],
+    "limitations": [
+      "原始证据为单机eager测量，未证serving吞吐",
+      "统计显著仅对PrefixKV确立",
+      "跨域端到端（传输加接收端重建）未实测，本验证计划仅为建议，不构成已执行结果"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct单证据候选：四要素齐备但仅单一独立来源组（同一篇arXiv论文）支持，且统计显著仅对PrefixKV确立、单机eager测量未证serving吞吐、逐层重建的接收端成本未按完整请求口径验证，记deferred待第二独立来源支持。",
+  "related_candidate_ids": [
+    "candidate_f36f4ca43eed6c186cfc",
+    "candidate_c20150e31dbc8040bdac",
+    "candidate_aa038cc28689bde871b6",
+    "candidate_b27db6db2e24129c59fb"
+  ],
+  "related_idea_ids": [
+    "idea_21621abda903ba529c02",
+    "idea_ccd7c31638762666a2c6"
+  ],
+  "first_seen_issue": "2026-12-29",
+  "last_updated_issue": "2026-12-29",
+  "decision_log": [
+    {
+      "event_id": "evt_20261229_ea27f6e88ed77c685be342a4_created_deferred",
+      "issue_date": "2026-12-29",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发项四要素齐备（问题、机制、对象、可测效应），按单证据立候选；因单一独立来源组且serving吞吐与接收端逐层重建成本未验证，记deferred待独立支持。",
+      "evidence_item_ids": [
+        "ea27f6e88ed77c685be342a4"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

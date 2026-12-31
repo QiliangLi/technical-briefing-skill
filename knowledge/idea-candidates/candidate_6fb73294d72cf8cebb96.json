@@ -1,0 +1,138 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_6fb73294d72cf8cebb96",
+  "identity": {
+    "problem_key": "moe_slow_tier_refetch_byte_bottleneck",
+    "mechanism_key": "nested_precision_executable_base_delta_refetch",
+    "target_key": "consumer_single_node_moe_serving_memory_tiers"
+  },
+  "idea_type": "solution_concept",
+  "title": "嵌套精度驻留把容量分层MoE服务的慢速层补取从全量专家压到精度增量：统一池可执行Q4基座加相位感知布局的跨期合成",
+  "problem": "容量受限平台上超大MoE的分层驻留已被两条独立路线验证（SSD-LLaMA的SSD原生专家流水线、Tideway的阶段感知分层内存），但跨层补取仍以全量专家为单价：SSD-LLaMA的SSD带宽利用率达77.7%说明补取字节逼近介质上限，Tideway显示把显存/内存/SSD当独立缓存会反复换页；权重再涨（数十GiB至万亿参数）时本地MoE服务吞吐被慢速层全量补取字节封顶，且各层各存全量精度副本进一步放大补取与存储。",
+  "hypothesis": "把专家权重的驻留分层与精度表示解耦为两个正交轴：统一驻留池常驻每专家可执行的Q4低精度基座并按预填充/解码相位重规划布局，SSD存嵌套表示使跨层补取单位从全量专家变为复用Q4索引的精度增量，则容量受限单节点MoE本地服务的吞吐不再被慢速层全量补取字节封顶，且精度损失有界。",
+  "mechanism": "统一池（显存加内存）常驻可执行Q4基座并按相位维护布局与跨层去重（Tideway机制）；SSD侧专家权重存嵌套表示，精度升级只补取复用Q4索引的增量数据（APRO实测少读39.13%），按门控权重累积值触发升级、按频率定GPU/CPU放置（APRO机制）；专家权重对齐块重排维持O(1)偏移读取与异步I/O重叠（SSD-LLaMA机制）。三个组件分别来自三条独立记录，合成为『分层线定驻留位置、精度线定跨层字节量』的正交控制。",
+  "target": "权重超出本机GPU加CPU内存的单节点/消费级MoE本地推理服务：RTX 5090级单卡、16至128GB内存、NVMe SSD，承载数十GiB至万亿参数MoE。",
+  "expected_effect": "SSD补取字节较全精度分层流水线减少约39%（APRO单点已实测索引复用少读39.13%）；解码吞吐保持接近全精度流水线参照（SSD-LLaMA 1.35至3.44倍、Tideway平均1.97倍为参照上界）；质量损失有界（APRO实测MMLU损失约0.28个百分点）；阶段切换换页抖动较独立缓存布局可测下降（Tideway端到端平均1.97倍为参照）。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-19",
+    "rationale": "触发记录12ad5ed87ea9f94202fc8e9c（APRO-MoE，2026-12-19）单独只给出单节点单GPU上的嵌套精度卸载；将其与2026-11-13的SSD-LLaMA、2026-11-25的Tideway并置才合成出『驻留分层与精度表示解耦』的机制：SSD-LLaMA提供瓶颈证据（全量补取字节逼近SSD带宽上限）与对齐块布局，Tideway提供承载结构（相位感知统一池、跨层去重、防换页抖动），APRO提供表示层（可执行Q4基座、精度增量补取）。三条记录 issue_date 跨2026-11-13至2026-12-19，属cross_issue_synthesis；机制非任何单条记录已陈述。"
+  },
+  "evidence": [
+    {
+      "item_id": "f356968039545b01ff980787",
+      "issue_date": "2026-11-13",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.18110v1"
+      ],
+      "reason": "SSD-LLaMA证明分层专家流水线可在真实消费级硬件兑现：专家权重对齐块重排实现O(1)偏移读取、异步I/O重叠读取与计算、RAM与显存作缓存配合显存内解压、执行位置按逐专家代价选择，1T MoE在RTX 5090与32GB内存解码1.03 token/s（llama.cpp的1.35至3.44倍）；但其SSD带宽利用率77.7%对最好基线43.2%，恰好证明跨层补取以全量专家为单位时字节量逼近介质上限，是本候选要解除的瓶颈证据。边界：系统软件而非新芯片、自身能耗未测。单版本arXiv预印本，独立分组arxiv:2609.18110。",
+      "independence_group": "arxiv:2609.18110"
+    },
+    {
+      "item_id": "60c8ba8630635de9b8152f26",
+      "issue_date": "2026-11-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.14848v1"
+      ],
+      "reason": "Tideway证明容量分层的失败模式是补取调度而非容量本身：现有引擎把显存、内存与SSD当独立缓存导致反复换页，按预填充/解码相位维护不同布局、统一池加驻留表跨层去重、分段CUDA图保留换页期回放后端到端平均1.97倍（最高3.18倍），说明相位感知的统一驻留池是嵌套精度基座的正确承载结构；其补取仍以全量专家为单位，与本候选的精度增量补取互补。边界：单卡RTX 5090、三个MoE模型、无功耗数据。单版本arXiv预印本，独立分组arxiv:2611.14848。",
+      "independence_group": "arxiv:2611.14848"
+    },
+    {
+      "item_id": "12ad5ed87ea9f94202fc8e9c",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.16084v1"
+      ],
+      "reason": "触发记录APRO-MoE提供表示层的另一半：每专家常驻可执行Q4低精度基座，精度升级只从SSD读复用Q4索引的增量数据（少读39.13%），按门控权重累积值触发升级、按频率定GPU/CPU放置，Qwen3.5-122B与397B上prefill吞吐达最快基线10.04至20.94倍、解码为llama.cpp的2.12至2.62倍、MMLU损失0.28个百分点；它单独未做相位感知驻留与统一池去重，与另两条记录合成为跨层补取字节的表示层解耦机制。边界：单节点单GPU实测、收益依赖Gen5级SSD带宽、无集群数据。单版本arXiv预印本，独立分组arxiv:2612.16084。",
+      "independence_group": "arxiv:2612.16084"
+    }
+  ],
+  "evidence_item_ids": [
+    "f356968039545b01ff980787",
+    "60c8ba8630635de9b8152f26",
+    "12ad5ed87ea9f94202fc8e9c"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2609.18110v1",
+    "https://arxiv.org/abs/2611.14848v1",
+    "https://arxiv.org/abs/2612.16084v1"
+  ],
+  "independence_groups": [
+    "arxiv:2609.18110",
+    "arxiv:2611.14848",
+    "arxiv:2612.16084"
+  ],
+  "unknowns": [
+    "嵌套精度的升级触发（门控权重累积值）与预填充/解码相位边界如何协同尚无联合实测（APRO未做相位感知，Tideway未做精度嵌套）",
+    "嵌套表示与对齐块O(1)偏移读取布局的兼容性未测（APRO未采用SSD-LLaMA式对齐块重排）",
+    "多卡与集群场景下精度增量补取是否仍占优未测（APRO限单节点单GPU，Tideway限单卡消费级）",
+    "Q4基座执行在非Blackwell消费级GPU上的kernel开销与吞吐上界未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单张消费级GPU（RTX 5090级、16至128GB内存、NVMe SSD）上复现三层专家流水线，以0.5T与1T两档开源MoE对比三种驻留表示：SSD-LLaMA式全精度专家流水线、Tideway式相位感知统一池（全精度）、本候选的嵌套精度基座加精度增量补取（APRO表示叠统一池与相位布局）。",
+    "inputs": [
+      "开源0.5T与1T MoE checkpoint及真实路由统计",
+      "嵌套表示权重转换工具（Q4可执行基座加精度升级增量）",
+      "统一池容量、驻留表去重与相位布局配置",
+      "带预填充/解码相位标注的路由trace"
+    ],
+    "baselines": [
+      "SSD-LLaMA式全精度专家流水线",
+      "Tideway式相位感知统一池（全精度补取）",
+      "llama.cpp卸载基线",
+      "APRO原始单GPU卸载（无统一池与相位感知）"
+    ],
+    "metrics": [
+      "SSD补取字节数与慢速层带宽利用率",
+      "解码吞吐token/s、TPOT与TTFT",
+      "MMLU等质量基准损失",
+      "相位切换期间换页停顿次数与时长"
+    ],
+    "support_criteria": [
+      "嵌套精度统一池较全精度统一池的SSD补取字节可测下降（参照APRO的39.13%少读）且解码吞吐不低于全精度流水线的90%",
+      "MMLU损失不超过0.5个百分点",
+      "相位切换换页停顿较独立缓存布局可测减少"
+    ],
+    "reject_criteria": [
+      "补取字节下降被精度升级触发频率抵消，端到端吞吐低于全精度分层基线",
+      "质量损失超过0.5个百分点或随专家数放大",
+      "嵌套表示与对齐块O(1)偏移布局不兼容导致SSD读放大"
+    ],
+    "limitations": [
+      "首版限单节点单卡与推理相位，不含训练与集群",
+      "收益依赖Gen5级SSD带宽（APRO边界），低端SSD待测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "proposed",
+  "disposition_reason": "跨期合成候选四要素齐备：问题（分层驻留下全量专家补取字节封顶吞吐）、机制（驻留分层与精度表示解耦、统一池可执行Q4基座、精度增量补取）、目标（单节点/消费级超大MoE本地服务）、可检验效应（补取字节约减39%、吞吐接近全精度流水线、MMLU损失约0.28pp）；有三组独立来源（arxiv:2609.18110、arxiv:2611.14848、arxiv:2612.16084）跨三个issue日期支持，身份含义与既有tiered_expert_streaming_io_overlap（Idea idea_15ffa6ef1f0591976613，流式换入与I/O重叠轴）和相位条件驻留重规划（candidate_70120e48c8679fa0c917，驻留调度轴）均不同；适用边界明确（单节点单GPU、Gen5级SSD、推理相位）。记proposed，等待人工晋升，发现任务无权接受。",
+  "related_candidate_ids": [
+    "candidate_15ffa6ef1f0591976613",
+    "candidate_70120e48c8679fa0c917"
+  ],
+  "related_idea_ids": [
+    "idea_15ffa6ef1f0591976613"
+  ],
+  "first_seen_issue": "2026-11-13",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_cd3adb5a08ecec51",
+      "issue_date": "2026-12-19",
+      "decision": "proposed",
+      "from_disposition": null,
+      "to_disposition": "proposed",
+      "reason": "跨期三源合成：SSD-LLaMA（2026-11-13）证明分层专家流水线可兑现但SSD带宽利用率77.7%显示全量专家补取字节是瓶颈，Tideway（2026-11-25）证明独立缓存反复换页、需相位感知统一池与跨层去重，触发记录APRO-MoE（2026-12-19）证明嵌套精度使慢速层补取只读精度增量（少读39.13%）且驻留层保持可执行（MMLU损失0.28个百分点）。三者合成的机制——驻留分层与精度表示解耦、统一池常驻可执行低精度基座、跨层补取单位从全量专家变为精度增量——无任何单条记录已陈述；四要素齐备，三组独立来源支持，身份与idea_15ffa6ef1f0591976613（tiered_expert_streaming_io_overlap）及candidate_70120e48c8679fa0c917（相位条件驻留重规划）含义不同，记proposed等待人工晋升。",
+      "evidence_item_ids": [
+        "f356968039545b01ff980787",
+        "60c8ba8630635de9b8152f26",
+        "12ad5ed87ea9f94202fc8e9c"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_0b806c2fb4e9b3165c99",
+  "identity": {
+    "problem_key": "cross_node_agent_state_sharing",
+    "mechanism_key": "cxl_pool_reference_clone_cow",
+    "target_key": "rack_scale_agent_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "机架内跨节点agent状态共享用CXL内存池引用克隆加写时复制替代复制状态",
+  "problem": "Agent沙箱跨节点扩展须经分布式文件系统复制状态、开销大（Yucca实测经DFS的远程fork比CXL克隆慢12.1–243.9倍），agent缓存复用若走同一复制路径会把序列化与传输成本复制到每个节点。",
+  "hypothesis": "以分布式内存文件系统把agent沙箱/KV内存映射到CXL内存池、经引用克隆跨节点共享并用写时复制隔离，可把跨节点fork与缓存共享时延压到数十毫秒量级且隔离开销可控；沙箱fork路径已实测（40–90毫秒、八个负载几何平均加速4.69倍），扩展到KV缓存共享尚待验证。",
+  "mechanism": "沙箱guest物理内存映射到CXL内存池，跨节点共享用引用克隆、快照所有权转移加写时复制隔离；同一原语扩展到agent KV缓存共享，避免KV序列化传输与远端重建。",
+  "expected_effect": "机架内跨节点共享从复制状态变为引用共享，fork与缓存共享时延进入数十毫秒档，缓存复用省去远端重复prefill与序列化传输。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "79141932b90067ebb4264a44",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14394v1"
+      ],
+      "reason": "Yucca在真实CXL 2.0内存池上把Agent沙箱跨节点扩展从分布式文件系统复制状态改为引用克隆加写时复制：以分布式内存文件系统把沙箱guest物理内存映射到CXL内存池、经引用克隆跨节点共享、辅以快照所有权转移与写时复制隔离，远程fork降至40–90毫秒、较E2B经DFS快12.1–243.9倍、八个agent负载执行时延几何平均加速4.69倍；其项目相关性明确指出引用克隆加写时复制可借鉴于agent缓存复用、但属机架内跨节点共享而不能外推到跨地域RTT权衡（性能依赖CXL 2.0池化硬件与机架内距离、摘要级倍数尚待完整基线条件验证、缓存收益数据缺失）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "KV缓存共享路径的写时复制写放大与隔离开销（Yucca缓存收益数据缺失）",
+    "摘要级加速倍数在完整基线条件下的复现",
+    "CXL 2.0池化硬件的可得性与规模",
+    "跨地域RTT场景明确不可外推"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在CXL 2.0内存池原型上把同一引用克隆原语分别用于沙箱fork与agent KV缓存共享，与经DFS复制状态和远端重新prefill对比。",
+    "inputs": [
+      "agent负载的沙箱与缓存共享请求序列",
+      "CXL内存池与DFS复制路径配置",
+      "KV缓存会话工作集与隔离策略"
+    ],
+    "baselines": [
+      "经分布式文件系统复制状态（E2B式）",
+      "跨节点KV重新prefill",
+      "本机无共享上界"
+    ],
+    "metrics": [
+      "远程fork时延",
+      "缓存共享首token时延",
+      "写时复制写放大与内存占用",
+      "端到端任务完成时间"
+    ],
+    "support_criteria": [
+      "引用克隆路径时延显著低于DFS复制与重prefill且任务质量无回退",
+      "写时复制隔离开销不随共享节点数线性爆炸"
+    ],
+    "reject_criteria": [
+      "收益仅在沙箱fork场景成立、KV缓存共享场景不成立",
+      "对CXL 2.0池化硬件的依赖使方案无法在目标部署落地"
+    ],
+    "limitations": [
+      "属机架内跨节点共享而非WAN跨域传输，不能外推到跨地域RTT权衡",
+      "摘要级倍数尚待完整基线条件验证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_09ea5ceee59d0b207777",
+      "issue_date": "2026-12-14",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "Yucca把跨节点共享从复制状态改为CXL引用克隆加写时复制并给出沙箱fork实测（40–90毫秒、几何平均加速4.69倍），其项目相关性指出可借鉴于agent缓存复用；据此建立机架内引用共享方案概念、缓存共享路径待验证；当前没有执行实验。",
+      "evidence_item_ids": [
+        "79141932b90067ebb4264a44"
+      ]
+    }
+  ]
+}

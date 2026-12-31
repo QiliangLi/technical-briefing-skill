@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_5f6efdb02a9244b1198e",
+  "identity": {
+    "problem_key": "ondevice_2bit_quantization_compensation_memory_budget",
+    "mechanism_key": "partitioned_lowrank_compensation_residual_prefetch",
+    "target_key": "ondevice_2bit_quantized_llm_inference"
+  },
+  "idea_type": "solution_concept",
+  "title": "AquaPIC用二线存储预取的输入分区低秩补偿恢复端侧2-bit量化精度",
+  "problem": "端侧2-bit量化精度损失大，而精度补偿所需的补偿数据受显存预算约束：补偿数据驻留不进设备内存，端侧低位量化在固定存储/内存预算下难以同时保住精度与时延。",
+  "hypothesis": "把补偿数据外置到二线存储、按输入分区存专用低秩补偿器并在执行前预取对应分区，可在固定每输入取回量预算下单调压低补偿误差，恢复2-bit精度而几乎不增解码时延。",
+  "mechanism": "按输入分区存专用低秩补偿器，使固定取回量下的补偿误差单调不增；由当前块残差用MLP预测下一块的输入分区，在前一块执行期间完成预取，使补偿数据搬运与主计算重叠。",
+  "target": "端侧资源受限设备上的2-bit量化LLM推理",
+  "expected_effect": "两个LLM与两种量化方法下，2-bit平均零样本准确率较同rank最强基线提升6.8个百分点，解码时延平均开销仅2.26%。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-25",
+    "rationale": "单条已发布记录同时给出问题（端侧2-bit量化精度损失且补偿数据受显存预算约束）、可解释机制（分区专用低秩补偿误差单调不增、残差预测下一分区并在前块执行期预取）、目标对象（端侧2-bit量化LLM推理）与可检验效应（平均+6.8个百分点零样本准确率、2.26%时延开销），无需合成即可立候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "fe0ee161f42af8098d6a3331",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.36316v1"
+      ],
+      "reason": "AquaPIC给出端侧2-bit量化的完整机制与量化结果：按输入分区存专用低秩补偿器使固定取回量下误差单调不增，MLP由当前块残差预测下一块分区并在前一块执行期间预取，两个LLM与两种量化方法2-bit下平均零样本准确率较同rank最强基线提升6.8个百分点、解码时延开销仅2.26%。边界：3-bit增益收窄到约0.2–2.1个百分点，补偿器二线存储容量预算未给出。单版本arXiv预印本，独立分组arxiv:2612.36316。",
+      "independence_group": "arxiv:2612.36316"
+    }
+  ],
+  "evidence_item_ids": [
+    "fe0ee161f42af8098d6a3331"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.36316v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.36316"
+  ],
+  "unknowns": [
+    "补偿器的二线存储容量预算尚未给出，与端侧设备存储上限的余量未知",
+    "3-bit下增益收窄到约0.2–2.1个百分点，分区补偿适用的位宽区间边界未刻画",
+    "收益需按二线存储介质带宽另行实测，不同介质（UFS/NVMe等）下的预取命中与时延开销未知",
+    "仅两个LLM与两种量化方法的实测，跨模型族与量化方法的泛化未验证"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在端侧/资源受限单卡环境对两个开源LLM施加2-bit量化，复现分区低秩补偿加残差预测预取，与同rank最强基线对比零样本准确率与解码时延，并按二线存储介质分别实测。",
+    "inputs": [
+      "两个开源LLM checkpoint",
+      "2-bit与3-bit两种量化方法的量化配置",
+      "输入分区划分与低秩补偿器存储布局",
+      "二线存储介质及其带宽/容量配置"
+    ],
+    "baselines": [
+      "同rank最强补偿基线",
+      "无补偿的2-bit量化",
+      "3-bit量化参照"
+    ],
+    "metrics": [
+      "零样本任务平均准确率",
+      "解码时延开销",
+      "预取命中率",
+      "二线存储容量占用"
+    ],
+    "support_criteria": [
+      "2-bit下平均零样本准确率较同rank最强基线可测提升（参照6.8个百分点量级）",
+      "解码时延开销保持在个位数百分比（参照2.26%）"
+    ],
+    "reject_criteria": [
+      "补偿取回带来的时延开销超过精度收益的可接受范围",
+      "2-bit增益不可复现或升至3-bit后仍无收窄规律可循"
+    ],
+    "limitations": [
+      "结论限端侧二线存储带宽约束场景，服务端高带宽场景不适用",
+      "补偿器容量预算未给出，容量最受限设备上的适配未测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选：问题、机制、目标与可检验效应四要素齐备（分区低秩补偿+残差预测预取，+6.8pp@2-bit、2.26%时延开销），且与既有身份含义均不同——既有预取类候选（candidate_e7519c587b0f339feb1f、candidate_85cbc88f81e2be83c31e）解决权重可用性与超订取数，candidate_6fb73294d72cf8cebb96解决MoE慢速层补取字节，都不做量化精度补偿。但仅单一独立来源组（arxiv:2612.36316）支持、缺独立复现，且补偿器二线存储容量预算与3-bit适用边界未给出，按惯例记deferred，待独立支持与边界补齐后再议晋升（发现任务无权接受）。",
+  "related_candidate_ids": [
+    "candidate_e7519c587b0f339feb1f",
+    "candidate_85cbc88f81e2be83c31e"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_7add87e01df9b2ae9b3c",
+      "issue_date": "2026-12-25",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发记录AquaPIC（2026-12-25）单条即同时给出问题（端侧2-bit量化精度损失且补偿数据受显存预算约束）、机制（按输入分区存专用低秩补偿器使固定取回量误差单调不增，残差预测下一分区并在前块执行期预取）、目标（端侧2-bit量化LLM推理）与效应（+6.8pp零样本准确率、2.26%时延开销）；四要素齐备但仅单一独立来源组且缺存储容量预算与3-bit边界，记deferred等待独立支持。",
+      "evidence_item_ids": [
+        "fe0ee161f42af8098d6a3331"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_a14bc3cf504c520ee2b8",
+  "identity": {
+    "problem_key": "prefix_reuse_priced_by_hit_rate_not_read_time",
+    "mechanism_key": "read_time_budgeted_cache_layout_and_admission",
+    "target_key": "cpu_prefix_cache_decode_read_path"
+  },
+  "idea_type": "solution_concept",
+  "title": "前缀复用按读取时间定价：CPU带宽预算下按预估读时间重构KV布局与步级准入",
+  "problem": "KV缓存搬到CPU等带宽受限设备后，读取时间与容量同等关键：前缀命中并非免费收益，命中注意力每步重复读取同一前缀，100ms TPOT预算下CPU每步只能读完80GB缓存的7%–14%；而现有serving引擎按命中率与容量定价前缀复用，把命中直接当收益记账，会保留读代价高于收益的前缀。",
+  "hypothesis": "若把前缀缓存的布局重构与步级准入显式绑定到CPU带宽预算——复用价值按预估读取时间而非命中率定价——带宽受限CPU上的解码goodput可较按容量/命中率管理的基线提升数量级，且保持KV精度不降。",
+  "mechanism": "TileKV式三段机制：命中注意力把新token与查询头堆成行，把8K前缀的重复读取从52次压到2次；INT8 KV的scale置于存储之外，让AMX矩阵引擎免类型转换直乘（量化缓存格式须引擎原生，否则逐次转换吃掉带宽收益）；步调度按预估读取时间准入，缓存形态按带宽预算重构。",
+  "target": "带矩阵引擎CPU（AMX类）推理服务的KV前缀缓存读取路径与布局管理。",
+  "expected_effect": "论文口径：Xeon AMX原型goodput最高达vLLM的48.3倍且保持16位KV精度；若读取时间定价机制迁移到同类CPU serving栈，预期前缀密集负载goodput较容量/命中率基线数量级提升，短前缀聊天负载收益收窄至约1.11倍（边界未定）。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-14",
+    "rationale": "单条已发布记录（TileKV）同时给出问题（CPU上读缓存时间与容量同样关键、前缀命中因重复读取拖慢解码、命中率定价失真）、可解释机制（行堆叠削减重复读、scale外置免转换、按预估读时间准入）、目标对象（带矩阵引擎CPU的前缀缓存读取路径）与可检验效应（goodput最高达vLLM的48.3倍且保持16位精度）。"
+  },
+  "evidence": [
+    {
+      "item_id": "92cbdb7d1a1d2e48eed86d66",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.12029v1"
+      ],
+      "reason": "TileKV报告CPU上读缓存时间与容量同等关键、前缀命中因重复读取拖慢解码，其机制（8K前缀重复读从52次降为2次、INT8 scale外置供AMX免转换直乘、按预估读时间准入）与效应（goodput最高达vLLM的48.3倍且保持16位KV精度）直接支持『前缀复用价值按读取时间预算定价』假设；边界为限带矩阵引擎CPU、短前缀聊天收益缩至1.11倍且峰值负载未说明。",
+      "independence_group": "arxiv:2612.12029"
+    }
+  ],
+  "evidence_item_ids": [
+    "92cbdb7d1a1d2e48eed86d66"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.12029v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.12029"
+  ],
+  "unknowns": [
+    "峰值收益所在负载特征未说明，短前缀聊天收益缩至1.11倍，读取时间定价的适用边界未定。",
+    "GPU场景为非目标，机制能否外推到GPU或无矩阵引擎CPU未验证。",
+    "预估读取时间的误差对步级准入决策的敏感度未量化。"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "单节点带AMX的CPU推理服务，在前缀密集与短前缀混合负载下复现KV读取路径与每步带宽预算约束。",
+    "inputs": [
+      "前缀密集与短前缀混合的请求trace",
+      "缓存容量与CPU每步读取预算（100ms TPOT口径）",
+      "KV布局配置（行堆叠布局、INT8 scale外置与16位对照）"
+    ],
+    "baselines": [
+      "vLLM式按容量与命中率管理的CPU卸载基线",
+      "LRU容量准入基线"
+    ],
+    "metrics": [
+      "goodput",
+      "TPOT",
+      "每步读取字节数占缓存比例",
+      "前缀命中重复读取次数",
+      "KV精度对照"
+    ],
+    "support_criteria": [
+      "同KV精度下前缀密集负载goodput较两基线显著提升",
+      "命中前缀每步重复读取次数按行堆叠布局显著下降",
+      "读取预算不构成瓶颈的负载上不劣化"
+    ],
+    "reject_criteria": [
+      "读取预算未构成瓶颈的负载上无显著goodput增益",
+      "增益依赖精度损失或仅见于单一负载",
+      "步级准入的读取时间预估误差导致吞吐抖动不可控"
+    ],
+    "limitations": [
+      "限于带矩阵引擎的CPU，GPU场景非目标",
+      "短前缀聊天收益缩至1.11倍，峰值收益负载未说明",
+      "结论来自单一论文原型，无独立复现"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制与效应完整且与既有候选（CPU解码调度权治理、前缀缓存能耗上限口径）不同义，但证据为单一独立来源组（同一arXiv论文），无独立确认；适用边界未定（短前缀收益缩至1.11倍、峰值负载未说明、限带矩阵引擎CPU），按Direct单证据惯例先记deferred观察。",
+  "related_candidate_ids": [
+    "candidate_a7843920cea22c6b1550",
+    "candidate_72af15691dc45ce846eb"
+  ],
+  "related_idea_ids": [
+    "idea_e3cdce04f96650909c4d"
+  ],
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_9e4c47509e9659313b17",
+      "issue_date": "2026-12-14",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Direct单证据候选：TileKV同时给出问题、机制、目标与可检验效应且与既有候选不同义，但仅同一arXiv来源一组独立支持、适用边界未定，按惯例记deferred先观察。",
+      "evidence_item_ids": [
+        "92cbdb7d1a1d2e48eed86d66"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

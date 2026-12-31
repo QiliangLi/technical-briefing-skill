@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_3710a2ad7615495b237b",
+  "identity": {
+    "problem_key": "cross_host_small_chunk_stream_rdma_bottleneck",
+    "mechanism_key": "size_class_cell_single_bit_publish_confirm",
+    "target_key": "cxl_pool_cross_host_streaming_objects"
+  },
+  "idea_type": "solution_concept",
+  "title": "尺寸分级cell池加单比特发布确认的CXL共享池跨主机流式小对象通路",
+  "problem": "分离式语音生成每请求跨主机交换海量小chunk，RDMA传输同时限制时延与吞吐，跨主机流式中间对象通路成为分离部署的瓶颈。",
+  "hypothesis": "把CXL共享内存池按路由组织为尺寸分级的cell池，producer以单比特翻转发布、consumer按请求键取用并确认回收、全程无跨主机原子读改写，可在跨主机部署下让传输时延低于RDMA通路、吞吐反超同机DRAM，并显著降低预留容量；若计入CPU与fabric开销后不再优于RDMA基线，或尺寸分类对容量与时延的贡献被证伪，则该假设被证伪。",
+  "mechanism": "按路由把CXL共享池分为16KiB与4MiB两类尺寸cell池，producer翻转单比特即完成发布、consumer按请求键取用对象并确认回收，发布与回收全程无跨主机原子读改写；尺寸分类使小chunk不再占用大cell预留，降低池的预留容量。",
+  "target": "CXL共享内存池承载的跨主机流式中间对象通路（vLLM-Omni分离式语音生成的chunk传输）",
+  "expected_effect": "60并发下相对Mooncake RDMA传输时延降42.8%、吞吐增98.8%，且分离部署吞吐反超同机DRAM；16KiB与4MiB两类cell池较统一4MiB缓冲省94.63%预留容量。",
+  "topic_ids": [
+    "memory_dsa"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-14",
+    "rationale": "单条已发表系统记录（OmniCXL，2026-12-14）同时给出具体问题、可解释机制、目标对象与可检验效应，构成本期直接触发候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "e6e623ac1c36c1722600be8d",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.13683v1"
+      ],
+      "reason": "OmniCXL给出问题（分离式语音生成每请求跨主机交换海量小chunk、RDMA同时限制时延与吞吐）、机制（按路由把CXL共享池组织为16KiB与4MiB两类尺寸cell池、producer翻转单比特发布、consumer按请求键取用并确认回收、全程无跨主机原子读改写）、目标（CXL共享内存池承载的跨主机流式chunk通路）与可检验效应（60并发下对Mooncake RDMA时延降42.8%、吞吐增98.8%，两类cell池较统一4MiB缓冲省94.63%预留容量）；边界：结果绑定vLLM-Omni与该CXL内存池，无分项消融，CPU与fabric开销未实测。",
+      "independence_group": "arxiv:2612.13683"
+    }
+  ],
+  "evidence_item_ids": [
+    "e6e623ac1c36c1722600be8d"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.13683v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.13683"
+  ],
+  "unknowns": [
+    "记录无分项消融，尺寸分类与单比特发布确认各自的时延与容量贡献不可分",
+    "CPU与fabric开销未实测，真实跨主机拓扑下对RDMA的优势幅度未知",
+    "结论绑定vLLM-Omni与语音生成chunk尺寸分布，向其他流式对象负载的泛化未验证",
+    "单比特发布确认在多producer多consumer争用下的正确性与扩展性未评估"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在两进程共享内存上实现16KiB与4MiB两类cell池及单比特发布、按请求键确认回收的最小收发循环，模拟跨主机流式chunk传输",
+    "inputs": [
+      "16KiB与4MiB两类cell池配置",
+      "60并发流式chunk收发负载",
+      "统一4MiB缓冲对照配置"
+    ],
+    "baselines": [
+      "Mooncake式RDMA跨主机传输",
+      "同机DRAM进程内传输",
+      "统一4MiB缓冲的共享池"
+    ],
+    "metrics": [
+      "p50/p99传输时延",
+      "吞吐（chunk/秒）",
+      "预留容量占用",
+      "CPU占用与fabric流量"
+    ],
+    "support_criteria": [
+      "相对RDMA基线的时延与吞吐改善方向与记录一致",
+      "两类cell池的预留容量显著低于统一4MiB缓冲对照"
+    ],
+    "reject_criteria": [
+      "计入CPU与fabric开销后时延或吞吐不再优于RDMA基线",
+      "取消尺寸分类后容量与时延收益基本不变（分类无实际贡献）"
+    ],
+    "limitations": [
+      "无真实CXL硬件时以共享内存或远端NUMA模拟，结论外推受限",
+      "负载绑定语音生成chunk分布，其他流式负载需另行重测"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "四要素完整且身份三元组与既有候选和Idea不同（既有身份覆盖KV容量层、跨节点只读态共享、向量检索换页、集群页缓存强一致与Serverless冷启动，均非跨主机流式小对象的发布确认传输通路），但证据仅单一独立性分组（arXiv:2612.13683）无独立复现，结果绑定vLLM-Omni与该CXL内存池、无分项消融、CPU与fabric开销未实测构成未定适用边界，故按Direct单证据惯例列为deferred。",
+  "related_candidate_ids": [
+    "candidate_503d9e1188eb26e79ba1",
+    "candidate_ec5acc9cc6fdab79ab53"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_b5a16cd80bd71089fcca",
+      "issue_date": "2026-12-14",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "四要素完整且身份三元组与既有候选和Idea不同（既有身份覆盖KV容量层、跨节点只读态共享、向量检索换页、集群页缓存强一致与Serverless冷启动，均非跨主机流式小对象的发布确认传输通路），但证据仅单一独立性分组（arXiv:2612.13683）无独立复现，结果绑定vLLM-Omni与该CXL内存池、无分项消融、CPU与fabric开销未实测构成未定适用边界，故按Direct单证据惯例列为deferred。",
+      "evidence_item_ids": [
+        "e6e623ac1c36c1722600be8d"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_310170d9b9d0c089a198",
+  "identity": {
+    "problem_key": "serving_framework_portability_resource_conflict",
+    "mechanism_key": "explicit_logical_time_joint_compilation",
+    "target_key": "llm_serving_engine_throughput"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "LLM服务引擎的调度-执行边界负担可由显式逻辑时间联合编译消除",
+  "problem": "通用服务框架把调度器与执行器分成两套代码，移植到新硬件或新部署时要重复适配并产生资源冲突；宿主调度与状态管理的开销决定峰值算力能否转化为真实吞吐，而这部分代码难以随硬件演进复用。",
+  "hypothesis": "若在算子上引入显式逻辑时间t与按轴状态、由编译器从t静态推导缓冲生命周期与最小同步事件并共生成交互单表宿主运行时与融合kernel，则服务引擎的移植负担可降一个数量级以上，且1P1D等固定延迟部署的decode时延显著优于通用框架；收益集中于host-bound小模型与固定延迟场景，常规场景收益有限。",
+  "mechanism": "算子携带显式逻辑时间t与按轴状态；编译器从t推导缓冲生命周期与最小同步事件；共生成交互单表宿主运行时与设备端融合kernel，从结构上消除调度器与执行器的边界。",
+  "expected_effect": "移植代码量减少23–55倍；host-bound的0.6B场景吞吐达vLLM的1.85倍；2×A100的1P1D下decode p95 TPOT为vLLM的1/7.6；常规场景为0.98–1.22倍。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "a85beeda1501dbca8e10cd1a",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14413v1"
+      ],
+      "reason": "TimelyRT首次把显式逻辑时间作为编译轴统一服务引擎的调度与执行：从t推导缓冲生命周期与最小同步事件并共生成交互单表宿主运行时与融合kernel，移植代码量减少23–55倍，host-bound 0.6B吞吐达vLLM的1.85倍、2×A100 1P1D的decode p95 TPOT为vLLM的1/7.6（1.85倍限于host-bound小模型、常规场景0.98–1.22倍、megakernel对比仅定性）；把『软件栈决定可用算力』的观察落到服务引擎编译器这一层，按problem+mechanism+target单独立项。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "常规场景收益仅0.98–1.22倍，非host-bound负载的收益边界与适用条件未刻画",
+    "megakernel式融合执行的对比仅定性，绝对性能排位未量化",
+    "更大模型、多卡与动态负载（变长请求、抢占、弹性批）下编译器推导的最小同步事件是否仍最小未验证",
+    "23–55倍代码量缩减的统计口径（以哪个引擎为基线、哪些组件计入）未披露，外推到其他服务框架未知"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在一个开源服务引擎的调度分支上按逻辑时间t重构宿主运行时并与原引擎并存，在单卡与2×卡环境跑0.6B–7B模型的1P1D与共驻部署。",
+    "inputs": [
+      "开源服务引擎代码与调度器模块",
+      "0.6B、7B两档模型与真实请求trace",
+      "1P1D、prefill-decode共驻两类部署配置"
+    ],
+    "baselines": [
+      "原服务引擎（vLLM类）",
+      "megakernel式融合执行参考实现"
+    ],
+    "metrics": [
+      "移植改动代码行数与模块数",
+      "decode p95 TPOT与TTFT",
+      "吞吐与同步事件数量",
+      "常规混合负载下的吞吐比"
+    ],
+    "support_criteria": [
+      "移植代码量下降一个数量级以上且1P1D decode p95 TPOT保持明显优势",
+      "常规混合负载吞吐不低于原引擎的0.95倍",
+      "动态负载下编译期推导的同步事件无需运行时回退"
+    ],
+    "reject_criteria": [
+      "动态负载需要运行时回退到通用调度且性能劣于原引擎",
+      "代码量缩减不可复现或以删除功能为代价"
+    ],
+    "limitations": [
+      "首版不含多机部署与训练负载，不能证明对全部服务框架的通用性"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_d3ac703b1e5d791c4c4b",
+      "issue_date": "2026-12-19",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "本期TimelyRT首次给出『显式逻辑时间联合编译』这一服务引擎级机制：调度器与执行器的边界负担（移植代码量、资源冲突）由编译器从逻辑时间静态推导消除，与既有内核生成闭环、SM分区等Idea机制不同，按problem+mechanism+target单独立项；单条证据且常规场景收益仅0.98–1.22倍，保持seed。",
+      "evidence_item_ids": [
+        "a85beeda1501dbca8e10cd1a"
+      ]
+    }
+  ]
+}

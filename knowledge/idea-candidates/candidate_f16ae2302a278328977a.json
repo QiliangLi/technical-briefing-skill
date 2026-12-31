@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_f16ae2302a278328977a",
+  "identity": {
+    "problem_key": "rag_chunk_varying_prefix_cache_miss",
+    "mechanism_key": "fixed_surrogate_context_offline_encoding",
+    "target_key": "rag_serving_nonprefix_chunk_kv_reuse"
+  },
+  "idea_type": "solution_concept",
+  "title": "把块KV离线编码在固定代理上下文后丢弃代理：免训练实现RAG块级位置无关复用",
+  "problem": "RAG里同一文档块常以不同前文出现，精确前缀缓存难以命中；把块孤立编码又因丢失前置上下文引入注意力路由错配，非前缀复用被卡在位置绑定与质量损伤之间。",
+  "hypothesis": "把每个文档块离线编码在固定Wikipedia代理篇章之后（代理构建后丢弃、推理时不出现），块KV按构造与在线出现位置无关，可跨请求直接复用，配合约10%在线重算即可恢复注意力路由质量并显著缩短TTFT。",
+  "mechanism": "离线阶段每块编码在固定代理篇章之后，KV按构造位置无关；代理构建后丢弃、推理时不出现；在线命中后仅重算约10% token。",
+  "target": "RAG服务的块级非前缀KV复用路径（SGLang TTFT优化）。",
+  "expected_effect": "10%重算预算下RULER提升2.1%–7.8%、LongBench提升3.8%–10.5%；SGLang相对全prefill提速3.0×–4.8×。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-25",
+    "rationale": "单条已发布记录同时给出问题（同块异前文使前缀缓存难命中、孤立编码引入注意力路由错配）、可解释机制（固定代理上下文离线编码、构建后丢弃代理）、目标对象（RAG服务块级非前缀KV复用）与可检验效应（RULER/LongBench提升与SGLang 3.0–4.8倍提速）。"
+  },
+  "evidence": [
+    {
+      "item_id": "bb22ed88a9b16424adad19bb",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.32638v1"
+      ],
+      "reason": "该记录同时给出问题（RAG同一文档块常以不同前文出现、前缀缓存难命中，孤立编码引入注意力路由错配）、机制（每块离线编码在固定Wikipedia代理篇章之后、代理构建后丢弃且推理时不出现、在线重算10% token）、目标（RAG服务的块级非前缀KV复用，SGLang落地）与可检验效应（10%重算下RULER升2.1%–7.8%、LongBench升3.8%–10.5%、相对全prefill提速3.0×–4.8×）。",
+      "independence_group": "arxiv:2612.32638"
+    }
+  ],
+  "evidence_item_ids": [
+    "bb22ed88a9b16424adad19bb"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.32638v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.32638"
+  ],
+  "unknowns": [
+    "LongBench 12任务上8B均值低于ProphetKV，相对近似复用基线的适用边界未定",
+    "TTFT不含CPU→GPU传输且缓存常驻GPU，主机分层或卸载场景下的收益与口径未验证",
+    "1024个代理使每块编码时间增至1.12–1.20倍，离线构建成本随代理数量的定标未给出",
+    "单一预印本无独立工作线佐证；固定代理锚定相对SemPIC式学习编译与re-rotation复用的质量与开销对比未建立",
+    "代理锚定编码在推理模型低重算设定下是否复现已发表位置无关方法的准确率退化未验证"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在内部RAG服务的块级KV复用路径上实现固定代理上下文离线编码与10%在线重算，与全量prefill及精确前缀缓存对照。",
+    "inputs": [
+      "内部RAG文档集与检索负载",
+      "固定代理篇章库（含1024档构建成本对照）",
+      "块级KV复用引擎（SGLang或等价服务栈）"
+    ],
+    "baselines": [
+      "全量prefill",
+      "精确前缀缓存",
+      "孤立编码块复用（无代理锚定）"
+    ],
+    "metrics": [
+      "RULER/LongBench任务分数",
+      "TTFT",
+      "缓存命中率",
+      "每块离线编码时间倍率"
+    ],
+    "support_criteria": [
+      "约10%重算预算下任务分数不低于精确前缀缓存且接近全量prefill",
+      "TTFT显著低于全量prefill且计入CPU→GPU传输口径后收益仍为正"
+    ],
+    "reject_criteria": [
+      "代理锚定编码的质量提升不抵离线构建成本，或计入传输后TTFT收益消失",
+      "内部负载上命中率与质量提升不复现"
+    ],
+    "limitations": [
+      "原始证据限单一预印本，LongBench 8B均值低于ProphetKV",
+      "原始TTFT口径不含CPU→GPU传输、缓存常驻GPU"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "四要素完整且机制身份不同义：idea_3957174660eb8129b82b立段级复用加重算区间、仅把本触发项作为替代形态证据吸收，candidate_e224444277282cc28aed立学习式位置无关编译，本候选立固定代理上下文离线编码的免训练构建路径；但仅arxiv:2612.32638单一独立来源组支持，且LongBench 8B均值低于ProphetKV、TTFT不含传输、构建成本随代理数定标未给出，缺独立支持记deferred。",
+  "related_candidate_ids": [
+    "candidate_e224444277282cc28aed",
+    "candidate_3ae7958e0fa1439aff2a"
+  ],
+  "related_idea_ids": [
+    "idea_3957174660eb8129b82b"
+  ],
+  "first_seen_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_df314e995bc05465250a",
+      "issue_date": "2026-12-25",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "四要素完整且机制身份不同义：idea_3957174660eb8129b82b立段级复用加重算区间、仅把本触发项作为替代形态证据吸收，candidate_e224444277282cc28aed立学习式位置无关编译，本候选立固定代理上下文离线编码的免训练构建路径；但仅arxiv:2612.32638单一独立来源组支持，且LongBench 8B均值低于ProphetKV、TTFT不含传输、构建成本随代理数定标未给出，缺独立支持记deferred。",
+      "evidence_item_ids": [
+        "bb22ed88a9b16424adad19bb"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_4baa9e0acf4f5ffdb6ce",
+  "identity": {
+    "problem_key": "smartnic_concurrent_offload_prediction",
+    "mechanism_key": "onchip_resource_contention",
+    "target_key": "dpu_inline_offload"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "静态单组件模型能否预测SmartNIC多服务并发随路卸载的争用退化",
+  "problem": "DPU/SmartNIC随路卸载的放置决策与性能评估依赖单组件standalone基准与静态模型(zram类放置图模型宣称能在实现前点名瓶颈资源),但POMACS 2026在BlueField-3上的系统测量表明并发随路服务共享片上资源产生争用,组合性能系统性偏离单组件预期(anti-replay与包克隆组合吞吐坍缩,加密LineFS与竞争流量共跑最大损失54.9%);静态模型未经多服务并发场景检验,单组件达标不外推组合部署。",
+  "hypothesis": "以单组件standalone画像驱动的静态放置/瓶颈预测模型(如zram的平台图+程序图度量),在两个及以上随路服务并发共跑时能否预测组合吞吐退化与真实瓶颈:若实测组合吞吐落在模型预测常数因子内且预测瓶颈资源先饱和,则模型在并发场景成立;若组合吞吐低于预测的50%、或实际饱和资源是模型未建模的共享单元,则单组件静态模型对并发随路卸载失效。",
+  "mechanism": "并发服务在同一SoC SmartNIC上竞争共享片上资源;zram式模型把程序图(任务与流量占比)映射到平台图(处理区与通道)并以能力、屋顶线、容量三度量给放置打分,将其与并发共跑实测对照,检验争用退化是否超出静态模型的表达力,以及补充共享资源并发占用维度后能否恢复预测力。",
+  "expected_effect": "得到静态单组件模型在并发随路卸载场景的适用边界:若成立,放置决策可继续依赖实现前模型;若失效,组合共存基准应成为随路卸载验收的强制环节,并可反推模型需要补充的争用参数。",
+  "topic_ids": [
+    "dpu_inline"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "6fb9143d16841899ad21b664",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://rboutaba.cs.uwaterloo.ca/Papers/2026/tyler-pomacs26.pdf"
+      ],
+      "reason": "首个BlueField-3系统争用测量:与standalone基线对比并参数扫描归纳四种争用模式,anti-replay单独近乎零开销、与包克隆组合吞吐坍缩,加密LineFS与竞争流量共跑最大损失54.9%,证明并发组合性能系统性偏离单组件预期;边界是单台BlueField-3与DOCA 3.1.0。"
+    },
+    {
+      "item_id": "63648f6aebf2e2bb65637456",
+      "issue_date": "2026-09-30",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.32055v1"
+      ],
+      "reason": "zram提供实现前的放置与瓶颈预测模型(平台图+程序图,能力/屋顶线/容量三度量),其验证以DDoS检测器单应用案例检查为主、无系统性预测精度数字,未覆盖多服务并发争用,正是本假设要检验的缺口。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "四种争用模式对应的具体共享资源(内存带宽/加速器/缓存)归因未在公开摘要中细化;",
+    "争用退化能否用静态共享资源占用参数建模,尚无已发布结果;",
+    "结论仅在单台BlueField-3与DOCA 3.1.0上测得,其他SmartNIC家族仅为架构层面类比;",
+    "服务组合空间大,已测配对有限,结论外推性未知。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单台BlueField-3(DOCA 3.1.x)上取两个可共存的随路服务(如一个包处理/安全类与一个加密存储类),先用zram式平台图对两服务各自建模并预测放置与瓶颈,再分别standalone基准、并发共跑,比较实测组合吞吐/时延与模型预测的偏差。",
+    "inputs": [
+      "两个随路服务的程序图(任务与流量占比)与各自standalone性能画像",
+      "BlueField-3平台图(处理区与通道能力)",
+      "固定负载分布与并发配比扫描",
+      "DOCA 3.1.x环境"
+    ],
+    "baselines": [
+      "各服务standalone吞吐与时延",
+      "zram模型对单服务与组合放置的瓶颈资源与吞吐预测",
+      "隔离场景下各服务的退化对照(对应6fb9143d的isolated结果)"
+    ],
+    "metrics": [
+      "组合与单服务吞吐保持率",
+      "时延分布(p50/p99)",
+      "实际饱和资源与预测瓶颈资源的一致性",
+      "模型预测吞吐与实测吞吐的比值"
+    ],
+    "support_criteria": [
+      "预测的瓶颈资源先饱和且实测组合吞吐落在预测常数因子(如2倍)内",
+      "加入共享资源并发占用参数后预测误差单调下降"
+    ],
+    "reject_criteria": [
+      "组合吞吐低于模型预测的50%",
+      "实际饱和资源是模型未建模的共享单元(瓶颈预测错误)"
+    ],
+    "limitations": [
+      "单卡单一DOCA版本,结论不外推其他SmartNIC;",
+      "仅覆盖有限服务配对,组合空间大;",
+      "争用动态(时序干涉)可能超出静态模型表达力;",
+      "zram本身无系统性预测精度数字,基线较弱。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-09-30",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "idea_event_68a783c126113c194431",
+      "issue_date": "2026-12-14",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "本期BlueField-3争用测量首次给出并发随路卸载偏离单组件预期的系统量化证据,结合zram仅以单应用案例验证的静态预测模型,把'静态单组件模型能否预测多服务并发争用退化'立为可检验假设。",
+      "evidence_item_ids": [
+        "6fb9143d16841899ad21b664",
+        "63648f6aebf2e2bb65637456"
+      ]
+    }
+  ]
+}

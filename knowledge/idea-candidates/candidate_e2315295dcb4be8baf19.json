@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_e2315295dcb4be8baf19",
+  "identity": {
+    "problem_key": "agent_session_host_kv_memory_shortfall",
+    "mechanism_key": "writeback_eviction_gpu_lossless_kv_compression",
+    "target_key": "agent_session_gpu_host_kv_writeback_tier"
+  },
+  "idea_type": "solution_concept",
+  "title": "写回逐出时在GPU端无损压缩KV：agent会话host层容量升1.4倍而复用吞吐偏离不超过3%",
+  "problem": "Agent会话每轮追加工具结果并重发完整历史，host层KV内存不足限制可驻留会话数与复用收益；默认写穿把未压缩KV直接放进host层，进一步放大容量缺口，逐出期间GPU还要等待搬运。",
+  "hypothesis": "若把压缩并入写回逐出策略——逐出时在GPU端用4比特符号加指数的定长码无损压缩KV、定长槽按1.40倍预留，并把解压并发限至多256线程块以免干扰前向——则host层可容纳约1.4倍token，内存受限多会话负载较默认写穿省2至2.9倍内存，而复用场景吞吐与TPOT偏离写回不超过3%。",
+  "mechanism": "写回逐出时在GPU端用4比特符号加指数的定长码压缩KV，按通道类查表均值1.42倍、定长槽按1.40倍预留；解压限至多256线程块以免干扰前向；写回替代写穿成为放置决策，压缩时机与逐出绑定，host层以压缩形态驻留、命中后在GPU端解码。",
+  "target": "agent会话serving的GPU-host两层KV写回路径与host层驻留容量（SGLang栈）",
+  "expected_effect": "8至40会话、18至100 GiB下较默认写穿省2至2.9倍内存；host层可容纳1.4倍token；复用场景吞吐与TPOT偏离写回不超3%；逐出期间GPU空闲时间减51%至75%；加载host层KV比重算便宜约60倍。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-23",
+    "rationale": "单条已发布记录同时给出问题（agent会话每轮追加工具结果并重发历史、host层KV内存不足）、可解释机制（写回逐出时GPU端4比特符号加指数定长码无损压缩、按通道类查表均值1.42倍、定长槽按1.40倍预留、解压限256线程块以内防干扰前向）、目标对象（agent会话GPU-host两层KV写回路径与host层驻留容量）与可检验效应（较写穿省2至2.9倍内存、复用吞吐与TPOT偏离不超3%、逐出期间GPU空闲减51%至75%）。"
+  },
+  "evidence": [
+    {
+      "item_id": "6719bb1c1b4cd2eaf90c2104",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.34404v1"
+      ],
+      "reason": "ZipBack记录完整给出问题（agent会话每轮追加工具结果并重发历史、host层KV内存不足）、机制（写回逐出时GPU端4比特符号加指数定长码无损压缩、按通道类查表均值1.42倍、定长槽按1.40倍预留、解压限256线程块以内防干扰前向）与可检验结果（8至40会话、18至100 GiB下较写穿省2至2.9倍内存、复用吞吐与TPOT偏离写回不超3%、逐出期间GPU空闲减51%至75%）。",
+      "independence_group": "arxiv:2612.34404"
+    }
+  ],
+  "evidence_item_ids": [
+    "6719bb1c1b4cd2eaf90c2104"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.34404v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.34404"
+  ],
+  "unknowns": [
+    "实验仅覆盖单机GPU与host两层，未涉及跨节点或广域传输，向跨域搬运前压缩的外推无数据支持",
+    "SLO的具体时延阈值未给出，解压256线程块上限在其他引擎与硬件上的可移植性未知",
+    "单篇预印本，无独立复现；8至40会话、18至100 GiB之外的规模与负载未刻画",
+    "4比特符号加指数定长码依赖按通道类查表，通道类划分对其他模型架构的适配成本未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在SGLang类serving栈上把host层写回逐出改为GPU端4比特符号加指数定长码压缩（定长槽按1.40倍预留、解压限256线程块以内），扫描并发会话数与host内存预算，对比默认写穿与写回压缩，度量host可容纳token数、复用吞吐、TPOT与逐出期间GPU空闲，并校验解压后KV与原始逐位一致。",
+    "inputs": [
+      "agent会话工具结果追加与历史重发的请求轨迹",
+      "并发会话数档位（8至40附近）",
+      "host内存预算档位（18至100 GiB附近）"
+    ],
+    "baselines": [
+      "默认写穿（不压缩）",
+      "写回放置但不压缩（纯放置消融）",
+      "有损量化写回（压缩率对照）"
+    ],
+    "metrics": [
+      "host层可容纳token数与有效压缩比",
+      "复用场景吞吐与TPOT",
+      "逐出期间GPU空闲时间",
+      "解压后KV与原始的逐位一致性",
+      "端到端TTFT"
+    ],
+    "support_criteria": [
+      "解压后KV与原始逐位一致",
+      "host层可容纳token数较写穿提升约1.4倍，且复用吞吐与TPOT偏离写回不超过3%"
+    ],
+    "reject_criteria": [
+      "解压后KV与原始不一致，或复用吞吐与TPOT偏离显著超过3%"
+    ],
+    "limitations": [
+      "原始证据限于单机GPU与host两层，未涉跨节点或广域传输",
+      "SLO具体时延阈值未给出，干扰上界依赖原实现参数"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应完整，身份区别于既有候选：candidate_a19073a6366a4e6763f4（LoomKV）把压缩做成与放置替换策略正交、免改引擎的通用容量杠杆，本候选把压缩绑定进写回逐出决策并显式约束解压对前向的干扰；candidate_045301052ee5f2b35358以误差预算做有损残差编码，本候选为无损定长码；与冲突清单中同Issue兄弟候选（增量快照加按需取回的沙箱环境状态）机制亦不同。但证据只有单一独立来源组（arxiv:2612.34404），且边界明确限单机GPU与host两层、未涉跨节点或广域传输、SLO时延阈值未给出，按Direct单证据惯例记deferred。",
+  "related_candidate_ids": [
+    "candidate_a19073a6366a4e6763f4",
+    "candidate_045301052ee5f2b35358"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_9c40b9ae19141e4e2a91",
+      "issue_date": "2026-12-23",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "四要素完整、身份区别于正交容量杠杆（LoomKV）与误差预算有损编码等既有分支；但单一独立来源组支持，边界限单机GPU-host两层且未涉跨节点或广域、SLO阈值未给出，按Direct单证据惯例暂缓等待人工晋升。",
+      "evidence_item_ids": [
+        "6719bb1c1b4cd2eaf90c2104"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

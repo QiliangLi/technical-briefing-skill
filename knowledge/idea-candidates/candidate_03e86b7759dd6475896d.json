@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_03e86b7759dd6475896d",
+  "identity": {
+    "problem_key": "long_context_kv_vram_decode_throughput_pressure",
+    "mechanism_key": "two_level_precision_kv_tiered_splice",
+    "target_key": "long_context_kv_gpu_host_tiering"
+  },
+  "idea_type": "solution_concept",
+  "title": "两级精度KV分层压缩长上下文显存：低比特驻GPU自推测起草、残余位驻主机按注意力稀疏拼回高精度",
+  "problem": "长上下文推理的KV缓存同时挤占GPU显存并拖慢解码：单条128K请求的GPU内KV达16.0 GiB，容量直接限制同卡可容纳请求数与解码速度。",
+  "hypothesis": "若把KV按两级精度分层——每key/value仅2或4比特留GPU供同一目标模型自推测解码起草、残余比特卸载到主机内存、验证时只按attention稀疏性为重要条目拼回高精度位——则GPU内KV大幅缩小且精度持平，同卡可容纳更多请求并提升吞吐。",
+  "mechanism": "CacheSplice在同一目标模型上自推测解码：GPU内只驻留每key/value的2或4比特低精度副本供起草，全精度残余比特留在主机内存；验证阶段按attention稀疏性仅为重要条目从主机拼回高精度位，以低比特驻留加选择性高精度拼接同时压显存与保精度。",
+  "target": "单节点GPU加主机内存分层上的长上下文推理KV缓存（同卡自推测解码服务）。",
+  "expected_effect": "单条Llama-3.1-8B的128K请求GPU内KV从16.0缩到2.9 GiB（5.5倍）且精度持平；Qwen3-14B同卡多容纳3至5倍请求；32K至128K峰值吞吐提升1.4至2.1倍。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-31",
+    "rationale": "单条已发布记录同时给出问题（长上下文KV卡住显存与解码速度）、可解释机制（两级精度KV分层：低比特驻GPU起草、残余位卸载主机、验证按注意力稀疏选择拼回高精度）、目标对象（单节点GPU加主机内存的长上下文KV缓存分层）与可检验效应（KV缩5.5倍精度持平、吞吐提升1.4至2.1倍）。"
+  },
+  "evidence": [
+    {
+      "item_id": "e9b25823ab333817d2ba8c45",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.45583v1"
+      ],
+      "reason": "CacheSplice记录完整给出问题（长上下文KV同时卡住显存与解码速度，单条128K请求GPU内KV达16.0 GiB）、机制（每key/value仅2或4比特留GPU供自推测解码起草、残余比特卸载主机内存、验证时按attention稀疏性为重要条目拼回高精度位）与可检验效应（GPU内KV缩至2.9 GiB即5.5倍且精度持平、Qwen3-14B多容纳3至5倍请求、32K至128K峰值吞吐提升1.4至2.1倍）。",
+      "independence_group": "arxiv:2612.45583"
+    }
+  ],
+  "evidence_item_ids": [
+    "e9b25823ab333817d2ba8c45"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.45583v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.45583"
+  ],
+  "unknowns": [
+    "边界为单节点GPU加主机内存分层，不含多机与跨域场景；压缩后可驻留KV规模作为跨域传输量与放置决策输入属参照性外推。",
+    "原文边界自述3.3倍吞吐对应负载未定位，其与32K至128K峰值吞吐1.4至2.1倍的关系不明。",
+    "按attention稀疏性选择拼回条目的判据在多轮Agent负载与工具结果KV上的表现未测。",
+    "2或4比特起草对自推测解码接受率的影响与精度持平的评测范围未详。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单节点GPU加主机内存栈上复现两级精度KV分层（2/4比特驻留起草、残余位卸载主机、验证按attention稀疏拼回高精度），在32K至128K上下文扫描并发负载，度量GPU内KV字节、峰值吞吐与精度。",
+    "inputs": [
+      "Llama-3.1-8B与Qwen3-14B的32K至128K长上下文请求负载",
+      "GPU显存容量点与主机内存分层配置",
+      "注意力稀疏性条目选择器配置"
+    ],
+    "baselines": [
+      "全精度KV不分层",
+      "单级均匀低比特量化KV（无选择性拼回）",
+      "纯KV卸载（无低比特驻留副本）"
+    ],
+    "metrics": [
+      "GPU内KV字节数",
+      "峰值吞吐",
+      "模型精度基准得分",
+      "同卡可容纳请求数与解码速度"
+    ],
+    "support_criteria": [
+      "GPU内KV缩小5倍量级且精度与全精度持平",
+      "32K至128K峰值吞吐高于全精度与纯卸载基线"
+    ],
+    "reject_criteria": [
+      "精度相对全精度明显下降，或峰值吞吐不高于基线"
+    ],
+    "limitations": [
+      "证据限于单节点GPU加主机内存，不含多机与跨域场景",
+      "3.3倍吞吐对应负载未定位，部分吞吐数字适用负载不明"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应完整，但证据只有单一独立来源组（arXiv 2612.45583一篇论文），且边界限于单节点GPU加主机内存、不含多机与跨域场景，部分吞吐数字对应负载未定位，缺独立支持与更广适用边界，记deferred。",
+  "related_candidate_ids": [
+    "candidate_a19073a6366a4e6763f4",
+    "candidate_e2315295dcb4be8baf19",
+    "candidate_e5563020923e9d940d63"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-31",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_21c13fcd6218d81960c1",
+      "issue_date": "2026-12-31",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制与效应完整，但仅单一独立来源组且限于单节点GPU加主机内存分层，缺独立支持与跨机适用边界，暂缓等待人工晋升。",
+      "evidence_item_ids": [
+        "e9b25823ab333817d2ba8c45"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

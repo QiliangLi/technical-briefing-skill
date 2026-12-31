@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_381ec2785dd119ccb844",
+  "identity": {
+    "problem_key": "memory_constrained_agent_serving_eviction_recompute_collapse",
+    "mechanism_key": "expected_value_priced_admission_compaction_eviction_coordination",
+    "target_key": "agent_serving_memory_constrained_cache_control"
+  },
+  "idea_type": "solution_concept",
+  "title": "按预期节省与恢复成本为旧工具结果定价，联动准入、压缩与逐出：内存受限Agent并发会话的逐出重算吞吐崩溃治理",
+  "problem": "内存受限的Agent服务里，并发会话一旦超过显存池承载能力，缓存逐出与上下文重算互相放大：旧工具结果被逐出后，会话继续时只能重算丢失前缀，重算又挤占显存，吞吐随并发上升崩溃。现有系统把会话准入、上下文压缩与缓存逐出当作互不感知的独立策略，缺少统一变量回答“这个会话该不该进、这份旧工具结果该压缩还是该逐出”。",
+  "hypothesis": "若按预期上下文节省与恢复成本为旧工具结果定价，并用同一价格变量联动会话准入、压缩计划与逐出决策——压缩只在不使可复用前缀token失效时应用，逐出权衡立即回收显存与压缩持续节省——则内存受限Agent服务可在更高并发下维持吞吐，较并发上限式准入（Concur）提升14–32%。",
+  "mechanism": "三个控制面共享同一预期收益定价：定价按旧工具结果未来引用概率与恢复成本估计压缩带来的持续节省与一次性回收收益，作为统一价值变量；压缩计划加prefix-preserving约束——仅当不使可复用前缀token失效时才应用，保住跨轮前缀复用；准入按预期压缩量决定是否接纳新会话，逐出权衡立即回收显存的一次性收益与压缩持续节省的长期收益。三轴由同一价格变量联动而非各自独立阈值，实现于vLLM。",
+  "target": "内存受限Agent服务引擎（vLLM类）中会话准入、上下文压缩与工具结果/KV缓存逐出的联合控制层",
+  "expected_effect": "五对种子负载上较Concur平均吞吐提升14–32%；模型在环研究累计上下文token减36%，续写分辨率率从72.6%微降至71.7%。已知边界：增益随显存池增大递减，23.6 GiB池仅增3%；GPU replay用固定轨迹，不建模Agent行为变化。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "Direct模式单触发项：该记录同时支撑具体问题（内存受限并发会话的逐出重算吞吐崩溃）、可解释机制（预期收益定价联动准入压缩逐出、prefix-preserving压缩约束）、目标对象（vLLM Agent服务缓存控制层）与可检验效应（较Concur吞吐提升14–32%），四要素齐备故立单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "219de4c7baabc3efa2347d54",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14381v1"
+      ],
+      "reason": "该记录完整给出四要素：问题是内存受限下并发会话引发缓存逐出与上下文重算、吞吐崩溃；机制是按预期节省与恢复成本为旧工具结果定价、压缩只在不失效可复用前缀token时应用、逐出权衡立即回收显存与压缩持续节省、准入压缩逐出联动，实现于vLLM；可检验效应是五对种子上较Concur平均吞吐提升14–32%、累计上下文token减36%，并给出增益随显存池增大递减（23.6 GiB仅3%）的边界。",
+      "independence_group": "arxiv:2612.14381"
+    }
+  ],
+  "evidence_item_ids": [
+    "219de4c7baabc3efa2347d54"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.14381v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.14381"
+  ],
+  "unknowns": [
+    "增益随显存池增大递减（23.6 GiB池仅3%），机制有意义的显存与并发区间未标定",
+    "GPU replay用固定轨迹、不建模Agent行为变化，真实Agent对压缩与逐出的行为反馈下收益未知",
+    "续写分辨率率从72.6%微降至71.7%是否为压缩质量代价的系统性信号、在其它任务分布上是否放大未知",
+    "定价所需的未来引用概率与恢复成本的在线估计误差对准入/压缩/逐出决策的影响未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在vLLM上复现联动控制器：为旧工具结果维护预期节省与恢复成本的定价表，压缩计划加prefix-preserving约束，准入按预期压缩量、逐出按一次性回收与持续节省权衡；用固定Agent种子轨迹回放对比Concur基线，并对三轴做解耦消融。",
+    "inputs": [
+      "固定Agent种子轨迹回放（五对种子负载）",
+      "显存池大小梯度配置（覆盖增益递减边界，含23.6 GiB附近）",
+      "旧工具结果未来引用概率与恢复成本的估计器"
+    ],
+    "baselines": [
+      "Concur并发上限式准入",
+      "无压缩LRU逐出",
+      "准入/压缩/逐出三轴独立阈值（不联动）消融"
+    ],
+    "metrics": [
+      "吞吐（requests/s）",
+      "累计上下文token",
+      "续写分辨率率等任务质量指标",
+      "逐出次数与重算token量"
+    ],
+    "support_criteria": [
+      "中等显存池上较Concur吞吐提升达到14–32%量级且任务质量下降不超过原文量级（约1个百分点）",
+      "增益随显存池增大递减的边界可复现",
+      "解耦消融显示联动收益显著高于三轴独立阈值"
+    ],
+    "reject_criteria": [
+      "吞吐提升不可复现或质量损失显著超过原文量级",
+      "prefix-preserving约束下压缩计划几乎不可应用、联动收益消失",
+      "定价估计误差使联动决策劣于三轴独立阈值"
+    ],
+    "limitations": [
+      "验证依赖固定轨迹回放，不建模Agent行为变化",
+      "定价估计器质量直接影响决策效果",
+      "结论在23.6 GiB等大显存池上可能不显著"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct单证据模式：问题、机制、目标与可检验效应四要素齐备，但仅有单一独立来源组（arxiv:2612.14381），且增益随显存池增大递减、固定轨迹回放不建模Agent行为变化等适用边界未获独立支持，按惯例记deferred。",
+  "related_candidate_ids": [
+    "candidate_2bb19b8ae91662956d18",
+    "candidate_e0ffc54d6c2b7a6195bf"
+  ],
+  "related_idea_ids": [
+    "idea_f50334e3d5c6d81a80c5"
+  ],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_cf571dc8ef3d1bf75dcb",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Direct单证据模式：问题、机制、目标与可检验效应四要素齐备，但仅有单一独立来源组（arxiv:2612.14381），且增益随显存池增大递减、固定轨迹回放不建模Agent行为变化等适用边界未获独立支持，按惯例记deferred。",
+      "evidence_item_ids": [
+        "219de4c7baabc3efa2347d54"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_4f96be15075e7c1d9472",
+  "identity": {
+    "problem_key": "frame_lock_long_session_degradation",
+    "mechanism_key": "turn_boundary_amnesic_reset",
+    "target_key": "agent_tool_call_throughput"
+  },
+  "idea_type": "solution_concept",
+  "title": "检测Frame Lock后在回合边界用零LLM种子重置长会话上下文",
+  "problem": "长会话Agent随回合积累助手散文而减速停摆（Frame Lock）：未重置线程每回合仅32.9次工具调用、21.9%停止率；LLM改写式压缩既贵又可能自诱导活锁，“何时清空”与“保留什么”是两个未被分开处理的问题。",
+  "hypothesis": "可证伪问题：在回合边界检测reduction stop与compaction rut后，直接丢弃助手散文、换入零LLM调用的约1.8k token Carry种子重置上下文，能否在多回合任务上把工具调用吞吐与停止率显著优于不重置与LLM改写压缩基线，且任务完成度不降？",
+  "mechanism": "规则化检测减速信号（reduction stop与compaction rut），触发后按确定性规则重置：丢弃散文、携入1.8k token Carry种子，全程零LLM调用，实现30.4倍状态压缩。",
+  "expected_effect": "工具吞吐从32.9升至51.5–66.1次/回合、停止率从21.9%降至<1.6%，状态压缩30.4倍且零LLM调用；若在编码回路复现，长会话治理应优先“何时清空”而非“如何改写”，compaction rut阈值可直接用作harness监控指标。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "d36efef88fa139d231aac1f0",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.29781v1"
+      ],
+      "reason": "Amnesic Orchestration把长会话失败归因于Frame Lock而非召回损失：回合边界丢弃散文并以1.8k token种子重置后，消融中工具吞吐32.9→51.5–66.1次/回合、停止率21.9%→<1.6%、状态压缩30.4倍且零LLM调用（遥测为观察性统计、结果域限于数学与量化、基线为文献引用非同题复现、未报端到端墙钟）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "遥测为观察性统计且界仅在有限规模成立",
+    "结果域限于数学与量化任务，编码与生产任务未测",
+    "基线为文献引用非同题复现，对比口径存疑",
+    "未报告单次调用时延与端到端墙钟收益",
+    "1.8k种子在长程依赖任务上的信息丢失阈值未知"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在一个多回合长会话harness中实现reduction stop/compaction rut检测与1.8k token种子重置，与不重置和LLM改写压缩两组对比，数学/量化任务之外加入编码任务。",
+    "inputs": [
+      "多回合长会话任务集（数学/量化与编码任务各一部分）",
+      "每回合工具调用数与停止事件日志",
+      "种子内容与被丢弃散文的留存审计"
+    ],
+    "baselines": [
+      "不重置持续追加",
+      "LLM改写式压缩（同预算）"
+    ],
+    "metrics": [
+      "每回合工具调用数",
+      "停止率",
+      "任务完成度与返工率",
+      "状态token与压缩比",
+      "端到端墙钟"
+    ],
+    "support_criteria": [
+      "吞吐与停止率显著优于两组基线且完成度不降",
+      "端到端墙钟收益为正（排除仅统计口径收益）"
+    ],
+    "reject_criteria": [
+      "完成度下降或吞吐增益仅出现在观察性遥测口径",
+      "编码任务上种子信息不足导致返工上升"
+    ],
+    "limitations": [
+      "原证据域限于数学与量化",
+      "检测阈值可能随模型与任务漂移",
+      "文献引用基线未同题复现"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_42a45d4d0be856cd04ea",
+      "issue_date": "2026-12-23",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "Frame Lock归因与零LLM种子重置给出与改写式压缩（followup_scored_selective_retention）不同的机制——决定何时清空而非保留什么，故单独立项。",
+      "evidence_item_ids": [
+        "d36efef88fa139d231aac1f0"
+      ]
+    }
+  ]
+}

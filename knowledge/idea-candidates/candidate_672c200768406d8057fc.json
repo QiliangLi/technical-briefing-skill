@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_672c200768406d8057fc",
+  "identity": {
+    "problem_key": "cross_modal_kv_projection_attention_decay",
+    "mechanism_key": "vision_conditioned_planning_kv_cache",
+    "target_key": "vlm_llm_cross_modal_kv_communication"
+  },
+  "idea_type": "solution_concept",
+  "title": "视觉条件化规划缓存修复跨模态KV投影的注意力衰减",
+  "problem": "VLM向LLM直接投影KV cache时，跨模态注意力衰减会使多模态精度大幅下降，缓存内容质量成为KV传输收益中被忽略的变量。",
+  "hypothesis": "若发送端VLM先在视觉上下文中规划，并把视觉证据写入一个视觉条件化、语言索引的额外KV cache，再经逐层projector映射进接收端前缀，则跨模态注意力衰减可被修复，多模态精度显著回升。",
+  "mechanism": "发送端VLM在视觉上下文中规划并记录视觉证据到额外KV cache；该缓存视觉条件化、语言索引，经逐层projector映射进接收端前缀，替代直接的朴素KV投影。",
+  "target": "VLM至LLM的跨模态KV cache通信与KV传输管线（如vLLM的KV导出注入与prefix cache注入接口）。",
+  "expected_effect": "Qwen3-VL至Qwen3的4B与8B设置五基准平均60.56与60.02，较Naive Projection高7.21与4.82点；评估KV传输收益时宜把缓存内容质量列为控制变量。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-14",
+    "rationale": "单条已发布记录同时给出问题（跨模态KV投影注意力衰减）、可解释机制（视觉条件化规划缓存）、目标对象（VLM至LLM的KV通信管线）与可检验效应（对朴素投影的对照增益）。"
+  },
+  "evidence": [
+    {
+      "item_id": "50cd04a71c96756fa27523e1",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.40679v1"
+      ],
+      "reason": "《Civil-Relay：视觉条件化规划桥接跨模态KV cache通信》给出跨模态KV投影的注意力衰减问题、视觉条件化规划缓存机制与相对Naive Projection的对照增益。",
+      "independence_group": "arxiv:2611.40679"
+    }
+  ],
+  "evidence_item_ids": [
+    "50cd04a71c96756fa27523e1"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.40679v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.40679"
+  ],
+  "unknowns": [
+    "论文未报告planning token数量、KV传输量等开销",
+    "评估仅覆盖准确率与注意力占比，时延与吞吐未知",
+    "机制对模型族与规模的依赖尚未展开"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "复现VLM到LLM的KV导出注入管线，在相同基线下对比朴素KV投影与视觉条件化规划缓存，并补测规划与传输开销。",
+    "inputs": [
+      "VLM与LLM模型对（如Qwen3-VL至Qwen3的4B/8B）",
+      "多模态五基准任务",
+      "vLLM式KV导出注入接口"
+    ],
+    "baselines": [
+      "Naive Projection直接KV投影",
+      "纯文本桥接转写"
+    ],
+    "metrics": [
+      "五基准平均准确率",
+      "接收端跨模态注意力占比",
+      "planning token数量",
+      "KV传输字节与时延吞吐"
+    ],
+    "support_criteria": [
+      "规划缓存相对朴素投影的精度增益可复现",
+      "计入规划与传输开销后端到端收益仍为正"
+    ],
+    "reject_criteria": [
+      "精度增益无法复现或被规划与传输开销抵消",
+      "注意力占比提升不伴随精度提升"
+    ],
+    "limitations": [
+      "原始论文未报告planning token数量、KV传输量或时延吞吐开销",
+      "证据为单一独立来源且限于单一模型族设置"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选，仅有一个独立来源组；且原始论文未报告规划token、KV传输量与时延吞吐开销，适用边界待补，暂缓晋升。",
+  "related_candidate_ids": [
+    "candidate_7d4c5b213d117cba4697"
+  ],
+  "related_idea_ids": [
+    "idea_7d4c5b213d117cba4697"
+  ],
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_672c200768406d8057fc",
+      "issue_date": "2026-12-14",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "单条已发布证据即完整给出问题、机制、目标与可检验效应，但仅一个独立来源组且开销边界未报告，记deferred等待进一步独立支持。",
+      "evidence_item_ids": [
+        "50cd04a71c96756fa27523e1"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

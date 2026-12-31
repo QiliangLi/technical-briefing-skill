@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_84b4c54c964a379f97fe",
+  "identity": {
+    "problem_key": "tiered_kv_blind_prefetch_page_waste",
+    "mechanism_key": "page_lifecycle_ledger_io_admission_coordination",
+    "target_key": "sglang_tiered_kv_cache_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "页生命周期账本治理分层KV盲预取：区分丢弃与提前逐出并协调存储I/O与GPU准入",
+  "problem": "分层KV缓存（GPU加本地盘）里盲预取把字节花在将被丢弃或提前逐出的页上，现有读放大计量不区分“读了从未使用”与“用了却被提前逐出”两类浪费，存储I/O与GPU准入互不感知，TTFT目标达成率受损。",
+  "hypothesis": "若按页生命周期建立字节账本，把每页字节追踪到首次使用或逐出，据此区分两类浪费并联动存储I/O与GPU准入（读将错过时延目标且重算更快时跨rank早停、读挂起时拆小后台写），则可显著减少无效磁盘读与回放传输丢弃并提高TTFT目标达成率。",
+  "mechanism": "账本按读的各阶段追踪每页字节直到首次使用或逐出；据此把浪费分解为读丢弃与提前逐出两类；读将错过时延目标且重算更快时跨rank早停；读挂起时把后台写拆成小块，存储I/O与GPU准入由账本统一协调。",
+  "target": "SGLang式分层KV缓存服务（GPU分层加SATA/NVMe本地盘）的预取、逐出与读准入控制路径",
+  "expected_effect": "Llama 3.1 8B配SATA盘实测：TTFT目标达成率从91.46%升到94.38%，磁盘读量降37.4%，回放传输丢弃降93.6%；其读放大分解把丢弃与提前逐出统一计入，可作为评估跨层跨域KV传输有效性的可复用指标。边界：14B上平均落后最强独立基线Cake-Split 1.56个百分点，评测限于单节点SATA且32B用模拟带宽。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-25",
+    "rationale": "本期direct触发项d8c2a9ef1299fe7e76ce8138（SluiceKV）单条已发布证据直接支持问题、机制、目标与可测效果，按单证据单独立来源组建候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "d8c2a9ef1299fe7e76ce8138",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.39579v1"
+      ],
+      "independence_group": "arxiv:2612.39579",
+      "reason": "SluiceKV给出页生命周期账本的完整机制与实测效果：账本按读阶段追踪字节到首次使用或逐出，区分读丢弃与提前逐出并协调存储I/O与GPU准入，TTFT目标达成率、磁盘读量与回放传输丢弃三项可测指标均改善，直接支撑本候选的机制与预期效果。"
+    }
+  ],
+  "evidence_item_ids": [
+    "d8c2a9ef1299fe7e76ce8138"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.39579v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.39579"
+  ],
+  "unknowns": [
+    "页生命周期账本与早停能否从本地分层存储迁移到跨域/WAN KV传输准入尚未验证",
+    "NVMe、多节点或更高并发下增益是否保持未知，14B上落后Cake-Split 1.56个百分点的原因未解释",
+    "账本自身追踪与统计开销在大上下文下的占比未量化"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在SGLang分层KV（GPU加本地盘）上回放多轮Agent负载，实现简化版页生命周期账本并接通读准入与跨rank早停，复现其读放大分解指标。",
+    "inputs": [
+      "多轮Agent会话回放轨迹",
+      "Llama 3.1 8B与14B权重",
+      "GPU加SATA/NVMe分层存储"
+    ],
+    "baselines": [
+      "SGLang默认盲预取分层缓存",
+      "Cake-Split",
+      "按命中率计费的预取准入"
+    ],
+    "metrics": [
+      "TTFT目标达成率",
+      "磁盘读字节量",
+      "回放传输丢弃率",
+      "读放大分解（读丢弃与提前逐出占比）",
+      "账本自身开销"
+    ],
+    "support_criteria": [
+      "TTFT目标达成率不低于未记账本基线且提升幅度接近报告量级",
+      "磁盘读量与回放传输丢弃显著下降",
+      "14B上不系统性落后Cake-Split"
+    ],
+    "reject_criteria": [
+      "账本开销抵消磁盘读节省",
+      "TTFT目标达成率无改善或恶化",
+      "增益仅存在于SATA单节点且无法迁移"
+    ],
+    "limitations": [
+      "原证据限单节点SATA、32B用模拟带宽",
+      "回放负载不建模Agent行为变化",
+      "建议仅为验证计划，未执行"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "仅一条已发布证据、单一arXiv独立来源组，缺少独立复现支持；原评测限单节点SATA且14B落后Cake-Split，适用边界不完整；发现任务无权接受，故记deferred待补独立证据与边界后再议晋升。",
+  "related_candidate_ids": [
+    "candidate_381ec2785dd119ccb844"
+  ],
+  "related_idea_ids": [
+    "idea_495c494e11aa0cf95cfd"
+  ],
+  "first_seen_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "dec_84b4c54c964a379f97fe_20261225_deferred",
+      "issue_date": "2026-12-25",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发项SluiceKV首次进入候选库，四要素齐备但只有单一独立来源组、适用边界不完整，按direct惯例记deferred。",
+      "evidence_item_ids": [
+        "d8c2a9ef1299fe7e76ce8138"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

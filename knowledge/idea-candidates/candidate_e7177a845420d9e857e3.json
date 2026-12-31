@@ -1,0 +1,165 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_e7177a845420d9e857e3",
+  "identity": {
+    "problem_key": "kv_transfer_cost_model_ignores_calls_and_residency",
+    "mechanism_key": "byte_call_residency_priced_kv_transfer_cost_model",
+    "target_key": "kv_transfer_granularity_placement_scheduler"
+  },
+  "idea_type": "solution_concept",
+  "title": "字节、拷贝调用与驻留三成分计价加解析上下界校准的KV传输调度代价模型",
+  "problem": "KV传输与放置的调度代价模型只按字节计价。测量面与解析面本期同时给出量化边界但都未进入调度器：实测显示KV传输成本由拷贝粒度与内存滞留决定，prefill主导字节而decode主导调用数，Qwen3-235B比DeepSeek-V3少传约33%字节却发起约22倍拷贝、KV峰值滞留占池61.9%；解析面给出检索快过prefill重算的下界与会话多数时间不在prefill的上界等容量-带宽量化边界。调度决策因此缺少同时覆盖字节、调用数与驻留成本的统一计价。",
+  "hypothesis": "若把每次KV移动的代价拆成字节项、拷贝调用项与驻留项三成分计价，并用解析容量-带宽上下界与实测带宽阈值及固定开销校准，作为传输发起与KV跨层放置的统一调度输入，则可在相同带宽与KV容量预算下降低TTFT尾延迟并提高有效KV容量利用率，优于只按字节或只按复用概率的调度基线。",
+  "mechanism": "三成分计价模型：按NCCL trace实测分解把每次KV移动的代价记为字节项（prefill主导字节）、拷贝调用项（decode主导调用数，成本由拷贝粒度决定）与驻留项（KV峰值滞留占池比例）；以IBM容量模型的检索快过重算下界与会话多数时间不在prefill上界、实测带宽阈值B*约2.53GB/s与固定开销T0约0.33秒校准各成分；计价输出作为传输发起时机与KV跨层放置的统一调度输入，压缩执行开销一并计入以免调度收益被执行成本抵消。",
+  "target": "P/D分离与agentic serving中做KV传输发起与跨层放置决策的KV感知调度器。",
+  "expected_effect": "可检验预期：相同带宽与KV容量预算下，三成分计价调度的TTFT p99与KV传输JCT低于只按字节计价的基线；decode侧拷贝调用数与KV峰值滞留占比同步下降；计价分解与实测trace逐项对得上（字节、调用、驻留三成分均可归因）。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-19",
+    "rationale": "本期两条触发证据（分布式推理通信实测与IBM容量模型）分别给出测量面与解析面的量化边界，路线图kv_network_scheduling分支open question明示两者均未进入调度器；联合三条不同issue_date的历史独立记录构成跨issue合成候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "ecf76772a2686d61774887c3",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.27520v1"
+      ],
+      "reason": "测量面证据：Nsight Systems与修改版vLLM实测P/D分离collective字节比8卡聚合少46.2–50.4%，prefill主导字节、decode主导调用数，Qwen3-235B少传约33%字节却发起约22倍拷贝、KV峰值滞留占池61.9%，证明KV传输成本由拷贝粒度与内存滞留决定，给出本候选字节项、调用项与驻留项分解的实测依据。",
+      "independence_group": "arxiv:2612.27520"
+    },
+    {
+      "item_id": "5ceb7c4e237a14b4ab3a163b",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.29155v1"
+      ],
+      "reason": "解析面证据：IBM分析论文按20,000会话、5%驻留、每会话120,000 token建立一阶容量模型，检索快过prefill重算为带宽下界、会话多数时间不在prefill为上界，五种sizing容量需求29.4至503.1 TiB，为本候选计价模型的解析校准面。",
+      "independence_group": "arxiv:2612.29155"
+    },
+    {
+      "item_id": "570220b6b85fafc361c5fde1",
+      "issue_date": "2026-10-18",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.21500v1"
+      ],
+      "reason": "实测切换点证据：远程KV层生产部署中16k提示p99 TTFT从3.96秒升至17.3秒，成本模型给出带宽阈值B*约2.53GB/s与固定开销T0约0.33秒，证明传输计价须同时含带宽项与固定开销项，并提供成分权重的实测校准方法。",
+      "independence_group": "arxiv:2610.21500"
+    },
+    {
+      "item_id": "b364dbfee9cdef960265ab1a",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.16196v1"
+      ],
+      "reason": "放置侧消费证据：BraidKV按每请求加载带宽需求而非复用概率放置KV，mean TTFT较vLLM改善1.1–5.9倍，证明带宽口径能驱动放置决策，是计价输出接入放置调度的可行性与参照上界。",
+      "independence_group": "arxiv:2612.16196"
+    },
+    {
+      "item_id": "7f0b0c6b2aa5f613daa8fe33",
+      "issue_date": "2026-11-06",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.04382v2"
+      ],
+      "reason": "执行成本证据：FastKVComp证明压缩执行过慢会抵消200-Gb/s互连上的通信节省，融合数据路径使JCT降30.2–38.6%，说明计价须计入执行开销项以免调度收益被执行成本抵消。",
+      "independence_group": "arxiv:2611.04382"
+    }
+  ],
+  "evidence_item_ids": [
+    "ecf76772a2686d61774887c3",
+    "5ceb7c4e237a14b4ab3a163b",
+    "570220b6b85fafc361c5fde1",
+    "b364dbfee9cdef960265ab1a",
+    "7f0b0c6b2aa5f613daa8fe33"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.27520v1",
+    "https://arxiv.org/abs/2612.29155v1",
+    "https://arxiv.org/abs/2610.21500v1",
+    "https://arxiv.org/abs/2612.16196v1",
+    "https://arxiv.org/abs/2611.04382v2"
+  ],
+  "independence_groups": [
+    "arxiv:2612.27520",
+    "arxiv:2612.29155",
+    "arxiv:2610.21500",
+    "arxiv:2612.16196",
+    "arxiv:2611.04382"
+  ],
+  "unknowns": [
+    "拷贝调用项与驻留项的计价权重如何跨模型与负载泛化：测量面仅覆盖单节点域内GPU拷贝与两个模型的对比。",
+    "解析面驻留假设（20,000会话、5%驻留、每会话120k token）取自单一公开trace，向其他agentic负载外推未验证。",
+    "跨节点RDMA下字节项与调用项的相对权重是否会翻转：测量面边界明确未测跨节点。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "修改版vLLM测试台复现NCCL trace采集，对两个MoE模型对比聚合与P/D分离的字节、调用数与驻留分解，再把三成分计价接入KV传输发起与跨层放置调度做A/B对照。",
+    "inputs": [
+      "修改版vLLM采集的NCCL trace（字节、原语构成、拷贝粒度、驻留）",
+      "长上下文与agentic负载trace",
+      "IBM容量模型参数（会话数、驻留率、每会话token数）",
+      "节点内GPU互连与跨节点带宽配置"
+    ],
+    "baselines": [
+      "只按字节计价的KV传输调度",
+      "按复用概率放置的KV分层（vLLM默认放置）",
+      "远程KV层带宽阈值成本模型（秩分片存储）",
+      "带宽感知offload调度"
+    ],
+    "metrics": [
+      "KV传输JCT",
+      "TTFT p99",
+      "decode侧拷贝调用数",
+      "KV峰值滞留占池比例",
+      "有效KV容量利用率"
+    ],
+    "support_criteria": [
+      "相同带宽与KV容量预算下TTFT p99与KV传输JCT低于只按字节计价基线",
+      "decode侧拷贝调用数与KV峰值滞留占池比例同步下降",
+      "计价模型给出的传输代价分解与实测trace一致（字节、调用、驻留三项均可归因）"
+    ],
+    "reject_criteria": [
+      "加入调用项与驻留项后各指标不优于只按字节计价基线",
+      "计价权重需逐负载逐模型重标定且无跨负载稳定性"
+    ],
+    "limitations": [
+      "测量面证据限于单节点域内GPU拷贝，跨节点RDMA未测",
+      "解析面证据无原型与端到端实测，覆盖比例与带宽缺口为模型估计",
+      "本计划为建议，尚未执行任何验证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "proposed",
+  "disposition_reason": "Synthesis候选：两条本期触发证据分别提供测量面（字节/调用分解、拷贝粒度、61.9%峰值滞留）与解析面（容量模型与带宽上下界），另有三条不同issue_date的独立来源记录（远程命中-重算切换实测、带宽需求放置、压缩执行成本）支撑计价成分；机制为任一单记录未提出的统一三成分计价进入调度器，与既有带宽供给门控、远程加载-重算阈值、带宽需求分层放置等候选含义不同，记proposed待人工晋升。",
+  "related_candidate_ids": [
+    "candidate_c56cd1e6215a71f3f27f",
+    "candidate_7e5f3d5ed416713cee98",
+    "candidate_e9dd00789b59e039647d"
+  ],
+  "related_idea_ids": [
+    "idea_f7841984fcce6a274881"
+  ],
+  "first_seen_issue": "2026-10-18",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "cand_e7177a845420d9e857e3_20261219_proposed",
+      "issue_date": "2026-12-19",
+      "decision": "proposed",
+      "from_disposition": null,
+      "to_disposition": "proposed",
+      "reason": "新建Synthesis候选：测量面与解析面本期首次同时具备量化边界且均未进入调度器，以五条独立来源证据立字节、调用与驻留三成分计价的统一调度代价模型，多组独立支持且与既有候选含义不同，记proposed。",
+      "evidence_item_ids": [
+        "ecf76772a2686d61774887c3",
+        "5ceb7c4e237a14b4ab3a163b",
+        "570220b6b85fafc361c5fde1",
+        "b364dbfee9cdef960265ab1a",
+        "7f0b0c6b2aa5f613daa8fe33"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

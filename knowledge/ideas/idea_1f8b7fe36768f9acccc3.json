@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_1f8b7fe36768f9acccc3",
+  "identity": {
+    "problem_key": "multi_agent_role_prefix_shift_breaks_exact_reuse",
+    "mechanism_key": "optimistic_draft_with_background_precise_cache",
+    "target_key": "agent_handoff_ttft_near_recompute_accuracy"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "角色前缀移位多代理交接的乐观草稿缓存对齐假设",
+  "problem": "多代理工作流中各角色提示词不同使精确前缀缓存失效，每次交接退化为全量 prefill；现有命中率评估把前缀全同与角色前缀移位负载混在一起，精确复用盲区被平均数掩盖。",
+  "hypothesis": "在角色前缀移位的多代理负载上，精确前缀缓存命中率应显著低于前缀全同负载；若交接时用上一代理缓存乐观草稿 K 个 token、第二条流并发构建新 prompt 精确缓存并在窗口后重放恢复，能否把每次交接 TTFT 压到全量重算的三分之一量级且输出质量与全量重算接近？若质量回归超 2% 或 TTFT 收益不足 20%，则该机制只在角色强重叠的窄负载下有价值。",
+  "mechanism": "交接时复用上一代理 KV 做乐观草稿解码且草稿流高优先级，后台以独立 CUDA 流构建新角色 prompt 的精确缓存，窗口结束后重放恢复精确状态；命中率统计按前缀全同与角色移位分层报告。",
+  "expected_effect": "角色移位交接 TTFT 降至全量重算量级的三分之一（RebaseKV 单卡 batch 1 中位 46ms 对 135ms、2.95 倍提速；Qwen3-8B 2.54 倍），角色探针恢复到 98%，且命中率评估不再被混合负载平均数失真。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "4238f9e8771a68ae2dd0e959",
+      "issue_date": "2026-11-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.05833v1"
+      ],
+      "reason": "滚动 Agent 更新文档窗口使精确前缀缓存失效、复用质量依赖先前请求积累的缓存状态，已证明 agent 负载下精确前缀复用脆弱且重算预算选择影响输出；跨条目推断(inferred)：与角色前缀移位同属『agent 负载打破精确前缀复用前提』的问题面，支撑把交接盲区单独立项验证。"
+    },
+    {
+      "item_id": "93d23c66d5d4f01445c549c0",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.35764v1"
+      ],
+      "reason": "RebaseKV 证明角色前缀移位使精确缓存失效、交接退化为全量 prefill，乐观草稿加后台并发建精确缓存把单次交接 TTFT 中位压到 46ms 对全量重算 135ms（2.95 倍）、Qwen3-8B 提速 2.54 倍、角色探针恢复 98%；边界：仅测 Qwen 两模型与单卡 batch 1，批处理生产负载未验证。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "批处理生产负载与多请求并发下的乐观对齐收益（现有证据为单卡 batch 1）",
+    "同 GPU 草稿缓存与精确缓存并驻的显存峰值代价未披露",
+    "角色重叠度多低时乐观草稿不再省时、退化为纯重算",
+    "非 Qwen 模型与更强推理负载下角色探针/输出一致率是否保持"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单卡 7B-8B 开源模型、双角色（如 coder 与 reviewer）轮换交接的多代理负载，vLLM/SGLang 任一运行时",
+    "inputs": [
+      "GSM8K 类多代理交接轨迹回放",
+      "自有 agent 多角色轨迹",
+      "角色重叠度扫描（前缀完全相同到完全移位）"
+    ],
+    "baselines": [
+      "全量重算（禁用前缀缓存）",
+      "精确前缀缓存直接复用（角色移位下天然低命中）",
+      "RebaseKV 式乐观草稿加后台建精确缓存"
+    ],
+    "metrics": [
+      "每次交接 TTFT 中位与 P95",
+      "前缀全同与角色移位分层命中率",
+      "角色探针/输出一致率",
+      "显存峰值"
+    ],
+    "support_criteria": [
+      "角色移位负载下交接 TTFT ≤ 全量重算 1/2",
+      "输出质量回归 <1%",
+      "分层命中率报告显示移位负载命中率显著低于全同负载"
+    ],
+    "reject_criteria": [
+      "质量回归 ≥2%",
+      "TTFT 收益 <20%",
+      "显存峰值超基线 1.5 倍以上且无 TTFT 收益"
+    ],
+    "limitations": [
+      "未覆盖多机与 PD 分离部署",
+      "草稿窗口长度与重放窗口的调参代价未评估",
+      "现有证据全部为单卡 batch 1"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-11-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_6f81bd22d6759ca9789f",
+      "issue_date": "2026-12-09",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：角色前缀移位使精确前缀缓存失效、交接退化为全量 prefill，乐观草稿加后台精确缓存对齐在单卡 batch 1 下把交接 TTFT 压到全量重算约三分之一，值得在自有 agent 负载验证并把命中率评估按负载形态分层。",
+      "evidence_item_ids": [
+        "4238f9e8771a68ae2dd0e959",
+        "93d23c66d5d4f01445c549c0"
+      ]
+    }
+  ]
+}

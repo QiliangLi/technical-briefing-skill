@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_b27db6db2e24129c59fb",
+  "identity": {
+    "problem_key": "cross_region_kv_transfer_byte_volume_compression_tradeoff",
+    "mechanism_key": "context_query_optimized_lowrank_budget_quantization",
+    "target_key": "cross_region_precompressed_stable_kv_cache"
+  },
+  "idea_type": "solution_concept",
+  "title": "免训练上下文query向量优化的低秩预算量化离线预压稳定KV缓存：20倍压缩把跨域搬运字节降至1/20而质量最多落后2.3分",
+  "problem": "长上下文KV cache是服务瓶颈，跨域搬运时字节量直接决定传输与预取的经济性；深压缩普遍要在压缩率、质量与训练成本间取舍，而长驻会话、可预取前缀这类稳定缓存本有离线预压窗口（分钟级可接受），缺乏免训练且接近无损的深压缩手段。",
+  "hypothesis": "若在源端对稳定KV缓存用免训练的按层低秩表示、跨层预算分配与逐维量化（以上下文query向量做层内优化）离线预压20倍再跨域搬运压缩后的缓存，则搬运字节降至约1/20而质量最多落后全量约2.3分，跨域传输与预取的字节预算显著放宽；RAPID++再加8步免训练数据的梯度精调可进一步收窄差距。",
+  "mechanism": "按层低秩表示、跨层压缩预算分配与逐维量化，压缩时以上下文query向量做层内优化；RAPID++再加8步无需训练数据的梯度精调，全程仅读上下文与各层注意力投影。压缩离线按上下文完成（64K上下文在H200上约2.5至6分钟），无在线流式，故适配预压缩的稳定缓存而非热跨区传输。",
+  "target": "源端离线预压缩、跨域搬运的稳定KV缓存（长驻会话缓存与跨区预取前缀）。",
+  "expected_effect": "20倍压缩下单张H100并发64个51K至59K上下文，每秒生成token达最大全量批的5.4至6.2倍；10倍与20倍压缩质量最多落后全量1.1至2.3分；跨域搬运字节降至约1/20，预压耗时64K上下文约2.5至6分钟（H200）。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-23",
+    "rationale": "单条已发布记录同时给出问题（KV cache服务与搬运瓶颈）、可解释机制（按层低秩+跨层预算分配+逐维量化、上下文query向量层内优化、免训练）、目标对象（长上下文KV缓存）与可检验效应（20倍压缩质量最多落后2.3分、吞吐5.4至6.2倍），且project_relevance明示其跨域搬运意义与预压缩稳定缓存而非热传输的边界。"
+  },
+  "evidence": [
+    {
+      "item_id": "97bdcf1025ebb8529ef86c72",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.32443v1"
+      ],
+      "reason": "《RAPID》给出免训练压缩机制（按层低秩、跨层预算分配、逐维量化、上下文query向量层内优化）与20倍压缩近无损的可检验效应（质量最多落后1.1至2.3分、单H100并发64个51K至59K上下文、吞吐5.4至6.2倍），并明示离线分钟级压缩适配预压缩稳定缓存而非热跨区传输的边界。",
+      "independence_group": "arxiv:2612.32443"
+    }
+  ],
+  "evidence_item_ids": [
+    "97bdcf1025ebb8529ef86c72"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.32443v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.32443"
+  ],
+  "unknowns": [
+    "压缩后的KV能否被接收端注意力直接读取还是解码前需重建（解码核为研究原型，未集成vLLM/SGLang）",
+    "分钟级离线压缩把适用边界限于稳定缓存，跨域负载中稳定缓存占比与可摊销性未知",
+    "质量最多落后1.1至2.3分在论文自选基准测得，agent长程任务上的退化未知",
+    "低秩基与量化参数绑定具体模型权重，跨模型/跨版本接收端的可移植性未知",
+    "更长上下文（大于64K）与多轮增量追加下20倍点位的误差累积未知"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在单卡H100/H200级环境复现RAPID式免训练压缩，对64K上下文KV做10倍与20倍压缩测质量与解码吞吐；用受控WAN仿真链路按压缩后字节计跨域传输成本，对比源端预压缩搬运、全量搬运与目的地重算。",
+    "inputs": [
+      "长上下文问答与检索基准（RULER/LongBench子集）",
+      "51K至64K上下文的会话KV缓存",
+      "跨域链路带宽与时延参数"
+    ],
+    "baselines": [
+      "全量KV不压缩原样搬运",
+      "H2O式逐出压缩",
+      "KIVI式低比特量化",
+      "目的地重算prefill"
+    ],
+    "metrics": [
+      "压缩比与质量分差",
+      "跨域传输字节",
+      "预压耗时",
+      "解码吞吐",
+      "TTFT",
+      "跨域预取准入收益"
+    ],
+    "support_criteria": [
+      "20倍压缩质量差不超过约2.3分且接收端读取或重建开销可控，预压缩搬运在质量-字节预算上优于全量搬运与重算"
+    ],
+    "reject_criteria": [
+      "20倍点位质量差显著大于报告值，或预压加重建总耗时抵消字节收益使端到端劣于重算"
+    ],
+    "limitations": [
+      "单篇论文自报结果，缺独立来源确认",
+      "解码核未集成vLLM/SGLang，跨域读取路径未实测",
+      "压缩离线无流式，热迁移场景不可用"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制与可检验效应完整，但仅单条记录、单一独立来源组（arXiv单篇）支持，缺独立确认；且接收端读取路径（压缩KV直读或重建）与跨域端到端收益未实测、适用边界限于离线预压的稳定缓存，故记deferred待补独立支持。",
+  "related_candidate_ids": [
+    "candidate_726b07dbca622b39bd2a",
+    "candidate_c20150e31dbc8040bdac",
+    "candidate_e5563020923e9d940d63"
+  ],
+  "related_idea_ids": [
+    "idea_9837c70b40bbf300aaec",
+    "idea_ccd7c31638762666a2c6"
+  ],
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_208e223a7d2562bf40a7",
+      "issue_date": "2026-12-23",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制与效应完整但仅单一独立来源组支持，接收端读取路径与跨域端到端收益未实测，适用边界限于离线预压的稳定缓存，待补独立确认。",
+      "evidence_item_ids": [
+        "97bdcf1025ebb8529ef86c72"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

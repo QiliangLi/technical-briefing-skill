@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_004d0974b196c44a7c27",
+  "identity": {
+    "problem_key": "agentic_pipeline_kv_transfer_blindness",
+    "mechanism_key": "criticality_deadline_kv_scheduling",
+    "target_key": "agentic_workflow_makespan"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "agentic流水线的KV传输应由关键性与传输期限驱动网络调度",
+  "problem": "agentic流水线并行展开多分支（工具调用、自检、投机分支），其跨节点KV传输流量对现有网络调度不可见：Loom实测网络时间占工作流makespan的33-41%，flow-fair公平共享让关键路径的KV传输与投机分支传输同队排队，p99尾延迟由非关键流量决定。",
+  "hypothesis": "若每条KV传输流携带关键性估计与传输期限、经带外通道汇总为主机侧传输优先级（关键路径优先、投机分支可抢占、拓扑感知路由），工作流makespan的p99将显著低于flow-fair与coflow基线，且收益主要来自期限感知的KV传输调度（去掉该组件应出现明显回退）；关键性估计质量是收益前提。",
+  "mechanism": "每条流携带关键性估计与KV传输deadline，经带外通道交主机agent汇总为传输优先级，执行关键路径优先、投机分支抢占与拓扑感知路由。",
+  "expected_effect": "agentic工作流p99 makespan显著下降：已发布样本较最强coflow基线降29-36%、较flow-fair降56%/48%（SWE-bench/GAIA），消融去掉deadline感知KV调度p99升19%；网络时间占比高的多分支负载收益最大。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "242ad9de0b2e8dad35fbd2f3",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.15709v1"
+      ],
+      "reason": "Loom在8×H100测试床上实测agentic流水线网络时间占makespan的33-41%且现有调度对此盲目，每流关键性+KV传输期限经带外通道汇总为传输优先级后p99较最强coflow基线降29-36%、较flow-fair降56%/48%（SWE-bench/GAIA），消融去掉deadline感知KV调度p99升19%：直接支持『关键性与传输期限驱动的KV传输网络调度能大幅压低agentic工作流尾延迟』（优化目标是makespan而非TTFT/TPOT、对照仅为网络公平性基线、依赖编排器关键性估计且对抗性DAG可能误导、未报告聚合KV传输量与网络利用率）。"
+    },
+    {
+      "item_id": "5d0c154de2c0013891309372",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.22447v1"
+      ],
+      "reason": "BOLT-KV实测机密KV搬运下前台解码延迟约等于活跃传输剩余时长、与聚合带宽无关，并把搬运拆成按字节上限分别提交的有界分块、保持顺序与完成依赖：4MiB逐出工作点SGLang吞吐比0.785升到0.997、ITL p99从101.4毫秒降到8.0毫秒，vLLM吞吐比0.801升到0.885——以主机-设备尺度实例支持『按传输期限/驻留时长约束KV传输即可保护延迟敏感前台』的机制前提，作者亦指明可迁移到跨节点KVCache传输分块与带宽切片；仅一个H100 NVL平台、对比为CC关联而非因果、无确定性延迟上界、未报TTFT与TPOT。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "关键性估计由编排器给出，估计误差或对抗性DAG下收益缩水与误导的幅度未量化。",
+    "优化口径是工作流makespan而非请求级TTFT/TPOT，转成在线服务口径后收益是否保持未知；未报告聚合KV传输量与网络利用率。",
+    "与TAILROLL类带宽不敏感纯调度及Norn/Contexture/CENT$/TraCT类主机侧、换介质基线无对照，网络侧机制的增量收益未过既有对照门槛。"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "8×GPU量级多卡测试床跑SWE-bench与GAIA类agentic DAG负载，KV传输与中间激活跨节点走RDMA，调度器实现关键性+期限优先级。",
+    "inputs": [
+      "agentic工作流DAG（分支结构、工具调用与投机分支）",
+      "每流KV传输大小、关键性标签与传输期限",
+      "集群拓扑与链路带宽配置"
+    ],
+    "baselines": [
+      "flow-fair公平共享",
+      "coflow调度（已发布最强基线）",
+      "FIFO",
+      "TAILROLL类带宽不敏感纯调度"
+    ],
+    "metrics": [
+      "工作流p99/makespan",
+      "请求级TTFT与TPOT",
+      "聚合KV传输量",
+      "网络利用率"
+    ],
+    "support_criteria": [
+      "p99较最强coflow基线降≥20%",
+      "对带宽不敏感纯调度基线仍有≥10%的p99增量",
+      "去掉期限感知KV调度后p99回退≥10%"
+    ],
+    "reject_criteria": [
+      "对带宽不敏感基线的p99增量<5%",
+      "对抗性DAG或关键性加噪下劣于FIFO或coflow基线"
+    ],
+    "limitations": [
+      "关键性估计依赖编排器、按信任输入处理",
+      "负载限agentic DAG形态",
+      "单租户测试床，无多租户干扰与生产轨迹回放"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-21",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_2c52bad6ca44b6e1f66b",
+      "issue_date": "2026-12-15",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "已发布证据给出明确问题（网络时间占agentic makespan的33-41%且调度盲目）、可检验机制（每流关键性+KV传输期限汇总为传输优先级）与大幅结果（p99较coflow降29-36%、消融回退19%），问题-机制-目标身份成立，据此建立研究假设；当前没有执行原型或实验。",
+      "evidence_item_ids": [
+        "242ad9de0b2e8dad35fbd2f3"
+      ]
+    },
+    {
+      "event_id": "idea_decision_ebf3a69e81ffac481a88",
+      "issue_date": "2026-12-21",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增BOLT-KV的传输驻留时长实测规律与有界分块提交原语：为期限驱动的KV传输调度补充『前台延迟由活跃传输剩余时长而非聚合带宽决定』的机制依据与一个可跨节点迁移的分块原语实例；状态保持observing，该规律与原语在跨节点RDMA与agentic DAG负载下的有效性未验证。",
+      "evidence_item_ids": [
+        "5d0c154de2c0013891309372"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_813fc7b1e997c95290b5",
+  "identity": {
+    "problem_key": "hybrid_moe_single_gpu_prefix_cache_setting_unquantified",
+    "mechanism_key": "prefix_cache_default_on_bounded_noshare_overhead",
+    "target_key": "single_gpu_hybrid_moe_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "混合注意力MoE单卡部署默认开启前缀缓存：共享前缀2.5倍吞吐、无共享近零开销的部署基线假设",
+  "problem": "混合线性/稀疏注意力MoE的单卡部署此前缺少公开数字，前缀缓存该不该开、收益量级与无共享时的代价都没有可引用的部署级口径，配置决策缺乏依据。",
+  "hypothesis": "对单卡部署的混合线性/稀疏注意力MoE，共享前缀负载下开启前缀缓存是影响最大的单一设置（c=64吞吐2.5倍、TTFT中位1265降至370ms），无共享前缀时吞吐变化不超过1%，因此可安全默认开启；真实多轮流量下收益随前缀命中率折减，命中率是主导变量。",
+  "mechanism": "前缀缓存把每请求重复的共享前缀prefill换成缓存命中复用；混合架构的复用依赖循环状态检查点、命中边界须状态就绪；无共享前缀时仅保留近零额外开销，构成默认开启的安全边界。",
+  "target": "单张H100 NVL上vLLM服务的Qwen4-35B-A3B（混合线性/稀疏注意力MoE）的前缀缓存设置。",
+  "expected_effect": "每请求共享同一8192-token前缀的合成负载、c=64并发下吞吐800升至1987 tok/s（2.5倍）、TTFT中位1265降至370ms；无共享前缀负载吞吐变化不超过1%。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-15",
+    "rationale": "单条已发布记录同时给出问题（混合MoE单卡部署缺公开数字、前缀缓存设置收益与代价未知）、可解释机制（共享前缀KV命中复用、混合架构依赖状态检查点、无共享时近零开销）、目标对象（单卡H100 vLLM服务的Qwen4-35B-A3B前缀缓存设置）与可检验效应（2.5倍吞吐、TTFT中位1265降至370ms、无共享不超过1%），支持成立单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "11364f58b1ba9e7693bb3379",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.17856v1"
+      ],
+      "reason": "该记录给出混合线性/稀疏注意力MoE单卡H100部署的逐项消融实测：共享前缀负载下开启前缀缓存是影响最大的单一设置（c=64吞吐800升至1987 tok/s即2.5倍、TTFT中位1265降至370ms），无共享前缀时吞吐变化不超过1%，并给出边界——不报命中率、共享度由负载构造定义为100%、前缀缓存实验仅vLLM单一合成负载。",
+      "independence_group": "arxiv:2612.17856"
+    }
+  ],
+  "evidence_item_ids": [
+    "11364f58b1ba9e7693bb3379"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.17856v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.17856"
+  ],
+  "unknowns": [
+    "论文不报命中率，共享程度由负载构造定义为100%，数字是共享前缀负载的上界口径",
+    "真实多轮流量下的前缀命中率及其对收益的折减关系未测",
+    "前缀缓存实验仅vLLM单一引擎、单一合成负载，其他引擎与负载形态未覆盖",
+    "混合架构检查点对齐复用在并发与连续批处理下的行为未展开"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单卡GPU上vLLM服务Qwen4-35B-A3B，对比开启/关闭前缀缓存，在合成共享前缀负载与真实多轮负载下分别测量。",
+    "inputs": [
+      "每请求共享8192-token前缀的合成负载",
+      "真实多轮会话负载（含命中率分布统计）",
+      "c=64及其他并发档位"
+    ],
+    "baselines": [
+      "关闭前缀缓存的全量prefill",
+      "无共享前缀负载下的同配置运行"
+    ],
+    "metrics": [
+      "吞吐tok/s",
+      "TTFT中位与P95",
+      "前缀命中率",
+      "无共享前缀时吞吐变化百分比"
+    ],
+    "support_criteria": [
+      "共享前缀负载下开启前缀缓存吞吐显著上升、TTFT显著下降，量级与2.5倍口径同向",
+      "无共享前缀负载吞吐变化维持在约1%内的近零区间"
+    ],
+    "reject_criteria": [
+      "真实多轮命中率下收益折减到不可用（吞吐增益不足10%且TTFT改善有限）",
+      "无共享前缀时代价明显超出约1%口径"
+    ],
+    "limitations": [
+      "原始数字仅vLLM单一合成负载、共享度按构造100%",
+      "单卡H100 NVL与单模型Qwen4-35B-A3B的部署口径，跨模型与卡型外推未验证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应齐备，且与既有混合架构状态重建路线（压缩状态链、事后精确重放、尾部/后缀重放、状态就绪调度）及KV特性默认化正确性把关候选均不同义：本条是部署级\"默认开启前缀缓存\"的收益量级与近零无共享开销假设。但证据为单一独立来源组，共享度由负载构造定义为100%、不报命中率，真实多轮流量下的收益未知，先观察。",
+  "related_candidate_ids": [
+    "candidate_588ee5d991cddefb2ec2",
+    "candidate_64736eb7c2c176236f6e",
+    "candidate_7706ef7dd120bbd9856f"
+  ],
+  "related_idea_ids": [
+    "idea_791733287c306fe0d68e"
+  ],
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_558a1a36fb144e83948e",
+      "issue_date": "2026-12-15",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可检验效应齐备，且与既有混合架构状态重建路线（压缩状态链、事后精确重放、尾部/后缀重放、状态就绪调度）及KV特性默认化正确性把关候选均不同义：本条是部署级\"默认开启前缀缓存\"的收益量级与近零无共享开销假设。但证据为单一独立来源组，共享度由负载构造定义为100%、不报命中率，真实多轮流量下的收益未知，先观察。",
+      "evidence_item_ids": [
+        "11364f58b1ba9e7693bb3379"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

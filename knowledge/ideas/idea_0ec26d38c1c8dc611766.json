@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_0ec26d38c1c8dc611766",
+  "identity": {
+    "problem_key": "cxl_ssd_write_residency_gap",
+    "mechanism_key": "residency_driven_write_placement",
+    "target_key": "cxl_ssd_filesystem_performance"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "驻留驱动的写放置能否在固件不改的 CXL-SSD 上跨固件与负载稳定兑现写收益并控住写放大与恢复开销",
+  "problem": "CXL-SSD 的写性能取决于写入是否命中盘上 DRAM 缓存：CMM-H 上驻留写中位 706ns、未命中中位 16.7–26.0µs，相差 2–3 个数量级；传统文件系统按顺序性组织写放置、不控制盘上驻留，写时延随盘内缓存驱逐与 GC 波动（Varmail 追加加 fsync 合计 278–1857µs），介质收益穿不穿得过控制器取决于盘内隐式策略。",
+  "hypothesis": "若把文件数据与元数据日志以驻留段为单位作持久写缓冲、后台整段换入换出落盘，并由软件驻留管理器经厂商缓存控制命令显式管理驱逐与预取，则在不改 CXL-SSD 固件的条件下，写密集负载的几何平均吞吐相对最快文件系统基线稳定提升（复现 Filebench 2.6 倍量级），且新增的写放大与崩溃恢复开销可测、不吞掉时延收益。",
+  "mechanism": "驻留段作持久写缓冲：写命中驻留段即留在盘上 DRAM，命中与否由主机显式决策；后台以 2 MB 整段为单位换入换出；软件驻留管理器（Fidi 式）经厂商命令控制段的驱逐与预取，把“哪些写驻留”从盘内隐式策略变成主机可见可控的放置决策。",
+  "expected_effect": "在受测 CMM-H 上 Filebench 几何平均较最快基线提升 2.6 倍，Varmail 追加加 fsync 合计时延从 278–1857µs 降至 95µs；若在其他固件代与负载上复现，CXL-SSD 选型标准应从介质顺序带宽转向软件栈能否调用缓存控制命令。",
+  "topic_ids": [
+    "storage_media"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "f37602ad90cb62749686d53a",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.39618v1"
+      ],
+      "reason": "该记录给出机制与实测结果：固件不改的 CXL-SSD 上驻留驱动写放置使 Filebench 几何平均较最快基线提升 2.6 倍，驻留写 706ns 对未命中中位 16.7–26.0µs，Varmail 追加加 fsync 从 278–1857µs 降至 95µs；边界为并非全面更快、部分读与追加慢于 Ext4/F2FS，自身写放大与恢复开销未见，验证限于受测 CMM-H 固件。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "自身写放大与崩溃恢复开销未披露：驻留段整段换入换出与恢复语义的代价决定净收益是否成立。",
+    "仅验证一台受测 CMM-H 固件；厂商缓存控制命令非标准接口，跨固件代与跨厂商可移植性未知。",
+    "部分读与追加慢于 Ext4/F2FS：驻留策略在写少读多或大顺序 I/O 负载上可能倒退，需负载感知开关。",
+    "与 KV 卸载、O_DIRECT 等绕过主机页缓存路径的负载交互未测。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "一台支持厂商缓存控制命令的 CXL-SSD（CMM-H 或同级）加 Linux 文件系统栈，复刻驻留段写缓冲加软件驻留管理器，跑 Filebench 与追加/fsync 密集负载，另做掉电恢复测试。",
+    "inputs": [
+      "Filebench 负载集（Varmail、fileserver、webserver 等）与追加/fsync 密集微基准",
+      "至少第二个固件代或第二家厂商的 CXL-SSD",
+      "掉电/崩溃注入后的恢复测试",
+      "读为主与大顺序 I/O 负载（检验倒退边界）"
+    ],
+    "baselines": [
+      "Ext4/F2FS 默认放置",
+      "Dusa 论文口径的最快顺序性基线",
+      "O_DIRECT 绕过页缓存的写路径"
+    ],
+    "metrics": [
+      "Filebench 几何平均吞吐",
+      "写时延 p50/p99（µs）",
+      "主机与盘内写放大系数",
+      "崩溃恢复时间与恢复后一致性"
+    ],
+    "support_criteria": [
+      "在第二个独立固件上，写密集负载几何平均较最快基线提升不低于 1.5 倍，且写放大不超过基线 1.2 倍、崩溃恢复时间不超过基线 2 倍。"
+    ],
+    "reject_criteria": [
+      "收益只在受测 CMM-H 固件复现，或写放大与恢复开销吞掉时延收益，或读为主负载出现超过 20% 倒退且无负载感知开关可避免。"
+    ],
+    "limitations": [
+      "厂商缓存控制命令为非标准接口，结论先验限于暴露该命令的 CXL-SSD；原记录未给出写放大与恢复数据，净收益判断依赖补测。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_5888f906cd71214ed967",
+      "issue_date": "2026-12-25",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "已发布证据给出明确问题（CXL-SSD 写时延由驻留命中决定、文件系统按顺序性放置失效）、可检验机制（驻留段持久写缓冲加经厂商命令的软件驻留管理）与量化效果信号（Filebench 几何平均 2.6 倍、Varmail 合计时延降至 95µs）；机制与既有 KV 卸载寿命治理 Idea（寿命感知放置与写入准入）不同，按机制单独立研究假设 Idea；当前没有执行任何仿真或实验。",
+      "evidence_item_ids": [
+        "f37602ad90cb62749686d53a"
+      ]
+    }
+  ]
+}

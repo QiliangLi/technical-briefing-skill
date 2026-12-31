@@ -1,0 +1,98 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_c95b5df1566c884759cd",
+  "identity": {
+    "problem_key": "prefix_cache_capacity_shortfall_repeat_prefill",
+    "mechanism_key": "agent_searched_compress_reconstruct_recipe",
+    "target_key": "prefix_cache_effective_capacity_ttft"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "代理搜索压缩配方扩大前缀缓存有效容量的端到端收益假设",
+  "problem": "前缀缓存容量不足时命中前被驱逐、请求退回重复 prefill：工作集 13.2 倍超卖时命中率跌到 5.6% 对上限 66.7%；单一静态压缩器难以在精度与恢复带宽之间适配负载。",
+  "hypothesis": "在精度与恢复带宽双约束下自动搜索出的『压缩+重建』配方接入引擎前缀缓存路径后，能把容量受限负载的驱逐与重复 prefill 压低并兑现端到端 TTFT/吞吐收益；若压缩后命中率提升不能转化为 TTFT/吞吐改善、或工作集刚超容量收益即断崖，则压缩只能当离线存储手段而非在线容量杠杆。",
+  "mechanism": "候选压缩器只需实现 compress/decompress 两接口，代码代理在精度与恢复带宽双约束下搜索配方空间（已发现跨层 KV 联合低秩投影加残差熵编码等设计），并集成进 SGLang 前缀缓存复用路径。",
+  "expected_effect": "RULER 32K 上 Qwen3.5-9B KV 压缩 291.1×（最强基线 16.0×）约保留 95% 精度、联合压缩 recurrent state 后 222.6×；端到端 TTFT 与吞吐收益未实测，属待验证部分。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "b999b88d35b04358c455b94f",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.03651v1"
+      ],
+      "reason": "AutoCache 证明压缩配方可自动搜索并接入引擎复用路径：RULER 32K 上 Qwen3.5-9B KV 压缩 291.1× 对最强基线 16.0×、约保留 95% 精度，联合压缩 recurrent state 后 222.6×；其边界明示压缩开启后端到端 TTFT 与吞吐未实测、逐项精度数值未披露——正是本假设的核心待验证部分。"
+    },
+    {
+      "item_id": "74cd8d5e1cee4dac7f846449",
+      "issue_date": "2026-09-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.19657v1"
+      ],
+      "reason": "PrefixBench-H100 给出容量-命中率量化关系：工作集在容量内时两运行时命中率约 92%、TTFT 降 5-6.5 倍，13.2 倍超卖时命中率跌到 5.6% 对上限 66.7%，为本假设『容量不足→驱逐→重复 prefill』问题命题提供依据。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "压缩开启后的端到端 TTFT 与吞吐（作者明示未实测）",
+    "工作集超容量后收益断崖出现的容量比阈值",
+    "恢复带宽约束在高并发连续批处理下的表现",
+    "291.1× 的逐项精度数值未披露、跨模型与跨负载稳定性未知",
+    "代理搜索成本与配方跨模型迁移性"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "SGLang 前缀缓存路径集成 AutoCache 搜索出的压缩配方，单个 9B 级模型（如 Qwen3.5-9B）",
+    "inputs": [
+      "工作集/缓存容量比扫描（1×-13×，覆盖 13.2× 超卖点）",
+      "RULER 32K 与多轮对话/检索负载",
+      "压缩率与恢复带宽约束网格"
+    ],
+    "baselines": [
+      "不压缩前缀缓存（容量受限、默认驱逐）",
+      "最强固定压缩基线（16.0× 口径）",
+      "缓存容量扩到工作集内的不压缩上限口径"
+    ],
+    "metrics": [
+      "前缀缓存命中率",
+      "TTFT P50/P95",
+      "吞吐",
+      "精度保留（RULER 口径）",
+      "decompress 恢复带宽与路径开销"
+    ],
+    "support_criteria": [
+      "容量受限负载下命中率提升且 TTFT/吞吐同步改善",
+      "精度保留≥95%",
+      "超容量区间收益平稳、无断崖"
+    ],
+    "reject_criteria": [
+      "命中率提升不转化为端到端 TTFT/吞吐改善",
+      "精度保留<90%",
+      "工作集刚超容量收益即断崖"
+    ],
+    "limitations": [
+      "公开数字止于压缩率与 RULER 精度、无端到端指标",
+      "证据限于单一模型与合成基准",
+      "代理搜索成本与配方跨模型迁移未覆盖"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-09-28",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_10a5417c694caddcacdc",
+      "issue_date": "2026-12-19",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：AutoCache 把压缩配方选择变成精度与恢复带宽双约束下的代理搜索并接入 SGLang 前缀缓存路径（291.1×、约保留 95% 精度），容量-命中率关系有 PrefixBench 量化依据，但端到端 TTFT/吞吐未实测，以可证伪假设立项追踪。",
+      "evidence_item_ids": [
+        "b999b88d35b04358c455b94f",
+        "74cd8d5e1cee4dac7f846449"
+      ]
+    }
+  ]
+}

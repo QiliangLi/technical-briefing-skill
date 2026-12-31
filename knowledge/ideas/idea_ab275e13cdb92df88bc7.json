@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_ab275e13cdb92df88bc7",
+  "identity": {
+    "problem_key": "special_purpose_onchip_memory_single_role",
+    "mechanism_key": "tmem_software_managed_register_extension",
+    "target_key": "blackwell_stencil_kernel_throughput"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "Blackwell TMEM专用存储可复用为软件管理寄存器扩展同时加深时间分块与提高占用率",
+  "problem": "Blackwell的Tensor Memory原为Tensor Core流水线专用存储，CUDA核心无法直接读写；寄存器容量受限使stencil等规则访问负载在『更深时间分块降低HBM流量』与『更高占用率』之间二选一，专用片上存储在单角色锁定下对软件不可用。",
+  "hypothesis": "把TMEM改为寄存器容量的软件管理扩展：非活跃工作集驻留TMEM、寄存器只装活跃集，经tcgen05.ld/st集体传输在两者间成组搬移，能否在不改硬件、不经Tensor Core管线的前提下同时加深时间分块与提高占用率，并把收益从stencil推广到其他寄存器受限的规则访问负载？",
+  "mechanism": "活跃/非活跃工作集分区：非活跃状态驻留TMEM、寄存器只装活跃工作集；用tcgen05.ld/st集体传输完成TMEM与寄存器间的批量搬移；由内核模板决定分块深度与占用率的取舍点。",
+  "expected_effect": "GB200上八个stencil中15/16组对比胜过最强SOTA：FP32几何均值2.08倍、FP64 1.53倍（仅FP64 star r4不敌Bricks）；为TMEM在Tensor Core之外的时延带宽特性给出首个实测口径。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "e613c089641aa69823d89440",
+      "issue_date": "2026-12-29",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.33381v1"
+      ],
+      "reason": "给出从机制（非活跃状态驻留TMEM加tcgen05.ld/st集体传输）到GB200实测（八个stencil 15/16组胜最强SOTA、FP32几何均值2.08倍、FP64 1.53倍、仅FP64 star r4不敌Bricks）的完整链条；是该Idea的首条与直接支持证据（限于数据中心GPU的stencil吞吐、未测功耗能效与训练推理负载、FP32配置在B300搜索后复测）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "TMEM复用与Tensor Core并发使用时的冲突、抢占与带宽共享行为未刻画，混合负载（GEMM加epilogue）下是否互益未知",
+    "功耗与能效未测：时间分块加深后数据搬移能耗可能上升",
+    "收益仅证于stencil，向训练/推理负载或其他寄存器受限规则访问负载的泛化未测",
+    "FP32配置在B300搜索后复测，收益跨Blackwell型号的稳定性未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在GB200或B200上以CUDA加CUTLASS tcgen05接口复现RECEM式TMEM寄存器扩展模板，先跑八个stencil再选一至两个寄存器受限非stencil内核（如注意力epilogue）。",
+    "inputs": [
+      "GB200/B200测试机与CUDA工具链",
+      "八个stencil内核与最强SOTA对照实现",
+      "一至两个寄存器受限非stencil内核",
+      "ncu占用率与寄存器溢出计数"
+    ],
+    "baselines": [
+      "最强SOTA stencil内核（含Bricks）",
+      "不使用TMEM的高占用率朴素分块基线",
+      "寄存器溢出到local memory的基线"
+    ],
+    "metrics": [
+      "内核吞吐（FP32/FP64）",
+      "占用率与寄存器溢出次数",
+      "时间分块深度与HBM流量",
+      "每格点能耗（有条件时）"
+    ],
+    "support_criteria": [
+      "FP32/FP64几何均值收益在复现中保持",
+      "至少一个非stencil寄存器受限内核获益不低于10%且无Tensor Core并发回退"
+    ],
+    "reject_criteria": [
+      "非stencil负载无收益或因TMEM与Tensor Core争用导致性能回退",
+      "收益无法跨Blackwell型号复现"
+    ],
+    "limitations": [
+      "验证限于数据中心GPU，不含功耗约束下的结论",
+      "TMEM容量与Blackwell代际绑定，不可移植到其他架构"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-29",
+  "last_updated_issue": "2026-12-29",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_98fc6e614213ec878ec4",
+      "issue_date": "2026-12-29",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "首条把Blackwell TMEM从Tensor Core专用改为软件管理寄存器扩展并给出实测收益的已发布证据：GB200八个stencil 15/16组胜最强SOTA、FP32几何均值2.08倍、FP64 1.53倍；按problem+mechanism+target身份创建为seed，待非stencil负载、功耗与跨型号复现。",
+      "evidence_item_ids": [
+        "e613c089641aa69823d89440"
+      ]
+    }
+  ]
+}

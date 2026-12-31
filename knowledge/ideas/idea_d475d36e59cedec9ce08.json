@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_d475d36e59cedec9ce08",
+  "identity": {
+    "problem_key": "token_channel_context_loss",
+    "mechanism_key": "activation_context_injection",
+    "target_key": "agent_context_token_cost"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "harness-模型信息通道从token扩展到激活：冻结模型下约9倍更少token保持准确率",
+  "problem": "harness与模型间只有token通道，重要信息常被截断或压缩失真：固定前缀截断实测使720次中34%的工具结果被截成坏JSON，而按当前问题优化的文本压缩未必服务后续问题。",
+  "hypothesis": "可证伪问题：用专用编码器把检索结果等harness信息编码成激活上下文，经输入embedding、隐层residual或KV注入写入冻结主模型（只训练编码器），能否在代码Agent的Read/Grep类负载上以约一个数量级更少token保持或提高任务准确率，且计入编码器训练与推理开销后净收益仍为正？",
+  "mechanism": "两阶段训练专用编码器把文本信息转成激活上下文；三种注入方式（输入embedding、隐层residual、KV）写入冻结主模型；与折叠裁剪类文本压缩方法正交可组合。",
+  "expected_effect": "HotpotQA上top 100检索结果经激活写入后准确率58.0%高于文本54.4%，token从12.1k降到1.3k（约9倍）；代码Agent负载上的收益未测。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "88c039b58b0b8402819aa92c",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.15697v1"
+      ],
+      "reason": "Activation Contexts直接实现该机制并实测：HotpotQA top100检索经激活注入准确率58.0%对文本54.4%、token 12.1k降至1.3k，主模型冻结只训练编码器；边界为仅Long Code Arena轨迹压缩涉及代码任务且无Read或Grep指标、各负载需两阶段训练编码器。"
+    },
+    {
+      "item_id": "d090837fb16d1e6c93ad88d5",
+      "issue_date": "2026-11-02",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.36114v1"
+      ],
+      "reason": "固定前缀截断实证token通道的损耗：720次实测中34%的工具结果被截成坏JSON而最大提示仅占窗口5.75%，重新引入该截断使工具调用由53增至68、计算由18增至32而正确率持平——确立token通道截断是真实损耗而非理论担忧，支持绕开文本通道的通道级替代；边界为截断对答案的因果占比仍是开放问题。"
+    },
+    {
+      "item_id": "4954bfea6c564d790fed3cef",
+      "issue_date": "2026-10-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.37725"
+      ],
+      "reason": "Context Language Models给出相邻的通道重设计实例：把上下文镜像为可编辑文件、模型用Bash改写并自动同步服务端，BrowseComp-Plus零样本准确率高11.4%且FLOPs少21.5%，Suffix Cache Reuse再降35%服务端算力；跨记录推断（inferred）：与激活注入同属重设计harness-模型信息边界、支持“通道不止token”的可行性方向，但其机制是模型自管文本上下文而非编码器注入激活；边界为可编辑上下文成为提示注入跨轮持续的新通道且安全性未系统评估。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "代码Agent的Read/Grep负载上无直接指标，HotpotQA式检索问答结论外推未测。",
+    "各负载需两阶段训练编码器，训练与推理开销未计入收益账。",
+    "三种注入方式（embedding/residual/KV）的适用边界与相互比较未给出。",
+    "激活通道是否引入新的注入攻击面、与文本通道混用时的干扰未评估。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在一个代码Agent检索问答负载（SWE-QA式仓库问答或自建Read/Grep任务）上并置文本通道与激活通道两种配置，同一冻结骨干，编码器按原两阶段流程训练一次后冻结。",
+    "inputs": [
+      "仓库检索结果语料与问题集",
+      "冻结骨干模型（开源权重）",
+      "逐任务token与wall-clock计量",
+      "编码器训练开销记录"
+    ],
+    "baselines": [
+      "同信息源文本拼接（不截断）",
+      "同token预算的文本截断/压缩",
+      "折叠裁剪类上下文方法（正交组合对照）"
+    ],
+    "metrics": [
+      "任务准确率（配对检验）",
+      "每任务token消耗",
+      "编码器训练与推理开销（耗时/算力）",
+      "端到端wall-clock"
+    ],
+    "support_criteria": [
+      "同预算或更少token下准确率不低于文本通道且差异显著",
+      "计入编码器开销后每任务总成本低于文本通道"
+    ],
+    "reject_criteria": [
+      "激活通道准确率显著低于文本通道",
+      "计入编码器开销后总成本高于文本通道"
+    ],
+    "limitations": [
+      "AC原文无Read/Grep指标，结论外推需自证",
+      "编码器需逐负载训练，跨仓库泛化未知",
+      "仅小规模检索问答设置复现"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-10-14",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_7e345bedd57c6d64bc9d",
+      "issue_date": "2026-12-15",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "Activation Contexts给出明确可证伪问题（token通道之外是否存在低损信息通道）与机制（编码器三方式注入冻结模型）及实测（58.0%对54.4%、12.1k→1.3k），11-02固定前缀截断确立token通道截断损耗、10-14 Context LM属同向通道重设计；与idea_8aa3d66177596baef1ac（按隐藏后续问题计分的裁剪留存）机制不同、不合并；代码负载无直接指标、编码器开销未计，建立为研究假设，保持seed；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "88c039b58b0b8402819aa92c",
+        "d090837fb16d1e6c93ad88d5",
+        "4954bfea6c564d790fed3cef"
+      ]
+    }
+  ]
+}

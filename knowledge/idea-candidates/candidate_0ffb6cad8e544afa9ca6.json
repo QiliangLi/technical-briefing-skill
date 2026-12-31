@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_0ffb6cad8e544afa9ca6",
+  "identity": {
+    "problem_key": "agent_session_kv_exceeds_hbm_dram_capacity",
+    "mechanism_key": "residency_based_capacity_model_with_bandwidth_bounds",
+    "target_key": "gpu_independent_shared_kv_storage_layer"
+  },
+  "idea_type": "solution_concept",
+  "title": "以驻留比一阶容量模型加带宽上下界为独立于GPU的Agent共享KV存储层定容",
+  "problem": "智能体会话的KV状态可超过整个GPU集群HBM与DRAM的容量，而KV存储目前默认跟随算力扩展：只按驻留会话配置的集群仅覆盖全会话的8%至31%，缺少按全会话总体、独立于加速器容量的定容与带宽依据。",
+  "hypothesis": "把共享KV存储层作为独立于GPU扩展的一等资源，用会话数、驻留比与每会话token数的一阶容量模型定容，并以带宽上下界（检索快于prefill重算为下界、会话多数时间不在prefill为上界）限定KV传输供给，可覆盖按驻留定容漏掉的大部分会话，并使超过可缓存prefill体量对应Amdahl上限的带宽不再改善延迟。",
+  "mechanism": "按20,000会话、5%驻留、每会话120,000 token建立全会话KV状态的一阶容量模型；带宽下界取检索快过prefill重算，上界取会话多数时间不在prefill；共享池化的收益在跨会话间累积，转引数据显示共享KV池命中率可从1.7%升至92.2%。",
+  "target": "面向智能体推理的独立于GPU的共享KV存储层：集群级KV池化基础设施及其定容与带宽配置。",
+  "expected_effect": "五种sizing的容量需求落在29.4至503.1 TiB，覆盖全部会话而非驻留-only的8%至31%；带宽配置对准可缓存prefill体量后，超过Amdahl上限的带宽不再改善延迟，为KV传输与网络调度划出量化边界。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "单条已发布证据（IBM分析论文）同时给出问题（会话KV超集群容量、驻留-only sizing欠覆盖）、机制（一阶容量模型与带宽上下界）与目标对象（独立于GPU的共享KV存储层），构成单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "5ceb7c4e237a14b4ab3a163b",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.29155v1"
+      ],
+      "reason": "该分析论文给出容量模型参数（20,000会话×5%驻留×120,000 token）、驻留-only sizing仅覆盖8%至31%的结果、29.4至503.1 TiB的五种sizing需求、1.7%升至92.2%的共享池命中率转引，以及检索快过prefill重算的带宽下界与Amdahl上限论述，直接支撑候选的问题、机制与预期效果。",
+      "independence_group": "arxiv:2612.29155"
+    }
+  ],
+  "evidence_item_ids": [
+    "5ceb7c4e237a14b4ab3a163b"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.29155v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.29155"
+  ],
+  "unknowns": [
+    "驻留假设（5%）取自单一公开trace，对其他智能体负载分布的普适性未知",
+    "覆盖比例（8%–31%）与约4倍带宽缺口均为一阶模型估计，无原型与端到端实测",
+    "共享池命中率1.7%升至92.2%为转引数据，其负载与配置条件未知",
+    "带宽上下界的翻转点随会话到达强度与prefill占比如何移动未知"
+  ],
+  "validation_plan": {
+    "mode": "data_analysis",
+    "minimal_model": "用公开智能体会话trace回放一阶容量模型：按会话数、驻留比与每会话token数计算所需共享KV层容量与带宽需求，与按驻留-only配置的基线对比。",
+    "inputs": [
+      "公开智能体会话trace（会话数、驻留比例、每会话token长度分布）",
+      "目标集群HBM与DRAM容量配置",
+      "prefill重算带宽与检索带宽实测值"
+    ],
+    "baselines": [
+      "按驻留会话定容的现行配置",
+      "全量会话常驻DRAM-only的上限配置"
+    ],
+    "metrics": [
+      "全会话覆盖率",
+      "所需共享KV层容量（TiB）",
+      "共享KV池命中率",
+      "带宽供给与可缓存prefill体量对应Amdahl上限的差距"
+    ],
+    "support_criteria": [
+      "模型预测的覆盖比例与trace回放结果偏差在可接受范围内（如±20%）",
+      "共享池化配置的命中率显著高于驻留-only基线",
+      "带宽超过Amdahl上限后延迟无进一步改善在回放中复现"
+    ],
+    "reject_criteria": [
+      "模型覆盖比例估计与trace回放偏差过大（如超过50%）",
+      "多种trace下驻留假设系统性不成立导致容量需求估计失效"
+    ],
+    "limitations": [
+      "当前证据为模型估计与转引数据，无原型与端到端实测",
+      "驻留假设取自单一公开trace",
+      "验证为trace回放层面的分析，不替代真实集群实验"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "直接模式下的单证据候选，全部支撑来自单一独立来源组（arxiv:2612.29155）：覆盖比例与约4倍带宽缺口均为模型估计、驻留假设取自单一trace、共享池命中率为转引，缺第二独立来源佐证与适用边界标定，按惯例记deferred，待后续独立证据再行晋升。",
+  "related_candidate_ids": [
+    "candidate_d8fca915e78c6fee3e56",
+    "candidate_8db9a442e207f396e56f"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "dec_5ceb7c4e_20261219_deferred",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建单证据候选：单一独立来源组（arxiv:2612.29155）支撑容量模型与带宽上下界，无第二独立来源与适用边界标定，按直接模式惯例记deferred。",
+      "evidence_item_ids": [
+        "5ceb7c4e237a14b4ab3a163b"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

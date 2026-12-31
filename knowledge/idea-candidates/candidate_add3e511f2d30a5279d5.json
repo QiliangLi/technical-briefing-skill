@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_add3e511f2d30a5279d5",
+  "identity": {
+    "problem_key": "compaction_forced_verbatim_response_reprefill",
+    "mechanism_key": "projection_guided_hidden_state_cache_reconstruction",
+    "target_key": "agent_trajectory_kv_state_reuse"
+  },
+  "idea_type": "solution_concept",
+  "title": "压缩后逐字工具响应的投影引导KV状态重建复用：REPRISE把Agent单trial时延从34.58分钟降到14.90分钟",
+  "problem": "长程Agent轨迹中工具响应约占token的60%–80%；上下文压缩后，逐字重现的重复工具响应被迫整体重新prefill，成为轨迹时延主导项（LinearKV基线单trial 34.58分钟）。",
+  "hypothesis": "沿新旧前缀的平均表示方向对缓存的工具响应隐状态做投影引导，能以少量重算token重建可用KV缓存与混合架构循环状态，使压缩后的逐字响应复用在精度差可忽略的同时大幅压低端到端时延。",
+  "mechanism": "REPRISE把旧轨迹中工具响应对应的隐状态缓存；压缩发生后，沿新旧前缀平均表示方向对缓存隐状态做投影引导，重建KV缓存与混合架构模型的循环状态，只重算少量token即逐字重现工具响应，免去整体重prefill。",
+  "target": "Agent harness与推理服务栈在压缩后复用工具响应的轨迹KV缓存/循环状态重建模块。",
+  "expected_effect": "Agent单trial时延从34.58分钟（LinearKV基线）降至14.90分钟；四个设置与全量重算精度差0.33–1.66%，Qwen3.8-27B精度38.33、Pass@3 57反超全量重算上限。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "Direct模式单触发证据：REPRISE（arXiv:2612.25827）同时给出压缩后逐字工具响应重prefill问题、投影引导隐状态重建机制与端到端时延/精度量化效果，四要素齐备，单证据成立候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "d7e1069a4fdae00e2b3ccbd0",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.25827v1"
+      ],
+      "reason": "触发证据：直接陈述问题（压缩后逐字响应被迫重prefill、占轨迹token六至八成）、机制（投影引导重建KV缓存与混合架构循环状态）与可测效果（trial时延14.90对34.58分钟、精度差0.33–1.66%）。",
+      "independence_group": "arxiv:2612.25827"
+    }
+  ],
+  "evidence_item_ids": [
+    "d7e1069a4fdae00e2b3ccbd0"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.25827v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.25827"
+  ],
+  "unknowns": [
+    "逐字重现假设在真实Agent轨迹中的覆盖率：多大比例的重复工具响应真正逐字相同尚无界",
+    "steering粒度与具体Agent harness强耦合，Pi最优参数迁移到Codex类harness时恶化timeout的机理未定位",
+    "与不同压缩策略（摘要式压缩、截断）组合时隐状态投影的失效模式未刻画",
+    "精度反超全量重算上限的来源（投影正则化效应还是评测方差）未解释"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单机Qwen3.8-27B或等价混合架构模型上复现REPRISE式缓存复用，对同一长程Agent任务集做配对对比",
+    "inputs": [
+      "含重复逐字工具响应的长程Agent轨迹数据集",
+      "压缩触发点标注（新旧前缀边界）",
+      "全量重算与LinearKV基线配置"
+    ],
+    "baselines": [
+      "全量重算上限",
+      "LinearKV基线",
+      "不压缩直通"
+    ],
+    "metrics": [
+      "单trial端到端时延",
+      "与全量重算的任务精度差",
+      "Pass@3",
+      "timeout率"
+    ],
+    "support_criteria": [
+      "各设置与全量重算精度差稳定不劣于2%且时延显著低于基线",
+      "timeout率相对基线不恶化"
+    ],
+    "reject_criteria": [
+      "任一设置精度差超过2%或timeout恶化且无法经参数标定消除",
+      "真实轨迹逐字重现覆盖率过低使复用收益消失"
+    ],
+    "limitations": [
+      "仅适用于逐字重现的响应",
+      "steering粒度与具体Agent实现耦合",
+      "公开结果来自单一论文四个设置，未经独立复现"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "仅单一独立来源组（arXiv:2612.25827一篇），缺少独立复现支持；边界明确记载仅支持逐字重现响应、steering粒度与Agent强耦合、Pi最优参数在Codex上恶化timeout，适用边界未标定，故记deferred待独立验证。",
+  "related_candidate_ids": [
+    "candidate_fb9acc51f933f50a67e7",
+    "candidate_925634cb24d4e9ed7e94"
+  ],
+  "related_idea_ids": [
+    "idea_51a518e0dff7de88d2b5",
+    "idea_d475d36e59cedec9ce08"
+  ],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "evt_add3e511f2d30a5279d5_2026-12-19",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Direct模式单证据新建：机制完整但只有单一独立来源组，且逐字重现与跨harness边界未标定，deferred待独立验证。",
+      "evidence_item_ids": [
+        "d7e1069a4fdae00e2b3ccbd0"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

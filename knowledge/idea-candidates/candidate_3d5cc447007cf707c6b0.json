@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_3d5cc447007cf707c6b0",
+  "identity": {
+    "problem_key": "reserved_fraction_kv_sizing_utilization_loss",
+    "mechanism_key": "post_warmup_measured_free_vram_sizing_larger_default_blocks",
+    "target_key": "vllm_paged_kv_cache_gpu_sizing"
+  },
+  "idea_type": "solution_concept",
+  "title": "vLLM按warmup后实测空闲显存给KV cache sizing并以64为默认块大小：把预留比例估算损耗换成实测余量，H200容量增55%对部分模型TPOT升6–18%的部署权衡",
+  "problem": "分页KVCache引擎按静态显存预留比例估算KV cache容量，预留估算是显存利用率损耗的主因之一：估算偏保守时同硬件可服务的KV token远低于显存实际余量；同时默认块粒度（16）下块表元数据开销与块内碎片的权衡未被默认配置校准。",
+  "hypothesis": "把KV cache sizing从静态预留比例改为warmup后实测空闲显存（显存预留参数默认1.0、显式参数优先），并将默认块大小从16提高到64，可在不改模型与硬件的前提下显著扩大可服务KV token容量，代价集中在部分高并发模型的TPOT上且可用显式参数回收；块64相对块16在块表开销与内碎片之间是更优的默认点。",
+  "mechanism": "warmup完成后按实测空闲显存确定KV池大小，使激活峰值后的真实余量而非人为预留比例决定容量，CUDA与ROCm默认开启可扩展KV cache；默认块大小16改64使每请求块数与块表项按比例减少，以更大分配粒度换更低元数据开销，代价是块内碎片上界随块增大。",
+  "target": "vLLM v0.34.0及同类分页KVCache推理引擎的GPU显存sizing与默认块粒度配置。",
+  "expected_effect": "同硬件可服务KV token容量自报从433k升至672k（MiniMax-M3@H200，约+55%）；部分H200模型并发128时TPOT上升6–18%；若实测sizing成为部署基线，预留估算导致的显存利用率损耗收敛且TPOT回归可被模型清单化预警。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-15",
+    "rationale": "由2026-12-15期kv_management触发项c2806aae54bb531be76b6fd3（vLLM v0.34.0发布说明）单条证据直接立候：实测显存sizing与默认块粒度变更是完整机制假设，但当前仅发布说明一个来源组，无第二独立来源支持。"
+  },
+  "evidence": [
+    {
+      "item_id": "c2806aae54bb531be76b6fd3",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://github.com/vllm-project/vllm/releases/tag/v0.34.0"
+      ],
+      "reason": "vLLM v0.34.0发布说明：KV cache改为按warmup后实测空闲显存sizing、默认块16改64，自报MiniMax-M3@H200 KV缓存433k→672k token、部分H200模型并发128时TPOT上升6–18%，是预留比例损耗与块粒度权衡假设的直接证据。",
+      "independence_group": "github-release:vllm-project/vllm@v0.34.0"
+    }
+  ],
+  "evidence_item_ids": [
+    "c2806aae54bb531be76b6fd3"
+  ],
+  "source_urls": [
+    "https://github.com/vllm-project/vllm/releases/tag/v0.34.0"
+  ],
+  "independence_groups": [
+    "github-release:vllm-project/vllm@v0.34.0"
+  ],
+  "unknowns": [
+    "容量与TPOT数字为发布说明自报，多数缺workload条件，增益量级的普适性未复核。",
+    "TPOT上升6–18%仅披露部分H200模型，触发清单未列，模型结构、序列长度与并发条件未知。",
+    "块64在不同序列长度分布下的内碎片净收益未量化。",
+    "实测sizing在抢占、多实例共享显存或显式参数覆盖场景下的稳健性未知。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单卡H200（或A100）运行vLLM v0.34.0，同一模型分别以默认实测sizing与显式预留比例、块16与块64各起一实例，测量可服务KV容量与延迟分布。",
+    "inputs": [
+      "固定workload集：并发128及并发扫描、长短序列混合分布",
+      "至少一个开源长上下文模型（如MiniMax-M3或等效开源模型）",
+      "vLLM v0.34.0与显式gpu_memory_utilization、块大小覆盖参数"
+    ],
+    "baselines": [
+      "静态预留比例sizing（旧默认）加块16",
+      "显式预留参数与发布默认一致的配置"
+    ],
+    "metrics": [
+      "可服务KV token容量",
+      "块表元数据显存占比",
+      "TPOT P50/P99",
+      "TTFT",
+      "吞吐",
+      "抢占与换入换出次数"
+    ],
+    "support_criteria": [
+      "实测sizing相对静态预留的可服务KV token提升可复现且量级接近自报+55%",
+      "披露触发条件之外场景的TPOT回归不超统计噪声",
+      "块64相对块16的块表开销下降未被内碎片导致的容量损失抵消"
+    ],
+    "reject_criteria": [
+      "TPOT回归超出6–18%自报区间或出现在宽泛的未披露场景",
+      "块64在常见序列分布下因内碎片使有效容量低于块16"
+    ],
+    "limitations": [
+      "发布说明自报数字多数无workload条件，须自建测量",
+      "TPOT上升模型清单未披露，复测覆盖度有限",
+      "结果依赖驱动、固件与vLLM版本，跨版本不可直接迁移"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选，仅一个独立来源组：容量与TPOT数字为vLLM发布说明自报、多数缺workload条件，TPOT回归仅披露部分H200模型且清单未列，缺少独立来源确认实测sizing与块64默认的净收益边界，故暂缓待独立复测。",
+  "related_candidate_ids": [
+    "candidate_d636e61ae696f3bd677f",
+    "candidate_f232d987860feecaa9fb"
+  ],
+  "related_idea_ids": [
+    "idea_b593def0a978f8a8de0e"
+  ],
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_125871b321a79b05f1d4",
+      "issue_date": "2026-12-15",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：单条触发证据（vLLM v0.34.0发布说明）支持问题、机制、目标与可测效果四要素齐备，但性能数字自报且仅单一来源组，无独立支持，记deferred。",
+      "evidence_item_ids": [
+        "c2806aae54bb531be76b6fd3"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

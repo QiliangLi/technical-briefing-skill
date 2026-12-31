@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_9c28b52b7bc1a2014f19",
+  "identity": {
+    "problem_key": "confidential_kv_transfer_decode_interference",
+    "mechanism_key": "bounded_chunked_commit_kv_transfer",
+    "target_key": "confidential_computing_host_kv_transfer_decode"
+  },
+  "idea_type": "solution_concept",
+  "title": "BOLT-KV以有界分块提交压制机密计算KV搬运的解码干扰：前台时延跟随活跃传输驻留而非聚合带宽",
+  "problem": "机密计算下GPU与CPU间的后台KV搬运使vLLM解码吞吐较无搬运降约30%，ITL p99尖峰达101.4毫秒档；现行引擎把受保护搬运当作可整块占用的后台传输，搬运时长直接转嫁为延迟敏感解码的前台停顿，缺少受保护搬运与解码共存的调度机制。",
+  "hypothesis": "若把机密KV搬运拆成按字节上限分别提交的有界分块、去除可避免的流耦合、并保持原有顺序与完成依赖而不改KV生命周期策略，则前台解码延迟只跟随单个活跃分块的剩余时长、与聚合带宽解耦，解码吞吐与ITL p99显著恢复。",
+  "mechanism": "以实测规律（前台延迟约等于活跃传输剩余时长、与聚合带宽无关）为依据，把搬运拆成按字节上限分别提交的分块（4MiB逐出工作点），保持顺序与完成依赖、不改KV生命周期策略；同时去除可避免的流耦合，使受保护搬运与延迟敏感解码共存于同一引擎而不互相霸占。",
+  "target": "机密计算推理serving（vLLM/SGLang类引擎）中GPU与CPU之间的受保护KV搬运路径。",
+  "expected_effect": "4MiB逐出工作点下SGLang吞吐比从0.785升至0.997、ITL p99从101.4毫秒降到8.0毫秒，vLLM吞吐比从0.801升至0.885；分块提交使解码吞吐接近无搬运基线且ITL p99有界，且改善应随带宽变化保持稳健（前台延迟由传输驻留时长而非聚合带宽决定）。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-21",
+    "rationale": "由2026-12-21期单一触发证据（BOLT-KV机密计算KV搬运实测）直接立题：该记录给出问题量化（后台KV搬运使vLLM解码吞吐较无搬运降约30%）、可解释机制（前台延迟约等于活跃传输剩余时长、与聚合带宽无关，据此按字节上限分块提交并去除可避免的流耦合）与可检验效应（SGLang吞吐比0.785升到0.997、ITL p99从101.4毫秒降到8.0毫秒，vLLM吞吐比0.801升到0.885）；分块提交与流耦合去除为证据已报告内容，其边界（单H100 NVL平台、CC关联非因果、无确定性延迟上界、未报TTFT/TPOT）记入unknowns与验证限制。"
+  },
+  "evidence": [
+    {
+      "item_id": "5d0c154de2c0013891309372",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.22447v1"
+      ],
+      "reason": "实测提供问题量化与机制依据：机密计算下GPU与CPU间后台KV搬运使vLLM解码吞吐较无搬运降约30%；实测前台延迟约等于活跃传输剩余时长、与聚合带宽无关，据此BOLT-KV去除可避免的流耦合并把搬运拆成按字节上限分别提交的有界分块、保持顺序与完成依赖、不改KV生命周期策略；4MiB逐出工作点下SGLang吞吐比从0.785升到0.997、ITL p99从101.4毫秒降到8.0毫秒，vLLM吞吐比从0.801升到0.885。边界：仅一个H100 NVL平台与选定负载，对比为CC关联而非因果，无确定性延迟上界，未报告TTFT与TPOT。",
+      "independence_group": "arxiv:2612.22447"
+    }
+  ],
+  "evidence_item_ids": [
+    "5d0c154de2c0013891309372"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.22447v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.22447"
+  ],
+  "unknowns": [
+    "仅一个H100 NVL平台与选定负载，向其他硬件、引擎与负载的泛化未知",
+    "对比为机密计算（CC）关联而非因果，吞吐改善对分块提交机制的归因需对照实验确认",
+    "无确定性前台延迟上界，分块字节上限与最坏情况解码时延的关系未给出",
+    "TTFT与TPOT未报告，对prefill侧及其他延迟分位的影响未知",
+    "project_relevance推断的可迁移性（跨节点KVCache传输分块与带宽切片）未经验证"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单张H100 NVL上vLLM或SGLang开启机密计算、按4MiB逐出工作点产生GPU与CPU间受保护KV搬运，在搬运路径插入有界分块提交层，与整块搬运及无搬运对照运行同一负载",
+    "inputs": [
+      "vLLM/SGLang机密计算推理负载与逐出触发的KV搬运序列（4MiB工作点档）",
+      "有界分块字节上限扫描（含4MiB工作点）",
+      "单H100 NVL平台配置",
+      "吞吐比与ITL p99口径（SGLang 0.785/0.997、vLLM 0.801/0.885档）"
+    ],
+    "baselines": [
+      "无后台KV搬运的解码基线（吞吐比1.0参照）",
+      "未分块的整块后台搬运（吞吐比0.785/0.801参照）"
+    ],
+    "metrics": [
+      "解码吞吐相对无搬运基线的比值",
+      "ITL p99",
+      "TTFT与TPOT（证据未报告，需补测）",
+      "前台延迟与活跃传输剩余时长的一致性"
+    ],
+    "support_criteria": [
+      "分块提交后解码吞吐比接近无搬运基线，复现SGLang 0.785到0.997档改善",
+      "ITL p99从101.4毫秒档降至个位数毫秒档",
+      "前台延迟近似等于活跃传输剩余时长、与聚合带宽弱相关"
+    ],
+    "reject_criteria": [
+      "分块提交开销使吞吐比或ITL p99未相对整块搬运改善",
+      "TTFT或TPOT显著恶化",
+      "改善只在4MiB单一工作点与选定负载出现、字节上限扫描不稳健"
+    ],
+    "limitations": [
+      "证据边界限于一个H100 NVL平台与选定负载，验证结论不外推",
+      "证据的CC关联为相关性而非因果，机制增益需在对照下重新归因",
+      "无确定性延迟上界，TTFT与TPOT在证据中未报告"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应四要素齐备，但只有单一独立来源组（同一arXiv论文），且证据边界声明限于一个H100 NVL平台与选定负载、对比为CC关联而非因果、无确定性延迟上界、未报告TTFT与TPOT；缺独立支持与适用边界标定，按Direct单证据惯例记deferred。",
+  "related_candidate_ids": [
+    "candidate_c53d541bd444e287db2f",
+    "candidate_d0e759dc8b67519bcfab"
+  ],
+  "related_idea_ids": [
+    "idea_004d0974b196c44a7c27",
+    "idea_5d3c423b71e4757fa95e"
+  ],
+  "first_seen_issue": "2026-12-21",
+  "last_updated_issue": "2026-12-21",
+  "decision_log": [
+    {
+      "event_id": "dec_9c28b52b7bc1a2014f19_2026-12-21_deferred",
+      "issue_date": "2026-12-21",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：单一触发证据支持有界分块提交压制机密KV搬运解码干扰的机制与可检验效应，但仅有单一独立来源组且证据边界限制明确，按Direct单证据惯例记deferred。",
+      "evidence_item_ids": [
+        "5d0c154de2c0013891309372"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

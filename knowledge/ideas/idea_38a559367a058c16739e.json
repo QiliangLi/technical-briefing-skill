@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_38a559367a058c16739e",
+  "identity": {
+    "problem_key": "multi_tenant_post_training_base_exclusivity",
+    "mechanism_key": "shared_resident_base_slot_rotation",
+    "target_key": "npu_cluster_post_training_efficiency"
+  },
+  "idea_type": "solution_concept",
+  "title": "共享常驻基座加slot指针轮转承载多租户后训练",
+  "problem": "训练即服务中后训练控制流固化在trainer内且每任务独占一份基座模型与训练状态，多租户的显存与卡数成本随租户数线性增长，国产NPU集群承载大量LoRA后训练作业时资源被独占式部署浪费。",
+  "hypothesis": "若把训练操作本身作为执行单元、把租户adapter与训练状态作为常驻基座上的逻辑资源，slot激活只切换指针不复制权重、每个操作仅一个slot活跃、租户靠轮转共享基座而非混批，能否在不混批、不损失任务效果的前提下显著降低多租户后训练的显存占用与卡数，且代价（更新开销与单租户间隔）可控？",
+  "mechanism": "基座模型与训练运行时常驻显存；租户adapter、优化器状态与数据管线注册为基座上的逻辑资源；slot激活仅切换指针而非复制权重；调度器按租户轮转激活slot、每个训练操作只允许一个slot活跃，从而避免混批引入的梯度干扰与权重复制。",
+  "expected_effect": "共享显存较独立部署省49.8%–75.9%；任务效果与独立trainer持平（GRPO与veRL相当）且步时更快（NPU步时快33.3%）；284B模型服务32卡替代96卡，租户密度成倍提升。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "467ef1c131bd3968e6eb8938",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.07153v1"
+      ],
+      "reason": "《Twinkle用共享常驻基座承载多租户后训练》给出该方案的已发布生产实证：租户adapter与训练状态为常驻基座上的逻辑资源、slot激活只切换指针不复制权重、每操作仅一个slot活跃、租户轮转共享而非混批；共享显存较独立部署省49.8%–75.9%、GRPO效果与veRL相当且NPU步时快33.3%、284B服务32卡替代96卡，已作为招商银行核心训练设施月均支撑超千个作业（共享代价是更新开销最高27.9%、单租户间隔随租户数增长、Ascend与B200未做同配置对标）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "更新开销最高27.9%的构成与可接受范围，其在更大模型或更频更新租户下是否进一步放大",
+    "单租户间隔随租户数增长的服务质量边界与调度公平性未刻画",
+    "Ascend与B200未做同配置对标，跨硬件代际的收益保持率未知",
+    "定价测算依据与Tinker对比细节不在证据内，成本结论无法独立核验"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在单节点多卡NPU（或同规模GPU对照）上实现共享常驻基座加slot轮转调度，承载2至8个LoRA后训练租户的GRPO作业并记录资源与效果。",
+    "inputs": [
+      "开源基座模型与多租户LoRA配置",
+      "GRPO后训练任务与奖励实现",
+      "slot激活与租户轮转调度器"
+    ],
+    "baselines": [
+      "每租户独立部署基座的veRL等标准后训练栈",
+      "混批多租户训练"
+    ],
+    "metrics": [
+      "聚合显存占用与节省率",
+      "每租户步时与吞吐",
+      "GRPO任务效果指标",
+      "租户间等待间隔分布与更新开销占比"
+    ],
+    "support_criteria": [
+      "各租户效果与独立部署差距在训练噪声内且显存节省超过30%",
+      "租户数增加时单租户间隔增长可控、更新开销占比不抵消显存收益"
+    ],
+    "reject_criteria": [
+      "更新开销或等待间隔随租户数放大到抵消显存与卡数收益，或任务效果明显劣化"
+    ],
+    "limitations": [
+      "首版仅覆盖LoRA类轻更新租户，不含全参数后训练、跨节点规模与故障恢复场景"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_f7b8f999d3bf210ab46f",
+      "issue_date": "2026-12-15",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "本期已发布证据给出多租户后训练共享常驻基座方案的生产实证（显存省49.8%–75.9%、284B服务32卡替代96卡、月均超千作业），问题（基座独占浪费）、机制（常驻基座加slot指针轮转）与目标（NPU集群后训练效率）均无既有Idea覆盖，按problem+mechanism+target身份创建为正式Idea并保持observing；Ascend与B200未做同配置对标，跨硬件收益保持率待验证。",
+      "evidence_item_ids": [
+        "467ef1c131bd3968e6eb8938"
+      ]
+    }
+  ]
+}

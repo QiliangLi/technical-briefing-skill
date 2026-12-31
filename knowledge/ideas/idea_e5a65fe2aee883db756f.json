@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_e5a65fe2aee883db756f",
+  "identity": {
+    "problem_key": "long_context_kv_exceeds_gpu_memory",
+    "mechanism_key": "multipole_far_field_approximation_with_hot_lru_pool",
+    "target_key": "single_card_long_context_decode_throughput"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "多极远场近似 KV 虚拟化让单卡解码超长上下文的假设",
+  "problem": "长上下文 KV 随 token 数线性膨胀撞显存墙，128k 级上下文在 32 GB 级单卡显存内无法完整驻留；既有分层把慢介质读取压进关键路径，卸载后受 PCIe 带宽与命中率制约，缺少『大部分 KV 不必读回、就地近似求值』的量化方案。",
+  "hypothesis": "GPU 常驻紧凑多极摘要、对 95–99% 远场叶近似求值、仅 1.3–5.0% 热叶进 GPU LRU 池、原始 KV 零拷贝卸载 CPU 固定内存的虚拟化方案，能否在 32 GB 级单卡解码 128k 上下文且质量与精确注意力几乎持平（ΔPPL 在 0.05 量级）、批量 B≥8 时吞吐达到精确基线数倍？若小批量持续为负收益、或近似质量在逐字/检索类任务上塌陷，则该机制只适合批量长上下文解码而非逐字密集负载。",
+  "mechanism": "多极远场近似在 GPU 上就地近似求值远场叶注意力、不碰主存；紧凑摘要常驻显存、热叶经 LRU 池换入、原始 KV 零拷贝驻留 CPU 固定内存；LRU 池占比须覆盖热叶占比。",
+  "expected_effect": "RTX 5090 以 22.7 GB 解码 Llama-3.1-8B 128k、PPL 12.463 对精确 12.491、LRU 命中 84.6%；H100 B=16 吞吐达自家精确基线 3.62 倍；预期自有长上下文负载在并发 8 路以上获得批量吞吐收益且质量损失可忽略。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "d3b673a3fbdd41b108035da1",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.21735v1"
+      ],
+      "reason": "直接证据：BIRCH 多极远场近似 KV 虚拟化让 95–99% 远场叶不碰主存，RTX 5090 以 22.7 GB 解码 128k、PPL 12.463 对精确 12.491、LRU 命中 84.6%、H100 B=16 吞吐达精确基线 3.62 倍（吞吐基线是自家 Exact 实现未比 vLLM 等系统、GPU↔CPU 两级、小批量 B=4 为负收益）。"
+    },
+    {
+      "item_id": "f1b7bd539ac8b18597813c26",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.35527v1"
+      ],
+      "reason": "同问题摊薄读取路径证据：检索式 KV 卸载在 60K 上下文同步大批次下逐步检索占解码临界路径 68.3%–77.1%、逐请求自适应复用因纠正时机不对齐失效，StrideKV 让批内共享固定步长（默认 s=2）、中间步全批复用 GPU 驻留工作集，对 ShadowKV 同批次提速 34.4%–66.0%、六配置全正、128K RULER 86.05% 最高（s=2 有 0.80/1.44 分精度代价）；跨条目推断(inferred)：与近似求值免读主存（d3b673a3fbdd41b108035da1）确认为显存墙的两条独立路径——『摊薄读』靠批间共享步长、『免读』靠就地近似，且其大批次正收益恰补 BIRCH 小批量 B=4 负收益的空档，大批次场景应同预算对照；按本假设问题域（长上下文 KV 超显存）记录，不据此改变近似求值机制判断。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "近似求值对逐字复制/检索类任务（非 PPL 口径）的质量边界",
+    "小批量（B=4）负收益的切换或分桶策略",
+    "与 vLLM 等系统基线的对比（原证据基线是自家 Exact 实现）",
+    "GPU↔CPU↔SSD 多级扩展与热叶扫描代价",
+    "固定步长摊薄读取（StrideKV 口径）与近似求值在同预算大批次下的质量-吞吐对比及步长-精度权衡"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "32 GB 级单卡＋主机固定内存，Llama-3.1-8B 复现 128k 解码口径",
+    "inputs": [
+      "上下文 32K/64K/128K 与批量 B∈{4,8,16,32}",
+      "LRU 池占比 1%–10% 扫描",
+      "热叶占比自适应开/关对照"
+    ],
+    "baselines": [
+      "自家 Exact 实现（复现）",
+      "vLLM 分层/卸载配置",
+      "显存允许范围内的全量注意力",
+      "批内共享固定步长复用（StrideKV 口径：每 s 步检索一次、中间步全批复用 GPU 驻留工作集）作大批次对照"
+    ],
+    "metrics": [
+      "PPL 与逐字/检索任务分",
+      "吞吐",
+      "LRU 命中率",
+      "主机内存读取量",
+      "峰值显存"
+    ],
+    "support_criteria": [
+      "ΔPPL 不超过 0.05 量级",
+      "B≥8 吞吐不低于精确基线 2 倍",
+      "远场叶主存读取占比不超过 5%"
+    ],
+    "reject_criteria": [
+      "逐字/检索任务得分显著下降",
+      "小批量无改善且大批量收益低于 1.5 倍",
+      "主存读取随上下文超线性增长"
+    ],
+    "limitations": [
+      "原证据吞吐基线为自家 Exact 实现",
+      "仅 GPU↔CPU 两级",
+      "PPL 口径不覆盖逐字任务"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_8d8a2679c4c455c47d4f",
+      "issue_date": "2026-12-17",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：长上下文 KV 显存墙可不经驱逐求解——多极远场近似让 95–99% 的叶免读主存、32 GB 单卡解码 128k 且 PPL 与精确几乎持平，分层放置新增近似求值档位，值得在自有长上下文栈复现质量-池占比边界与批量收益。",
+      "evidence_item_ids": [
+        "d3b673a3fbdd41b108035da1"
+      ]
+    },
+    {
+      "event_id": "idea_decision_9a62972a5f5906081a65",
+      "issue_date": "2026-12-23",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "新增摊薄读取替代路径证据：StrideKV 证实大批次长上下文解码下检索占临界路径 68.3%–77.1%、逐请求自适应复用失效，批内共享固定步长六配置提速 34.4%–66.0%、128K RULER 86.05%，与 BIRCH 近似求值构成『摊薄读 vs 免读』两条路径且批量档位互补（大批次正收益补小批量 B=4 负收益空档），已加入大批次对照基线与对比未知项，状态维持 seed。",
+      "evidence_item_ids": [
+        "f1b7bd539ac8b18597813c26"
+      ]
+    }
+  ]
+}

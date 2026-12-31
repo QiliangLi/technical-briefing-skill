@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_4a40070ffdb1a2b15cd2",
+  "identity": {
+    "problem_key": "wireless_edge_dual_slo_serving",
+    "mechanism_key": "phase_aware_conditional_kv_migration",
+    "target_key": "wireless_edge_genai_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "无线边缘双SLO服务中KV迁移应作为统一相位编排内的条件动作",
+  "problem": "无线边缘生成式AI服务要同时满足TTFT与TPOT两个SLO，请求相位在prefill重与decode重之间摆动、回程带宽与缓存余量受限；KV迁移若与准入、放置、分块prefill各自独立决策，要么错过迁移窗口要么为迁移牺牲前台时延。PAEO显示最高负载下decode-first式编排双SLO达标占比仅47.6%。",
+  "hypothesis": "若把KV迁移做成统一在线编排内的条件动作——仅当迁移成本低于远端访问且目标可容时执行，并与缓存预留准入、积压与缓存感知放置、deadline护栏分块prefill联合决策——双SLO达标占比应显著高于decode-first等静态相位策略，且消融去掉KV迁移应出现明显回退；该增益应随回程带宽收紧而收缩乃至消失（带宽条件边界）。",
+  "mechanism": "在线策略统一决策：按估计输出长度预留缓存的准入、积压与缓存感知放置、deadline护栏下块大小24的分块prefill，加上条件化KV迁移（迁移成本低于远端访问且目标可容才迁KV状态）。",
+  "expected_effect": "双SLO达标占比显著上升且组件边际价值可消融量化：PAEO样本中最高负载双SLO达标占比47.6%升到69.9%、负载0.80时JSS较decode-first高22.3个百分点，去掉KV迁移JSS从64.7%跌至13.9%、去掉相位护栏P99 TPOT升至2.846；迁移只在带宽与移动性充足时划算。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "77d66d17664767c810a1b117",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.06571v1"
+      ],
+      "reason": "PAEO以在线策略统一决策准入、放置、分块prefill与条件化KV迁移，最高负载下双SLO达标占比从47.6%升至69.9%、负载0.80时JSS较decode-first高22.3个百分点；消融去掉KV迁移JSS从64.7%跌至13.9%、去相位护栏P99 TPOT升至2.846，直接支持『条件化KV迁移作为统一编排组件的边际价值可量化且最大』；但全部结论来自两节点离散事件仿真、未经硬件校准，回程带宽受限时优势消失。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "全部结论来自两节点离散事件仿真、未经硬件校准，真实无线信道、移动性与多边缘节点扩展下的增益未验证。",
+    "回程带宽受限时优势消失的具体门限、『迁移成本低于远端访问』成本模型在真实带宽与移动性下的适用范围未量化。",
+    "输出长度估计误差与多租户干扰下统一编排相对独立组件基线的增量、以及网络利用率口径下的收益未验证。"
+  ],
+  "validation_plan": {
+    "mode": "simulation",
+    "minimal_model": "两节点离散事件仿真（边缘执行节点+远端缓存池，回程带宽可扫描），实现统一相位编排器并对各组件逐项消融。",
+    "inputs": [
+      "相位摆动的请求trace（prefill/decode长度分布与到达率）",
+      "回程带宽与时延序列",
+      "KV状态大小、缓存余量与候选迁移目标容量"
+    ],
+    "baselines": [
+      "decode-first静态相位策略",
+      "去掉KV迁移的消融编排",
+      "无条件迁移（总是迁）",
+      "各组件独立决策的解耦基线"
+    ],
+    "metrics": [
+      "TTFT与TPOT双SLO达标占比(JSS)",
+      "P99 TPOT",
+      "迁移次数与迁移字节量",
+      "回程链路利用率"
+    ],
+    "support_criteria": [
+      "条件化KV迁移在中等及以上回程带宽下保持两位数百分点的双SLO达标占比增益",
+      "去掉KV迁移的消融出现大幅回退且回退随带宽收紧收窄"
+    ],
+    "reject_criteria": [
+      "回程带宽收紧后增益不消失（带宽条件边界假设错误）",
+      "统一编排相对各组件独立决策基线无显著增益"
+    ],
+    "limitations": [
+      "仿真不含真实无线信道与移动性",
+      "结果依赖输出长度估计质量",
+      "两节点设定不覆盖多边缘协同"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-21",
+  "last_updated_issue": "2026-12-21",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_520bce1c807bb2f45641",
+      "issue_date": "2026-12-21",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "已发布证据给出明确问题（无线边缘双SLO服务在相位摆动与回程受限下decode-first双SLO达标占比仅47.6%）、可检验机制（统一在线编排下条件化KV迁移：迁移成本低于远端访问且目标可容才迁）与组件级消融结果（去掉KV迁移JSS从64.7%跌至13.9%），问题-机制-目标身份成立，据此建立研究假设；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "77d66d17664767c810a1b117"
+      ]
+    }
+  ]
+}

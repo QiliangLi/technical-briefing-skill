@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_726ec3b97f33c9066c00",
+  "identity": {
+    "problem_key": "greedy_prefix_affinity_hot_rank_kv_exhaustion",
+    "mechanism_key": "footprint_admission_bounded_affinity_rank_placement",
+    "target_key": "pd_disaggregated_decode_rank_scheduling"
+  },
+  "idea_type": "solution_concept",
+  "title": "EvoDP：容量与前缀感知的decode rank联合准入放置，以足迹准入与双rank亲和溢出抑制热rank KV耗尽的尾部时延",
+  "problem": "P/D分离推理服务中，decode实例内的rank调度若按贪婪前缀亲和放置，会把高热度亲和键集中到少数热门rank，耗尽其KV内存并推高尾部时延；rank级放置缺少与KV容量联合的准入约束。",
+  "hypothesis": "在decode实例内把准入与放置联合起来做rank调度：按全冷启动足迹在KV分配前准入、把亲和键至多绑定两个preferred rank、久等轮次超时后溢出到空闲rank，可在保留前缀复用收益的同时约束rank KV占用并压低尾部时延。",
+  "mechanism": "controller在KV分配前按请求的全冷启动足迹做准入，拒绝超出rank容量预算的放置；亲和键至多绑定两个preferred rank以限制热度集中；等待轮次超过阈值后溢出到空闲rank，防止单rank排队锁死。",
+  "target": "P/D分离推理服务中decode实例的rank级调度器（准入与放置联合决策）。",
+  "expected_effect": "生产trace回放中逻辑KV流量较Token基线降45.6%，TTFT p99较SMG降44.6%（该数值为证据记录报告的原型结果，未独立复核）。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "由2026-12-19期tpn专题触发项（EvoDP）直接支撑：该记录同时给出问题、机制、目标与可测效果四要素。"
+  },
+  "evidence": [
+    {
+      "item_id": "4172649cc015d0d86deb61f8",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.26085v1"
+      ],
+      "reason": "该记录完整给出问题（贪婪前缀亲和耗尽热rank KV并推高尾部时延）、机制（全冷启动足迹准入、亲和键至多绑两个preferred rank、久等溢出空闲rank）、目标（decode实例rank调度）与可测效果（逻辑KV流量降45.6%、TTFT p99较SMG降44.6%），是本候选的唯一证据。",
+      "independence_group": "arxiv:2612.26085"
+    }
+  ],
+  "evidence_item_ids": [
+    "4172649cc015d0d86deb61f8"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.26085v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.26085"
+  ],
+  "unknowns": [
+    "原型队头保护存在锁死目标rank的缺陷，解除方案未知。",
+    "仅验证单个16-rank实例与私有trace样本，跨规模与公开负载泛化性未知。",
+    "与上游P/D请求路由叠加后的联合收益边界未知。",
+    "亲和键绑定两个preferred rank的上界取值是否最优未知。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单实例16-rank decode调度仿真器中实现足迹准入+双rank亲和+超时溢出的调度逻辑，回放带前缀亲和键的生产trace。",
+    "inputs": [
+      "含请求到达时间与前缀亲和键的P/D serving生产trace",
+      "rank级KV容量与num_rank配置",
+      "Token基线与SMG调度器实现"
+    ],
+    "baselines": [
+      "Token基线（贪婪前缀亲和放置）",
+      "SMG",
+      "轮转/随机rank放置"
+    ],
+    "metrics": [
+      "逻辑KV流量",
+      "TTFT p99",
+      "rank KV占用峰值与不均衡度",
+      "亲和键等待轮次分布",
+      "目标rank锁死事件数"
+    ],
+    "support_criteria": [
+      "前缀偏斜负载下逻辑KV流量相对Token基线明显下降，方向与45.6%一致",
+      "TTFT p99相对SMG下降",
+      "无未解除的rank锁死事件，溢出超时正常生效"
+    ],
+    "reject_criteria": [
+      "热rank KV占用峰值未下降",
+      "TTFT p99劣于任一基线",
+      "溢出导致逻辑KV流量上升或前缀复用收益丧失"
+    ],
+    "limitations": [
+      "证据仅覆盖单16-rank实例与私有trace样本",
+      "原型队头保护锁死缺陷在复现时需显式建模",
+      "未测与上游P/D路由叠加的联合效果"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单触发项、单一独立来源组（仅一篇arXiv来源）；原型评测存在队头保护锁死目标rank的缺陷，且仅覆盖单实例与私有trace样本，缺独立支持与适用边界，按Direct惯例记deferred，待独立确认后再议晋升。",
+  "related_candidate_ids": [
+    "candidate_15d532fcd3f21efeb738",
+    "candidate_ceee2786d1661cb60130",
+    "candidate_989fde0f1d9ac0299ec8"
+  ],
+  "related_idea_ids": [
+    "idea_08f0269ef7fd181c9968",
+    "idea_3e7c6ded4b4c60b789cf"
+  ],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "candidate_726ec3b97f33c9066c00-2026-12-19-deferred",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：单触发项单独立来源组，缺独立支持与适用边界（原型锁死缺陷、单实例私有trace），Direct惯例记deferred。",
+      "evidence_item_ids": [
+        "4172649cc015d0d86deb61f8"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

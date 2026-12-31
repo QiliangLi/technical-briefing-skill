@@ -1,0 +1,87 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_99d1ea80470f68fe21e9",
+  "identity": {
+    "problem_key": "quantized_kv_maintenance_corrupts_historical_state",
+    "mechanism_key": "group_preserving_maintenance_with_historical_state_checks",
+    "target_key": "quantized_kv_cache_correctness"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "量化KV缓存维护的分组保持与历史态验收一致性假设",
+  "problem": "量化 KV 缓存的库内维护操作（flush、crop、重编码/重排）只被当前解码态检查验证，研究实测检查通过时保留的历史 KV 已被破坏：flush+crop 路径过当前检查 12/12 却过历史检查 0/12，4-bit HQQ 轴 0 十六轮后中位漂移 7.451%（对照 0.216%），改变量化分组的 repeat-select 重编码放大漂移；对分层放置这是驱逐/维护损失的正确性轴——把已破坏的历史态当作可复用缓存副本传播，且库缓存不可默认正确传播、修复 PR 在 Transformers 已关闭未合并（c0afd0872bf5cb633f220042）。",
+  "hypothesis": "若量化 KV 的维护操作全部保持量化分组不变（禁止跨组重编码与轴交换式重排），并以三类参考（当前解码态、分支前历史态、dense DynamicCache 重执行）中的历史态检查作验收而非只查当前态，则在多模型多编解码器上历史检查通过率恢复到与 dense 对照一致、历史态漂移回到 0.2%-0.3% 对照量级；反之，任何改变量化分组的维护路径即使通过当前检查也会放大历史态漂移。若分组保持修复后历史检查仍系统性失败，则量化 KV 不应作为可维护复用副本进入分层放置与卸载路径。",
+  "mechanism": "对照测试设计暴露『检查通过但历史已坏』：以当前解码态、分支前历史态与 dense DynamicCache 重执行为三类参考分别验收；维护仅执行不改变量化分组的操作（组内 flush/crop、组保持重编码），禁止 repeat-select 式跨组重编码；验收以历史态检查（分支前状态重执行比对）为准，库缓存默认输出不视为正确传播。",
+  "expected_effect": "分组保持维护后历史检查通过率从 0/12 恢复到与 dense 对照一致，历史态中位漂移从 7.451% 量级回到 0.216% 对照量级；分层/卸载管线把量化 KV 重编码纳入历史态验收后，不再把损坏缓存当作复用副本传播，驱逐与维护损失可在正确性轴上度量。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "c0afd0872bf5cb633f220042",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.30720v1"
+      ],
+      "reason": "直接证据：量化 KV 维护只查当前态时检查通过而历史 KV 已被破坏——flush+crop 过当前检查 12/12、历史检查 0/12，4-bit HQQ 轴 0 十六轮中位漂移 7.451% 对对照 0.216%，改变量化分组的 repeat-select 重编码放大漂移，保持量化分组的移动与历史态检查可消除该风险（两模型两编解码器、每条件单次采集、offload 与性能未测、修复 PR 在 Transformers 已关闭未合并）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "两模型两编解码器、每条件单次采集的结果向更多模型与编解码器（含 GQA/MLA 与 FP8 内核）的泛化",
+    "历史态检查与分组保持约束在 serving 关键路径上的开销占比",
+    "offload 场景下维护与传输叠加时的历史态一致性未测",
+    "上游修复 PR 在 Transformers 已关闭未合并后，分组保持维护的落地路径（自维护补丁或上游重启）"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "两个模型×两个量化编解码器复现原口径，另加一个 GQA 模型与一个 FP8 KV 内核路径扩展",
+    "inputs": [
+      "flush、crop、repeat-select 重编码、组保持重编码四类维护操作",
+      "当前解码态检查、分支前历史态检查、dense DynamicCache 重执行三套验收参考",
+      "4-bit HQQ 与 bnb 等编解码器配置矩阵",
+      "多轮（≥16 轮）连续维护的漂移累积轨迹"
+    ],
+    "baselines": [
+      "dense DynamicCache 重执行（漂移对照 0.216% 口径）",
+      "未修复维护路径（当前检查口径：flush+crop 过当前检查 12/12、历史检查 0/12）",
+      "只查当前态的库默认行为"
+    ],
+    "metrics": [
+      "历史检查通过率",
+      "历史态中位漂移（对照 0.216%）",
+      "当前检查通过率（说明其不敏感性）",
+      "维护操作耗时与检查开销"
+    ],
+    "support_criteria": [
+      "分组保持维护后历史检查通过率与 dense 对照一致",
+      "历史态中位漂移回到 0.3% 以内（对照量级）",
+      "当前检查保持通过（无功能回归）"
+    ],
+    "reject_criteria": [
+      "分组保持修复后历史检查仍系统性失败（通过率显著低于 dense 对照）",
+      "历史态漂移仍大于 1%"
+    ],
+    "limitations": [
+      "原证据每条件单次采集，统计功效有限",
+      "offload 与端到端性能未测",
+      "不覆盖 FP8 推理内核的轨迹一致性（那是 b264fe979e46b2ce368a997f 的审计轴，与本假设互补）"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-21",
+  "last_updated_issue": "2026-12-21",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_61d1f374eaf6b657281f",
+      "issue_date": "2026-12-21",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：量化KV缓存维护的分组保持与历史态验收一致性假设。",
+      "evidence_item_ids": [
+        "c0afd0872bf5cb633f220042"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_5593b1489c461bc018d4",
+  "identity": {
+    "problem_key": "agent_session_history_shared_kv_capacity_bottleneck",
+    "mechanism_key": "pressure_residency_gated_superseded_token_eviction",
+    "target_key": "single_gpu_agent_serving_shared_prefix_cache"
+  },
+  "idea_type": "solution_concept",
+  "title": "以共享KV池压力与前缀驻留门控运行时驱逐agent上下文中被工具操作取代的token",
+  "problem": "agent多步执行反复携带增长的会话历史，并发会话争夺共享KV前缀缓存，共享KV容量成为服务吞吐瓶颈；harness完整历史与模型执行上下文不分，被后续工具操作取代的token持续占据KV容量。",
+  "hypothesis": "在agent服务中把harness完整历史与模型执行上下文分离，让被后续工具操作取代的token成为驱逐候选，并由共享KV池压力与前缀驻留状态决定是否移除，可在SLO内换取更高吞吐且准确率损失可控。",
+  "mechanism": "运行时将会话历史里已被后续工具操作取代的token标记为驱逐候选；是否移除由共享KV池压力与前缀驻留状态共同决定：池压力高时优先驱逐被取代token，前缀仍驻留复用则保留；取代规则当前覆盖沙箱与文件类工具。",
+  "target": "单GPU vLLM上带共享KV前缀缓存的agent服务运行时上下文管理",
+  "expected_effect": "8个配置上SLO内吞吐比四种基线中最优者高20–73%；准确率平均比无负载不驱逐高1.4个百分点、最差低3.7个百分点。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-07",
+    "rationale": "单条已发布记录同时给出问题、可解释机制、目标对象与可检验效应。"
+  },
+  "evidence": [
+    {
+      "item_id": "393c2bcedd34252c325d5bfc",
+      "issue_date": "2026-12-07",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.26980v1"
+      ],
+      "reason": "Contexture预印本给出运行时agent上下文驱逐的可解释机制：harness完整历史与模型执行上下文分离，被后续工具操作取代的token成为驱逐候选，移除由共享KV池压力与前缀驻留状态门控；并给出8配置SLO内吞吐高20–73%、准确率平均+1.4pp/最差-3.7pp的对照结果。",
+      "independence_group": "arxiv:2611.26980"
+    }
+  ],
+  "evidence_item_ids": [
+    "393c2bcedd34252c325d5bfc"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2611.26980v1"
+  ],
+  "independence_groups": [
+    "arxiv:2611.26980"
+  ],
+  "unknowns": [
+    "取代规则只覆盖沙箱与文件类工具，其他工具类型的取代判定未知",
+    "全部为单GPU实验，无多节点或网络侧验证",
+    "驱逐对长会话后续工具调用准确率的累积影响与最差情形边界",
+    "前缀驻留状态在并发会话间的共享与失效语义"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单GPU vLLM上实现压力门控的agent上下文驱逐，用多步工具调用负载与并发会话对比不驱逐与固定策略基线。",
+    "inputs": [
+      "多步工具调用agent负载",
+      "并发会话与共享前缀工作集",
+      "SLO配置档位"
+    ],
+    "baselines": [
+      "无负载不驱逐",
+      "四种已发表基线策略中的最优者",
+      "无压力门控的固定规则驱逐"
+    ],
+    "metrics": [
+      "SLO内吞吐",
+      "任务准确率相对无驱逐的差值",
+      "共享前缀命中率"
+    ],
+    "support_criteria": [
+      "SLO内吞吐较最优基线提升且平均准确率损失保持在原报告量级（约3个百分点内）",
+      "压力门控相对固定规则驱逐在低池压力档位保留更多前缀命中"
+    ],
+    "reject_criteria": [
+      "准确率最差损失明显超过无驱逐且吞吐收益消失",
+      "压力/驻留信号采集开销抵消吞吐收益"
+    ],
+    "limitations": [
+      "原始结论限单GPU与沙箱/文件类工具取代规则"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制与效应完整，但仅单一arXiv来源的一个独立证据组，且边界限单GPU与沙箱/文件类工具取代规则，缺独立复现、非覆盖工具类型与多节点场景的适用边界。",
+  "related_candidate_ids": [
+    "candidate_b68a9b3cf4b60c3e1d33",
+    "candidate_9746d7c9681dc92f4042"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-07",
+  "last_updated_issue": "2026-12-07",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_5593b1489c461bc018d4",
+      "issue_date": "2026-12-07",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制与效应完整，但仅单一arXiv来源的一个独立证据组，且边界限单GPU与沙箱/文件类工具取代规则，缺独立复现、非覆盖工具类型与多节点场景的适用边界。",
+      "evidence_item_ids": [
+        "393c2bcedd34252c325d5bfc"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

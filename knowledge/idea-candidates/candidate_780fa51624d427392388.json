@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_780fa51624d427392388",
+  "identity": {
+    "problem_key": "robot_agent_single_stream_decode_latency",
+    "mechanism_key": "chip_harness_codesign_zero_token_tools_racing",
+    "target_key": "robot_use_agent_inference_harness"
+  },
+  "idea_type": "solution_concept",
+  "title": "3D堆叠DRAM芯片与harness协同：零token几何安全工具层加racing采样把机器人Agent推理压到分钟级",
+  "problem": "robot-use agent 执行单次机器人操作任务常需数十分钟，其中约 80% 时间耗在单流解码；同时将几何与安全检查留在模型 token 推理路径中，既加重解码延迟负担又拖累任务成功率。",
+  "hypothesis": "若将高单流解码吞吐的 3D 堆叠 DRAM 加速芯片与 agent harness 协同设计——把几何与安全检查下沉至零 token 工具层，并在 harness 侧采用 racing 并行采样取最短有效回复——可在提升任务成功率的同时，将 robot-use agent 每成功任务的模型推理时间由数十分钟/小时级压至分钟级，但端到端收益仍须与加速后暴露的 host 工具瓶颈同账核算。",
+  "mechanism": "三层芯片-harness 协同机制：(1) 硬件侧以 3D 堆叠 DRAM 加速器提供约 3,300 tokens/s 的高单流解码吞吐；(2) harness 侧将几何与安全检查移入零 token 工具层，省去相应推理 token 并提升动作有效性；(3) harness 侧通过 racing 并行采样并取最短有效回复，压缩单步与任务累计输出长度。",
+  "target": "robot-use agent 的模型推理与 harness 执行栈（高单流解码加速器、零 token 几何/安全工具层与 racing 并行采样层）。",
+  "expected_effect": "在 RoboDojo 操作基准上，较官方 API 每成功任务模型推理时间由 9,476.6s 降至 167.9s（总 56.4×，仅模型推理口径）；零 token 几何与安全工具层使任务成功率由 11.1% 升至 29.4%。边界：芯片指标来自架构仿真非实测；限于单一开源 MoE 模型与两个操作基准；推理大幅加速后 host 工具执行成为新瓶颈。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-09",
+    "rationale": "单条已发布核心记录完整给出问题（robot-use agent 单任务常需数十分钟、约 80% 耗在单流解码）、可解释协同机制（3D 堆叠 DRAM 单流解码加速器 + 零 token 几何/安全工具层 + racing 并行采样取最短有效回复）、目标对象（robot-use agent 推理与 harness 执行栈）与可检验效应（RoboDojo 每成功任务推理 9,476.6s→167.9s 即 56.4× 仅模型推理口径，工具层使成功率 11.1%→29.4%）。"
+  },
+  "evidence": [
+    {
+      "item_id": "a857e0c176ccc4c24bb5acd1",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.11103v1"
+      ],
+      "reason": "《RUAcc-3D芯片与harness协同设计把机器人任务推理压到分钟级》提出 3D 堆叠 DRAM 加速器（单流解码约 3,300 tokens/s）、几何与安全检查移入零 token 工具层及 racing 并行采样取最短有效回复的协同设计，给出 RoboDojo 每成功任务推理 9,476.6s→167.9s（56.4×，仅模型推理口径）与工具层将成功率由 11.1% 提至 29.4% 的对照结果，并明确芯片数字来自架构仿真、限于单一开源 MoE 模型与两项操作基准且加速后 host 工具成新瓶颈。",
+      "independence_group": "arxiv:2612.11103"
+    }
+  ],
+  "evidence_item_ids": [
+    "a857e0c176ccc4c24bb5acd1"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.11103v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.11103"
+  ],
+  "unknowns": [
+    "3D 堆叠 DRAM 加速器约 3,300 tokens/s 的单流解码速度与 56.4× 加速比来自架构仿真而非流片实测，真实硬件部署的端到端延迟与成本尚未验证。",
+    "现有时间数据仅为模型推理口径，未计入加速后成为新瓶颈的 host 工具执行耗时，端到端每成功任务墙钟时间改善幅度未知。",
+    "评测限于单一开源 MoE 模型与两个机器人操作基准，向其他模型架构及更广泛具身/长时程工具 Agent 任务的泛化性未验证。",
+    "零 token 几何/安全工具层、racing 并行采样与硬件高单流解码三者的独立边际贡献，以及 racing 并发采样在算力受限时的额外开销边界尚待拆解验证。"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在开源 MoE 与非 MoE 模型上实现零 token 几何/安全检查工具层与 racing 并行采样（取最短有效回复）的 robot-use agent harness 原型，在不同单流解码吞吐档位下按同时计入模型推理与 host 工具执行的端到端墙钟口径开展消融与关键路径剖析。",
+    "inputs": [
+      "机器人操作基准任务集（含 RoboDojo 与新增操作任务）",
+      "可独立启停的零 token 几何与安全检查工具层",
+      "支持不同单流解码速度档位与 racing 并行采样的模型推理服务"
+    ],
+    "baselines": [
+      "官方 API 或标准单流解码且无零 token 几何/安全工具层、无 racing 采样的基线 harness",
+      "仅启用零 token 几何/安全工具层（不含 racing 与硬件加速）的软件消融基线",
+      "仅提高单流解码速度（不含零 token 工具层与 racing）的纯解码加速基线"
+    ],
+    "metrics": [
+      "每成功任务端到端墙钟时间（拆分模型推理耗时与 host 工具执行耗时）",
+      "每成功任务模型推理时间（与原论文同口径对照）",
+      "任务成功率",
+      "racing 并行采样的额外算力/token 成本与平均有效回复长度"
+    ],
+    "support_criteria": [
+      "按含 host 工具的端到端墙钟口径，零 token 工具层加 racing 采样在真实推理硬件上仍显著降低每成功任务总耗时并提高任务成功率",
+      "跨模型与扩展操作基准复现成功率提升与推理时长压缩，且同步优化 host 工具瓶颈后端到端耗时保持量级下降"
+    ],
+    "reject_criteria": [
+      "计入 host 工具执行耗时后，端到端每成功任务墙钟时间无显著压缩，模型推理加速被 host 瓶颈吞噬",
+      "脱离单一开源 MoE 模型或原两项操作基准后，零 token 工具层或 racing 并行采样的成功率与时延收益消失，或 racing 并发成本抵消加速收益"
+    ],
+    "limitations": [
+      "软件原型阶段无法直接复现 3D 堆叠 DRAM 定制芯片的 3,300 tokens/s 实测吞吐，硬件侧指标仍需实机芯片或加速器验证",
+      "零 token 几何与安全工具层的有效性与迁移范围取决于任务物理及安全约束能否被确定性形式化"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "四要素完整且机制身份独立：既有候选中实时规划器规则记忆（candidate_e10d3e02332906f29717）与工具调用投机解码（candidate_9228dfef12bbe2a047d1）均为纯软件侧局部优化，而非面向 robot-use agent 的 3D 堆叠 DRAM 高单流解码芯片与零 token 几何/安全工具层、racing 并行采样的软硬件协同设计；但本候选仅依托单一独立来源组（arxiv:2612.11103），且芯片吞吐与 56.4× 推理加速比来自架构仿真而非流片实测、评测仅按模型推理口径且限于单一开源 MoE 模型与两个操作基准、推理加速后 host 工具已成为新瓶颈；此外同一证据本期已被 idea_772e8fd83f80ad588006 吸收为端到端关键路径瓶颈迁移实例，是否独立保留为芯片-harness 协同加速候选留待人工谱系决定，并需独立实测及含 host 工具端到端口径证据补充。",
+  "related_candidate_ids": [
+    "candidate_80c1ad4772073ab741c2",
+    "candidate_e10d3e02332906f29717",
+    "candidate_9228dfef12bbe2a047d1"
+  ],
+  "related_idea_ids": [
+    "idea_772e8fd83f80ad588006",
+    "idea_a90d71c35ea8a0f208da"
+  ],
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_780fa51624d427392388",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "四要素完整且机制身份独立：既有候选中实时规划器规则记忆（candidate_e10d3e02332906f29717）与工具调用投机解码（candidate_9228dfef12bbe2a047d1）均为纯软件侧局部优化，而非面向 robot-use agent 的 3D 堆叠 DRAM 高单流解码芯片与零 token 几何/安全工具层、racing 并行采样的软硬件协同设计；但本候选仅依托单一独立来源组（arxiv:2612.11103），且芯片吞吐与 56.4× 推理加速比来自架构仿真而非流片实测、评测仅按模型推理口径且限于单一开源 MoE 模型与两个操作基准、推理加速后 host 工具已成为新瓶颈；此外同一证据本期已被 idea_772e8fd83f80ad588006 吸收为端到端关键路径瓶颈迁移实例，是否独立保留为芯片-harness 协同加速候选留待人工谱系决定，并需独立实测及含 host 工具端到端口径证据补充。",
+      "evidence_item_ids": [
+        "a857e0c176ccc4c24bb5acd1"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

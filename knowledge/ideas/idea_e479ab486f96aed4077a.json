@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_e479ab486f96aed4077a",
+  "identity": {
+    "problem_key": "mixed_batch_prefill_decode_unit_contention",
+    "mechanism_key": "phase_specialized_execution_unit_mapping",
+    "target_key": "mixed_batch_llm_serving_throughput"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "混合批prefill与decode的执行单元争用可由阶段专化单元映射在不改硬件下消除",
+  "problem": "连续批处理把prefill与decode请求混在同一批后，两阶段在同一组SM与存储层次上互相争夺：decode的长尾被prefill大kernel阻塞、prefill又被decode插队拖慢，TTFT与TPOT同时恶化；现有注意力后端对两阶段走同构执行路径，未利用Hopper级GPU张量单元与向量单元可同时供货的硬件非对称性。",
+  "hypothesis": "把混合批注意力按执行阶段显式映射到不同执行单元——prefill走张量单元、decode走向量单元，以持久CTA内按阶段专化的warpgroup加原子work-tile认领实现——能否在不改硬件的前提下于vLLM等生产serving中稳定兑现吞吐与时延收益；收益随prefill:decode混合比与序列长度分布如何变化，decode侧向量单元GEMM按FP16累计的精度代价是否可测且可接受？",
+  "mechanism": "SiblingAttention式内核：warpgroup在持久CTA内按阶段专化，用原子计数认领work-tile，prefill warpgroup耗尽自身tile后切换decode角色，存储按阶段非对称分配，使两阶段在同一kernel内并行供货而不互相抢占执行资源。",
+  "expected_effect": "若成立，混合批serving在vLLM端到端吞吐提升约7%–15%、P95 TTFT下降约13%–28%（对齐已发表的2.07倍kernel级提速与实测区间），且精度损失低于可接受阈值；若不成立，则收益随混合比偏离实测配置迅速消失，或向量单元FP16累计在下游任务评测中出现可复现的精度下降。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "cbea042bdf3a84bb4d026845",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.05716v1"
+      ],
+      "reason": "《SiblingAttention内核以张量向量分工加速混合批注意力》给出不改硬件、在内核内消除混合批两阶段执行单元争用的实测：warpgroup在持久CTA内按阶段专化、用原子计数认领work-tile、prefill耗尽自身tile后切换decode角色、存储按阶段非对称分配，使prefill走张量单元、decode走向量单元；Hopper内核对POD-Attention最高提速2.07倍，集成vLLM后吞吐提升7.2%–15.4%、P95 TTFT下降13.1%–27.7%（收益来自内核与调度软件而非芯片架构；decode尾部只用向量单元且其GEMM在Hopper上按FP16累计，精度影响未测；收益限于论文测点的混合批负载）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "decode尾部GEMM在向量单元按FP16累计对模型输出质量的影响未测（已发表结果仅报性能）",
+    "收益对prefill:decode混合比、序列长度与批大小分布的敏感性未扫描（仅论文测点）",
+    "跨代际与非Hopper平台（消费级卡、AMD/Intel GPU）的收益保持率未测",
+    "与chunked prefill、优先级调度等批级手段的叠加或冲突未测，多卡张量并行下的收益未测"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单张Hopper级GPU（H100/H200或H20）上用vLLM运行7B–70B级开源模型，实现SiblingAttention式阶段专化注意力后端，与默认FlashAttention后端及POD-Attention式基线对比，扫描prefill:decode混合比与序列长度分布。",
+    "inputs": [
+      "开源LLM checkpoint与真实混合批请求trace",
+      "SiblingAttention式阶段专化注意力后端实现",
+      "prefill:decode混合比与序列长度扫描配置",
+      "下游任务评测集（用于FP16累计的精度对照）"
+    ],
+    "baselines": [
+      "vLLM默认FlashAttention后端",
+      "POD-Attention式prefill-decode并行基线",
+      "分块prefill（chunked prefill）调度基线"
+    ],
+    "metrics": [
+      "端到端吞吐与P95 TTFT/TPOT",
+      "kernel级注意力时延",
+      "张量与向量单元利用率",
+      "下游任务精度（对照FP16累计影响）"
+    ],
+    "support_criteria": [
+      "混合批负载下端到端吞吐提升不低于5%且P95 TTFT下降不低于10%",
+      "下游精度与基线差异在评测噪声内",
+      "收益在至少两组混合比配置下复现"
+    ],
+    "reject_criteria": [
+      "收益仅在单一混合比或单一序列长度测点出现",
+      "向量单元FP16累计导致可复现的下游精度下降且无法经配置回退消除"
+    ],
+    "limitations": [
+      "首版限单卡Hopper级GPU与推理相位，不含多卡张量并行、训练与prefill专属集群",
+      "精度对照依赖所选评测集，不覆盖所有下游任务"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-09",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_343bfdd648c34e35ed3d",
+      "issue_date": "2026-12-09",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "本期SiblingAttention首次给出混合批prefill-decode执行单元争用的内核内解法实测：warpgroup按阶段专化使prefill走张量单元、decode走向量单元，Hopper对POD-Attention最高提速2.07倍、集成vLLM后吞吐提升7.2%–15.4%、P95 TTFT下降13.1%–27.7%；按problem+mechanism+target身份新建research_hypothesis并进入observing；混合比敏感性、向量单元FP16累计的精度影响与跨代际保持率未测。",
+      "evidence_item_ids": [
+        "cbea042bdf3a84bb4d026845"
+      ]
+    }
+  ]
+}

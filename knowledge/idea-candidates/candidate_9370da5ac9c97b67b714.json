@@ -1,0 +1,111 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_9370da5ac9c97b67b714",
+  "identity": {
+    "problem_key": "kv_offload_attention_latency_on_decode_critical_path",
+    "mechanism_key": "one_token_misaligned_async_attention_consumption",
+    "target_key": "cpu_resident_kv_long_context_decode_attention"
+  },
+  "idea_type": "solution_concept",
+  "title": "错位一token消费注意力输出的异步注意力使KV缓存驻留CPU的长上下文解码",
+  "problem": "长上下文解码中KV缓存挤占GPU显存，把KV换出到主机内存又把主机访问与传输延迟带回解码关键路径，同步注意力下CPU驻留KV因此不可用。",
+  "hypothesis": "以保持因果的方式把注意力输出的消费错位一个token，使注意力计算与KV读取离开解码关键路径，腾出的空隙容纳CPU侧HNSW稀疏检索或让相邻token共享一次KV读取，即可让KV缓存全量驻留CPU且解码仍大幅提速：注意力GPU显存近恒定（约1.1MB），10M上下文注意力延迟自1552降至12.5µs/token以内，精度损失可忽略（11.9B消融平均降0.3个百分点）。",
+  "mechanism": "解码按保持因果的时序错位一个token消费注意力输出，注意力移出关键路径；空出的计算间隙承载CPU侧HNSW稀疏检索（KV全历史驻留主机），或让相邻token共享一次KV读取；GPU侧注意力工作集因此近恒定，主机访问延迟被间隙隐藏而非消除。",
+  "target": "长上下文解码serving中KV驻留CPU的注意力执行与消费调度路径（GPU注意力工作集近恒定的解码引擎）。",
+  "expected_effect": "CPU稀疏异步下注意力GPU显存恒为1.1MB；10M上下文注意力延迟自1552降至12.5µs/token以内；11.9B消融平均精度降0.3个百分点。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-14",
+    "rationale": "单条已发布记录同时给出问题（KV换出到主机把传输延迟带回解码关键路径）、可解释机制（保持因果的错位一token消费使注意力离开关键路径，间隙承载CPU侧HNSW稀疏检索或相邻token共享一次KV读取）、目标对象（KV驻留CPU的长上下文解码注意力路径）与可检验效应（注意力GPU显存恒为1.1MB、10M上下文注意力延迟自1552降至12.5µs/token以内、11.9B消融平均精度降0.3个百分点）。"
+  },
+  "evidence": [
+    {
+      "item_id": "e926234583920f03754c0307",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.13771v1"
+      ],
+      "reason": "该记录给出问题（KV换出到主机把传输延迟带回解码关键路径，同步注意力下CPU驻留KV不可用）、机制（保持因果的错位一token消费注意力输出，间隙容纳CPU侧HNSW稀疏检索或相邻token共享一次KV读取）、目标（KV驻留CPU的长上下文解码注意力路径）与可检验效应（注意力GPU显存恒为1.1MB、10M上下文注意力延迟自1552降至12.5µs/token以内、11.9B消融平均精度降0.3个百分点）；边界：仅加速解码且为隐藏延迟而非消除，评测限于约12B模型，未含SSD层。",
+      "independence_group": "arxiv:2612.13771"
+    }
+  ],
+  "evidence_item_ids": [
+    "e926234583920f03754c0307"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.13771v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.13771"
+  ],
+  "unknowns": [
+    "延迟为隐藏而非消除，错位一token的间隙若不足以覆盖CPU稀疏检索或共享读取耗时，收益即失效",
+    "评测限于约12B模型，更大模型与多卡场景的可迁移性未知",
+    "未含SSD层，主机层容量边界与HNSW索引的内存开销未量化",
+    "错位一token消费对流式输出时延分布（首token与逐token节奏）的影响记录未说明",
+    "单一预印本，无第三方独立实现复现"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在解码引擎中实现保持因果的错位一token注意力消费，KV全历史驻留CPU，间隙承载CPU侧HNSW稀疏检索或相邻token共享一次KV读取，与同步换出注意力及全GPU驻留基线对比。",
+    "inputs": [
+      "10M量级与百万级长上下文负载",
+      "CPU侧HNSW稀疏检索与相邻token共享读取的开关对照",
+      "错位窗口（token数）扫描",
+      "约12B与其他模型规模档"
+    ],
+    "baselines": [
+      "KV全GPU驻留的同步注意力",
+      "KV同步换出到主机的注意力（传输在关键路径）",
+      "无稀疏检索的纯错位消费形态"
+    ],
+    "metrics": [
+      "每token注意力延迟（µs/token）",
+      "GPU注意力工作集显存",
+      "解码吞吐与TPOT",
+      "任务精度或困惑度变化",
+      "主机内存占用与CPU检索耗时"
+    ],
+    "support_criteria": [
+      "GPU注意力显存近恒定且每token注意力延迟较同步换出基线数量级下降",
+      "精度损失不超过约0.3个百分点的消融口径"
+    ],
+    "reject_criteria": [
+      "错位间隙不足以覆盖CPU检索耗时使主机延迟显形",
+      "精度损失显著超出消融口径或收益无法跨模型规模迁移"
+    ],
+    "limitations": [
+      "原始评测限于约12B模型且未含SSD层",
+      "延迟为隐藏而非消除，收益依赖间隙可填充",
+      "单一预印本自报数字"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "机制与效应完整且与既有候选和Idea均不同义，但为Direct单证据候选，仅单一独立来源组的单一预印本，延迟为隐藏而非消除、评测限于约12B模型且未含SSD层，无独立支持，先观察。",
+  "related_candidate_ids": [
+    "candidate_a7843920cea22c6b1550",
+    "candidate_0782d8cab828971b5f90",
+    "candidate_e6063ec3be4af707459c"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_9b6447ca076d3edb6a57",
+      "issue_date": "2026-12-14",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "机制与效应完整且与既有候选和Idea均不同义，但为Direct单证据候选，仅单一独立来源组的单一预印本，延迟为隐藏而非消除、评测限于约12B模型且未含SSD层，无独立支持，先观察。",
+      "evidence_item_ids": [
+        "e926234583920f03754c0307"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_83252d9da6e9218f719a",
+  "identity": {
+    "problem_key": "realtime_action_loop_model_overhead",
+    "mechanism_key": "macro_controller_zero_token_batching",
+    "target_key": "realtime_agent_success_cost"
+  },
+  "idea_type": "solution_concept",
+  "title": "把重复动作序列批量委派给宏与现场生成的闭环控制器，唤醒事件代替固定频率回模型",
+  "problem": "一次调用只发一个动作的单步harness在时钟运行的真实交互里既慢又贵：VISTA从离线84.1%跌到实时42.9%，模型在重复动作间反复往返，token与时延随回合数攀升，而其中大量动作并不需要模型逐步判断。",
+  "hypothesis": "可证伪问题：把重复动作序列批量委派给宏或模型现场生成的闭环控制器、以唤醒事件代替固定频率回模型（宏与控制器运行期模型零token、交还门触发才回模型），能否在任务成功率不低于单步基线的前提下显著降低实时场景的成本与串行时延，且交还门不漏接需要模型判断的时刻？",
+  "mechanism": "一次模型调用三选一：原始动作、至多200步开环宏、或模型现场写的闭环控制器在无网络沙箱运行至多120秒；宏与控制器运行期间模型零token，场景watch事件作为唤醒/交还门，门触发才把控制权交回模型。",
+  "expected_effect": "参考已发布实测：AFK-Bench实时成功率68.6%对单步VISTA 38.3%，每episode少用47%token（$0.89对$1.50），增益在Opus 5.5复现；移植到编码Agent工具链可把批量工具序列与等待类环节交给带交还门的控制器执行。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "afbd9a245e704e6c26b86325",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.28202v2"
+      ],
+      "reason": "直接实测机制与效果：时钟下单步harness 84.1%跌到42.9%，一次调用改发宏或控制器后实时成功率68.6%对38.3%、每episode少用47%token、宏与控制器运行期模型零token，增益跨模型复现；边界为宏开环不读屏、watch只是启发式、GameWorld 170任务中34个可被随机动作完成。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "宏开环运行不读屏、交还门watch只是启发式，需要模型介入而未回模型的漏接比率未量化。",
+    "编码工具链里可安全批量委派的动作序列占比未知，写类动作的沙箱隔离与提交验证未测。",
+    "基准中34/170任务可被随机动作完成，基准难度对增益幅度的贡献未剥离。"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在自有编码Agent工具链上实现宏录制或现场控制器生成与唤醒交还门，同一任务集上与单步逐动作基线及固定频率开环宏对比。",
+    "inputs": [
+      "自有编码Agent工具调用轨迹与批量委派候选动作序列",
+      "无网络沙箱执行环境与运行时长上限",
+      "唤醒/交还门的事件源定义",
+      "逐episode成本与时延计量"
+    ],
+    "baselines": [
+      "单步一次调用一动作基线",
+      "固定频率回模型的开环宏（无唤醒门）"
+    ],
+    "metrics": [
+      "任务成功率（配对检验）",
+      "每episode token与成本",
+      "模型调用次数与零token执行时长占比",
+      "交还门漏接（需模型而未回模型）次数"
+    ],
+    "support_criteria": [
+      "成功率与单步基线相比无显著下降（配对检验），每episode成本下降可复现且零token执行占比可核算，唤醒门漏接次数低于固定频率宏。"
+    ],
+    "reject_criteria": [
+      "成功率显著低于单步基线，或唤醒门漏接率高于固定频率宏且造成失败，或沙箱运行时延长抵消时延收益。"
+    ],
+    "limitations": [
+      "参考结果来自实时GUI/游戏类基准，编码工具链的动作可批量性与失败形态不同。",
+      "宏与控制器质量依赖模型现场生成，弱模型下控制器正确率未测。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-21",
+  "last_updated_issue": "2026-12-21",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_ae7998ac35d240dab6c2",
+      "issue_date": "2026-12-21",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "AutoPILOT同时给出问题侧（时钟下单步harness 84.1%跌到42.9%）与机制侧带实测（宏/闭环控制器批量执行、运行期模型零token，实时68.6%对38.3%、每episode省47%token）并跨模型复现，建立执行批量委派的解决方案Idea；宏开环不读屏与watch启发式的漏接风险未量化，保持seed；当前没有执行仿真或实验。",
+      "evidence_item_ids": [
+        "afbd9a245e704e6c26b86325"
+      ]
+    }
+  ]
+}

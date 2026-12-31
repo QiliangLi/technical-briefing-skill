@@ -1,0 +1,123 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_7c02b6ec2c44656a9561",
+  "identity": {
+    "problem_key": "progressive_kv_resume_without_completeness_contract",
+    "mechanism_key": "contract_gated_progressive_kv_handoff",
+    "target_key": "runtime_kv_migration_decode_takeover"
+  },
+  "idea_type": "solution_concept",
+  "title": "契约门控的渐进式KV迁移：状态完整契约决定子集先传的解码恢复与源端放行",
+  "problem": "多实例LLM服务的运行时迁移目前要么等KV全量传完才能接管解码（Portix口径下32K请求在Llama-3.3-70B迁移约16.7秒），要么改为关键子集先传、到达即恢复解码——但恢复与否只由注意力加权覆盖率阈值0.7与TiDEX请求级筛选决定，子集是否足以安全恢复缺完整性判据，不用TiDEX强制迁移会致质量下降；源端内存随之增量释放时也没有契约校验被释放状态是否已安全备份（FolioKV证明无契约的独立缓存与逐出会让存量状态静默失效）。",
+  "hypothesis": "若把状态完整契约（不变量集合、选择驱动读计划、备份感知回收）用作渐进迁移的恢复与放行闸门——已到关键子集经契约不变量校验通过即恢复解码，其余后台refill，源端在备份与归属不变量满足后才增量释放——则迁移阻塞时延与源端KV占用可在质量对齐全量交接的前提下同时下降，且安全恢复不再依赖请求级筛选启发式。",
+  "mechanism": "迁移前由契约定义最小可恢复状态集：目的端按注意力覆盖率排序先收关键子集，逐块做契约不变量校验，通过即恢复解码；未到部分后台refill并保持契约不被破坏；源端按备份感知回收在备份与owner不变量满足后逐块增量释放；读计划与释放计划都不得违反契约。",
+  "target": "多实例LLM服务运行时迁移中的KV交接与解码接管路径",
+  "expected_effect": "解码恢复时点显著早于全量交接（Portix方向上对Llumnix最多降6.89倍、迁移期KV占用降约30%），质量不低于全量交接且不再依赖TiDEX级请求筛选；相对无契约的固定阈值先传，答案一致率下降被契约校验拦住，源端提前释放的字节按契约放行比例增加。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "cross_source_synthesis",
+    "trigger_issue": "2026-12-23",
+    "rationale": "同期两条独立记录联合支撑一个任何单条都未陈述的机制：Portix给出子集先传与到达即恢复解码的渐进迁移机制，但其恢复门控是启发式覆盖率阈值且依赖TiDEX请求筛选（不用TiDEX强制迁移质量下降）、源端放行无判据；FolioKV给出状态完整契约（五条不变量、选择驱动读计划、备份感知回收）机制，但其对象是稀疏注意力P/D分离的前缀复用与回收而非迁移接管。把契约施加为渐进迁移的恢复与放行闸门两者均未提出。它与吸收这两条证据的既有对象身份与含义均不同：idea_b4f4b7f247085c428639（状态完整契约组织P/D复用与回收）无渐进恢复语义，本期冲突清单中的Portix承载候选candidate_e193d3cb5bca38e7be35（覆盖率门控子集先传渐进迁移）无契约校验放行，idea_3210449905dccfbab27b（接收方效用门控裁剪跳过）是agent层消息级机制而非迁移接管协议。"
+  },
+  "evidence": [
+    {
+      "item_id": "530b11a752cb64949cdc037d",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.31839v1"
+      ],
+      "reason": "Portix证明运行时迁移可按关键子集渐进交接：利用KV的时间稀疏稳定性，按注意力加权覆盖率阈值0.7选出关键KV块先传，目的端收到即恢复解码，其余后台refill、源端内存随之增量释放，Qwen2.5-32B上handoff时延较Llumnix最多降6.89倍、迁移期KV占用降约30%；给出渐进迁移机制与收益量级的已发布依据。但其恢复门控是启发式阈值，收益依赖长上下文请求与TiDEX选请求（不用TiDEX强制迁移会致质量下降），子集充分性与源端放行均无完整性判据。",
+      "independence_group": "arxiv:2612.31839"
+    },
+    {
+      "item_id": "3e87deb15a4d0f911286947e",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.34721v1"
+      ],
+      "reason": "FolioKV证明状态完整契约可消除部分状态的静默失效：以五条不变量形式化复用契约，配合选择驱动读计划、备份感知回收、owner映射分片索引与per-domain记账，冷1M输入TTFT降44.1%、import字节37.55GB降至27.62GB、20GiB预算makespan降21.7%并多接纳一条请求；给出契约化读计划与备份感知回收的机制依据。但其对象是稀疏注意力P/D分离的前缀复用与回收，无迁移接管中的渐进恢复语义，且冷输入交叉点在256K至384K、64至192K反而慢2.7%到6.3%、多数结果仅1至2个运行顺序。",
+      "independence_group": "arxiv:2612.34721"
+    }
+  ],
+  "evidence_item_ids": [
+    "530b11a752cb64949cdc037d",
+    "3e87deb15a4d0f911286947e"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.31839v1",
+    "https://arxiv.org/abs/2612.34721v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.31839",
+    "arxiv:2612.34721"
+  ],
+  "unknowns": [
+    "契约不变量能否在迁移场景定义出『可恢复解码的最小子集』：Portix的0.7覆盖率阈值与TiDEX请求筛选能否被契约检验替代未验证。",
+    "目的端后台refill期间契约如何约束源端增量释放的时点与粒度（备份感知回收在迁移中的对应物），两记录均未给出迁移口径。",
+    "FolioKV契约自身开销（备份、记账、owner映射维护）叠加迁移路径后的净收益，及其冷输入交叉点（256K至384K）在迁移负载下如何移动。",
+    "两记录各自运行顺序少（FolioKV多数仅1至2个运行顺序），组合收益的稳定性待复现。"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在双实例推理引擎上实现最小契约门控渐进迁移原型：契约不变量集合门控关键子集到达后的解码恢复与源端增量释放，对照全量交接与无契约固定阈值先传。",
+    "inputs": [
+      "长上下文多轮请求负载（含32K级上下文）",
+      "注意力覆盖率阈值扫描（0.5/0.7/0.9）",
+      "契约不变量集合开/关",
+      "互连带宽档位与迁移触发间隔"
+    ],
+    "baselines": [
+      "全量KV交接后接管解码（Llumnix式）",
+      "无契约的固定覆盖率阈值子集先传（Portix式）",
+      "不迁移的本地重排"
+    ],
+    "metrics": [
+      "解码停等（handoff阻塞）时延",
+      "迁移期KV占用峰值与源端已释放字节",
+      "任务质量（答案一致率/F1）",
+      "契约校验开销"
+    ],
+    "support_criteria": [
+      "质量对齐全量交接的前提下，解码恢复时点早于全量交接且源端释放提前",
+      "相对无契约固定阈值基线，质量-时延权衡同时改善"
+    ],
+    "reject_criteria": [
+      "契约检验把可恢复子集扩大到接近全量（门控失去渐进性）",
+      "迁移负载下质量低于无契约基线，或契约开销超过阻塞时延节省"
+    ],
+    "limitations": [
+      "两条已发布结果来自各自系统与特定负载（Portix依赖TiDEX选请求、FolioKV冷输入交叉点256K至384K且运行顺序少）",
+      "未运行任何原型或实验，以上仅为建议"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "proposed",
+  "disposition_reason": "两条独立arXiv记录联合给出完整的问题、机制、目标与可检验效应：Portix证明子集先传到达即恢复解码可行但其恢复门控为启发式阈值且依赖请求级筛选、源端放行无判据，FolioKV证明契约化读计划与备份感知回收可行但其对象是P/D前缀复用而非迁移接管；契约门控的渐进迁移为任一单记录未提出的机制，身份与含义不同于吸收两条证据的既有Idea（idea_b4f4b7f247085c428639、idea_3210449905dccfbab27b）、既有候选（candidate_c8428382ea225164c364、candidate_ac114558ae64d984a62f）与本期冲突清单中的Portix承载候选（candidate_e193d3cb5bca38e7be35），等待人工晋升决策。",
+  "related_candidate_ids": [
+    "candidate_c8428382ea225164c364",
+    "candidate_ac114558ae64d984a62f"
+  ],
+  "related_idea_ids": [
+    "idea_b4f4b7f247085c428639",
+    "idea_3210449905dccfbab27b"
+  ],
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_c2cbc44d459155fdd264",
+      "issue_date": "2026-12-23",
+      "decision": "proposed",
+      "from_disposition": null,
+      "to_disposition": "proposed",
+      "reason": "两条独立arXiv记录联合给出完整的问题、机制、目标与可检验效应：Portix证明子集先传到达即恢复解码可行但其恢复门控为启发式阈值且依赖请求级筛选、源端放行无判据，FolioKV证明契约化读计划与备份感知回收可行但其对象是P/D前缀复用而非迁移接管；契约门控的渐进迁移为任一单记录未提出的机制，身份与含义不同于吸收两条证据的既有Idea（idea_b4f4b7f247085c428639、idea_3210449905dccfbab27b）、既有候选（candidate_c8428382ea225164c364、candidate_ac114558ae64d984a62f）与本期冲突清单中的Portix承载候选（candidate_e193d3cb5bca38e7be35），等待人工晋升决策。",
+      "evidence_item_ids": [
+        "530b11a752cb64949cdc037d",
+        "3e87deb15a4d0f911286947e"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

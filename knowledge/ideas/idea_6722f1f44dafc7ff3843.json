@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_6722f1f44dafc7ff3843",
+  "identity": {
+    "problem_key": "sparse_attention_indexer_prefill_overhead",
+    "mechanism_key": "training_free_query_head_folding",
+    "target_key": "long_context_sparse_attention_prefill"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "稀疏注意力indexer打分的上下文二次开销可由免训练query头折叠消除",
+  "problem": "DeepSeek式稀疏注意力的indexer打分随上下文增长，V4-Flash 256K下占prefill忙时33.3%，长上下文prefill时延被注意力选择器而非注意力核本身主导；现有prefill加速手段集中在注意力内核，针对indexer的很少。",
+  "hypothesis": "把加权query头折叠为单个折叠query、每候选key打分点积从多次降为一次的免训练改写，能否在不训练、不损下游质量的前提下大幅削减indexer打分开销，并跨模型与上下文长度保持收益？",
+  "mechanism": "把64个加权query头折叠为1个折叠query，每候选key的打分点积从64次降为1次；线性分直选key，或用原打分器对扩大候选集重排，全程无需训练。",
+  "expected_effect": "8×H20上V4-Flash 256K的TTFT从36.5s降至26.2s；V3.2 128K同配置加速1.73倍且下游质量保持；收益不覆盖decoding，内存流量不变。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "d679b3f6ce34c948b9570a37",
+      "issue_date": "2026-12-28",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.38694v1"
+      ],
+      "reason": "给出从瓶颈定位（indexer打分占V4-Flash 256K prefill忙时33.3%且随上下文二次增长）到8×H20实测收益（TTFT 36.5s→26.2s、V3.2 128K加速1.73倍且下游质量保持）的完整链条，且为免训练内核改写；是该Idea的直接支持与首条证据（不加速decoding、direct匹配同算力下recall低于exact、迁移需逐模型验证）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "direct匹配在等算力下recall低于exact的量化边界",
+    "折叠方式在DeepSeek以外稀疏注意力模型上的泛化",
+    "与内核融合、量化等既有prefill加速手段的叠加收益",
+    "不加速decoding，长上下文多轮对话的端到端收益占比未测"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在推理引擎中复现折叠式indexer，对128K与256K上下文的稀疏注意力模型测prefill时延与质量。",
+    "inputs": [
+      "DeepSeek V3.2/V4-Flash权重与推理引擎配置",
+      "8卡H20或同档GPU",
+      "长上下文测试集与下游质量基准"
+    ],
+    "baselines": [
+      "原indexer实现",
+      "exact打分上限",
+      "其他prefill加速手段（内核融合、量化）"
+    ],
+    "metrics": [
+      "TTFT与prefill吞吐",
+      "indexer打分占忙时比例",
+      "候选recall",
+      "下游基准分数变化"
+    ],
+    "support_criteria": [
+      "TTFT降低20%以上且下游分数变化在噪声范围内",
+      "收益跨上下文长度与至少一个非DeepSeek稀疏注意力模型复现"
+    ],
+    "reject_criteria": [
+      "同算力下recall损失不可恢复或收益不随上下文规模保持"
+    ],
+    "limitations": [
+      "证据限于8×H20与DeepSeek两模型",
+      "不覆盖decoding相位"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-28",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_29d94d916c4ecf6d9b48",
+      "issue_date": "2026-12-28",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "首条把稀疏注意力indexer打分开销做成瓶颈口径并给出免训练消除方案的已发布实测：V4-Flash 256K下indexer占prefill忙时33.3%，query头折叠带来TTFT 36.5s→26.2s与1.73倍加速且质量保持；按problem+mechanism+target身份创建为seed，待跨模型与跨规模复现。",
+      "evidence_item_ids": [
+        "d679b3f6ce34c948b9570a37"
+      ]
+    }
+  ]
+}

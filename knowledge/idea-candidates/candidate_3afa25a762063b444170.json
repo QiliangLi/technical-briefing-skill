@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_3afa25a762063b444170",
+  "identity": {
+    "problem_key": "multimodal_agent_full_visual_history_kv_execution_cost",
+    "mechanism_key": "fidelity_cache_joint_planning_prefix_preserving_rebuild",
+    "target_key": "multimodal_agent_memory_management_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "保真度与缓存感知联合规划的多模态Agent记忆管理：保留缓存前缀的就地执行把执行时间降至完整历史的0.13至0.39倍",
+  "problem": "多模态Agent保留完整视觉史会推高KV cache占用与推理成本；而记忆保真度决策与缓存感知执行彼此割裂，压缩或改写历史会使已缓存后缀失效并触发重计算，把压缩省下的算力又花回去。",
+  "hypothesis": "把记忆保真度与缓存感知执行作为联合规划问题求解：压缩条件化视觉适配器提供保真度可调的历史表示，以预测决策损失对冲serving成本的联合控制器逐决策权衡保真度收益与缓存失效重算，保留缓存前缀并经共享后缀一次重建的就地执行器落实改写；三者协同可在任务质量持平的前提下大幅缩短执行时间。",
+  "mechanism": "三组件协同：其一，压缩条件化视觉适配器把视觉史编码为保真度可调的表示，使压缩程度成为可规划变量而非固定预处理；其二，联合控制器以预测决策损失对冲serving成本，把质量损失与缓存失效重算放进同一目标函数；其三，就地执行器保留缓存前缀、只经共享后缀一次重建受影响片段，使历史改写不再引发全量重计算。",
+  "target": "多模态Agent的serving层记忆管理管线：视觉历史保留/压缩决策与KV前缀缓存友好的执行路径。",
+  "expected_effect": "在质量持平或更好的前提下（质量差异95%置信区间含0），执行时间降至完整历史保留的0.13至0.39倍，KV cache占用与重计算量随缓存前缀复用率同步下降；其缓存失效重算的记账方式可作跨域记忆复用时保真度、带宽与时延权衡的成本参考。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-14",
+    "rationale": "Direct模式：触发项cfd9bc31eac7a73758e9d1db单独支持问题、机制、对象与可测效应四要素，按单证据立候选；因单一独立来源组与适用边界记deferred。"
+  },
+  "evidence": [
+    {
+      "item_id": "cfd9bc31eac7a73758e9d1db",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.08451v1"
+      ],
+      "reason": "该文完整给出问题（多模态Agent保留完整视觉史推高KV cache与推理成本）、机制（保真度与缓存感知联合规划的三组件协同）与可测效应（执行时间降至完整历史的0.13至0.39倍且质量95%置信区间含0），是本候选问题-机制-效应链的唯一证据来源。",
+      "independence_group": "arxiv:2612.08451"
+    }
+  ],
+  "evidence_item_ids": [
+    "cfd9bc31eac7a73758e9d1db"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.08451v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.08451"
+  ],
+  "unknowns": [
+    "保真度-缓存联合控制在不同任务分布与驱逐策略下能否持续保持质量持平。",
+    "就地执行器依赖的缓存前缀驻留在真实serving并发与驱逐压力下能否维持，文中节省依赖缓存驻留。",
+    "该机制向跨域记忆复用迁移时，远端缓存失效的带宽与时延权衡如何记账尚无数据。",
+    "决策损失预测器的跨任务泛化能力未在原文之外验证。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单机serving层多模态Agent记忆管线原型：视觉史以可缓存前缀组织，保留/压缩决策由可插拔控制器驱动，改写经共享后缀一次重建。",
+    "inputs": [
+      "多模态Agent屏幕录制轨迹基准任务（AndroTMem-Bench类）。",
+      "长文档多模态问答基准任务（MMLongBench-Doc类）。"
+    ],
+    "baselines": [
+      "保留完整视觉历史的执行管线。",
+      "仅按保真度压缩、不感知缓存驻留的记忆管理基线。"
+    ],
+    "metrics": [
+      "执行时间相对完整历史基线的倍率。",
+      "KV cache字节量、缓存命中与重建次数。",
+      "任务质量指标及其95%置信区间。"
+    ],
+    "support_criteria": [
+      "质量指标95%置信区间含0的前提下，执行时间相对完整历史降至0.4倍以下。",
+      "缓存前缀复用使重建次数显著低于每次改写全量重建。"
+    ],
+    "reject_criteria": [
+      "质量置信区间不含0，或执行时间相对完整历史无显著下降。",
+      "缓存驻留不足使重建次数与全量重建相当，节省消失。"
+    ],
+    "limitations": [
+      "原文GUI评估基于录屏回放，未覆盖实时GUI流。",
+      "属单机serving层，未涉及WAN跨域传输。",
+      "实际节省依赖缓存驻留与驱逐策略。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "证据链完整但仅有单一独立来源组（同一篇arXiv论文的同一来源），且边界写明属单机serving层、未涉及WAN跨域传输，GUI评估基于录屏回放、实际节省依赖缓存驻留；待独立复现或跨域记账用途获得第二独立来源支持后再议晋升，故记deferred。",
+  "related_candidate_ids": [
+    "candidate_2bb19b8ae91662956d18"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "evt_20261214_cfd9bc31eac7a73758e9d1db_created_deferred",
+      "issue_date": "2026-12-14",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发项四要素齐备，但单一独立来源组且适用边界限定单机serving与录屏回放评估，记deferred待独立支持。",
+      "evidence_item_ids": [
+        "cfd9bc31eac7a73758e9d1db"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

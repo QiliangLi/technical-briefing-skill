@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_9d5d0504e0701cfc9160",
+  "identity": {
+    "problem_key": "context_sweep_timing_hand_tuned",
+    "mechanism_key": "cache_rent_breakeven_sweep_rule",
+    "target_key": "agent_harness_context_sweep_scheduling"
+  },
+  "idea_type": "solution_concept",
+  "title": "LazySweep把上下文清理时机建成rent-or-buy：缓存租金达到重算价格即sweep，63个设置稳定在事后最优排程6.8%以内",
+  "problem": "Agent上下文清理（sweep）的时机此前是手调常数，且不同设置的结论互相矛盾：清得太晚，死内容每次调用都付缓存读租金；清得太早或太频繁，其后的存活内容要付重算溢价。何时清理、按什么信号清理缺少有原理依据的调度规则，与缓存运行时的物理成本结构（candidate_fb9acc51f933f50a67e7指出的未缓存预填代价）直接耦合。",
+  "hypothesis": "把清理时机建成rent-or-buy问题并按盈亏平衡规则调度——沿用marking与sweeping分离，死内容每次调用按缓存读租金累计，当累计租金达到一次sweep对其后内容造成的重算溢价时执行sweep——无需手调常数即可在各类会话负载上稳定逼近事后最优排程，且质量与激进清理策略非劣。",
+  "mechanism": "沿用marking与sweeping分离，把清理建成rent-or-buy问题：死内容每被携带一次调用付一次缓存读租金，一次sweep使其后的内容付重算溢价；租金累计达到重算价格即触发sweep（盈亏平衡规则，带竞争比依据），替代手调的清理间隔常数。",
+  "target": "Agent Harness的上下文清理（sweep）调度层（缓存运行时上的harness上下文维护）",
+  "expected_effect": "无需手调常数：7,215个录制会话回放中63个设置始终在事后最优排程6.8%以内；活体SWE-bench Verified解题数与eager masking差2分以内，输入费用高1.6–2.3倍；缓存折扣达10倍以上时让已付租金决定清理时机的净计费优于每步编辑上下文（计费成本与引擎计算分开度量）。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "单条已发布记录同时给出问题、可解释机制、目标对象与可检验效应。"
+  },
+  "evidence": [
+    {
+      "item_id": "af083a82380d09b0af155b93",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.28038v1"
+      ],
+      "reason": "LazySweep给出清理时机问题与机制的实测依据：把上下文清理建成rent-or-buy，缓存租金达到重算价格即sweep，7,215个录制会话回放63个设置最差偏差6.8%；活体SWE-bench Verified解题数与eager masking差2分以内、输入费用高1.6–2.3倍；边界为仅两个开源模型与两个Python仓库、内存压力下占优规则改变、最坏情形界仅覆盖全量sweep。",
+      "independence_group": "arxiv:2612.28038"
+    }
+  ],
+  "evidence_item_ids": [
+    "af083a82380d09b0af155b93"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.28038v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.28038"
+  ],
+  "unknowns": [
+    "活体仅覆盖两个开源模型与两个Python仓库；内部harness与负载上租金估计与盈亏平衡规则的标定未测。",
+    "内存压力下占优规则会变，最坏情形界仅覆盖全量sweep；部分sweep与内部内存约束下的规则边界未知。",
+    "输入费用高1.6–2.3倍在内部缓存折扣与计费口径下的净成本方向未测，需把计费成本与引擎计算分开度量。",
+    "清理时机与保留内容选择的分工：与idea_8aa3d66177596baef1ac按隐藏后续问题计分的保留策略如何合并待定。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在一个带前缀缓存的harness运行时上实现rent-or-buy盈亏平衡sweep规则：先marking后sweeping，逐调用累计死内容缓存读租金，达到重算价格即sweep；用录制会话回放与活体编码基准对比手调清理间隔与eager masking。",
+    "inputs": [
+      "内部录制Agent会话轨迹（含工具调用与上下文增长）",
+      "缓存读租金与重算溢价的计价口径（区分计费与引擎计算）",
+      "活体编码基准任务集（如SWE-bench子集）"
+    ],
+    "baselines": [
+      "手调固定清理间隔/常数的现状策略",
+      "eager masking激进清理",
+      "全量sweep（最坏情形界覆盖）"
+    ],
+    "metrics": [
+      "与事后最优排程的偏差",
+      "解题数/任务成功率",
+      "输入费用与净计费成本",
+      "sweep次数与重算token"
+    ],
+    "support_criteria": [
+      "各设置对事后最优排程偏差稳定在个位数百分比（参照原记录6.8%）",
+      "解题数与eager masking差在2分以内且净计费成本不劣于手调策略"
+    ],
+    "reject_criteria": [
+      "内部负载或内存压力下盈亏平衡规则偏差显著劣于手调常数",
+      "缓存折扣不足时净计费成本显著高于eager masking且质量无补偿收益"
+    ],
+    "limitations": [
+      "原记录活体仅覆盖两个开源模型与两个Python仓库",
+      "内存压力下占优规则改变、最坏情形界仅覆盖全量sweep",
+      "本方案仅为建议设计，尚未执行"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "单证据Direct候选：问题（上下文清理时机是手调常数且结论互相矛盾）、机制（rent-or-buy盈亏平衡sweep规则：死内容每次调用付缓存读租金，租金达到重算价格即sweep）、目标对象（Agent Harness上下文清理调度层）与可检验效应（63个设置偏差6.8%以内、活体解题数与eager masking差2分以内）四要素齐备，身份与既有候选与Idea含义不同；但仅单一独立来源组，活体边界窄（仅两个开源模型与两个Python仓库），内存压力下占优规则改变、最坏情形界仅覆盖全量sweep，内部负载的租金计价与净计费方向未标定，记deferred。",
+  "related_candidate_ids": [
+    "candidate_fb9acc51f933f50a67e7"
+  ],
+  "related_idea_ids": [
+    "idea_8aa3d66177596baef1ac"
+  ],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_557f785e17a04725bca6",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "单证据Direct候选：问题（上下文清理时机是手调常数且结论互相矛盾）、机制（rent-or-buy盈亏平衡sweep规则：死内容每次调用付缓存读租金，租金达到重算价格即sweep）、目标对象（Agent Harness上下文清理调度层）与可检验效应（63个设置偏差6.8%以内、活体解题数与eager masking差2分以内）四要素齐备，身份与既有候选与Idea含义不同；但仅单一独立来源组，活体边界窄（仅两个开源模型与两个Python仓库），内存压力下占优规则改变、最坏情形界仅覆盖全量sweep，内部负载的租金计价与净计费方向未标定，记deferred。",
+      "evidence_item_ids": [
+        "af083a82380d09b0af155b93"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

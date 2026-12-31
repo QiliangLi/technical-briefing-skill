@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_a2adc60522b239afc5ab",
+  "identity": {
+    "problem_key": "coupled_routing_scheduling_cache_starves_concurrent_programs",
+    "mechanism_key": "router_scheduler_shared_reuse_ordering_writeback_cpu_kv_pool",
+    "target_key": "multi_instance_coding_agent_program_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "把复用优先排序做成路由与调度共享规则并配程序态write-back CPU KV池：多程序Agent服务的完成时间不再被反复推迟",
+  "problem": "高并发coding-agent服务中路由、调度与缓存相互耦合：程序上下文争抢GPU内存，复用收益无法转化为程序级进展，部分程序被反复推迟，最大程序完成时间与最老未完成程序年龄失控。",
+  "hypothesis": "若路由器与实例调度器共享同一条复用优先排序规则（按未缓存prompt长度除以服务类权重），并以程序状态维护write-back CPU KV池、共享前缀全池只存一份，则缓存放大与调度决策在单一全局序下统一，高负载下最大程序完成时间显著下降且不再反复推迟同一批程序。",
+  "mechanism": "路由器与实例调度器共享排序规则：按未缓存prompt长度除以服务类权重排序，使复用收益与服务类优先级进入同一条全局序；以程序状态维护write-back CPU KV池，程序上下文在GPU内存紧张时写回CPU池、再次调度时恢复，共享前缀只存一份，跨实例复用不重复驻留。",
+  "target": "多实例coding-agent serving的路由器与实例调度器协调层（共享排序规则加write-back CPU KV池）",
+  "expected_effect": "两块H100、C=80下最大程序完成时间降1.8至4.9倍（C=80时4.9倍），最老未完成程序年龄降7.7倍，较逐指标最优基线多完成3%至65%程序。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-17",
+    "rationale": "单条已发布记录同时给出问题（路由、调度与缓存耦合下程序上下文争抢GPU内存、部分程序被反复推迟）、可解释机制（路由器与调度器共享按未缓存prompt长度除以服务类权重的排序规则，配程序态write-back CPU KV池与共享前缀单份存储）、目标对象（多实例Agent服务的路由与调度协调层）与可检验效应（两块H100、C=80下最大程序完成时间降1.8-4.9倍、最老未完成程序年龄降7.7倍、较逐指标最优基线多完成3%-65%程序）。"
+  },
+  "evidence": [
+    {
+      "item_id": "d76f57b1b171abe218b12c0f",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14344v1"
+      ],
+      "reason": "《Tandem：程序感知KV复用协调智能体服务调度》实测高并发下路由、调度与缓存相互耦合导致程序上下文争抢GPU内存、部分程序被反复推迟；其把路由器与实例调度器的排序统一为一条复用优先规则（按未缓存prompt长度除以服务类权重）并以程序状态维护write-back CPU KV池、共享前缀只存一份，两块H100、C=80下最大程序完成时间降1.8至4.9倍、最老未完成程序年龄降7.7倍、较逐指标最优基线多完成3%至65%程序；边界为结果限于H100与A100上的coding-agent负载，未涉及WAN或跨地域部署。",
+      "independence_group": "arxiv:2612.14344"
+    }
+  ],
+  "evidence_item_ids": [
+    "d76f57b1b171abe218b12c0f"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.14344v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.14344"
+  ],
+  "unknowns": [
+    "结果限于H100与A100上的coding-agent负载，其他负载与硬件上的外推边界未知",
+    "记录明确未涉及WAN或跨地域部署，向跨域Agent Cache放置与预取优先级的迁移只是项目判断，无数据支持",
+    "单篇预印本，无独立复现；两卡规模与C=80并发之外的扩展性未刻画",
+    "该记录已于2026-12-17被idea_984fec4fcf65a75a6b1f以evidence_added事件吸收为证据，本候选与该Idea的lineage归属需人工决定"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在带多实例与共享CPU内存层的serving原型上实现路由器与调度器共享的复用优先排序规则（未缓存prompt长度除以服务类权重）与程序态write-back CPU KV池（共享前缀单份存储），以多程序coding-agent会话回放对比解耦基线。",
+    "inputs": [
+      "多程序coding-agent会话回放trace（含程序归属与服务类标注）",
+      "GPU与CPU内存预算档位",
+      "并发程序数C与服务类权重档位"
+    ],
+    "baselines": [
+      "路由、调度与缓存各自独立调优的逐指标最优基线",
+      "仅共享排序规则、无write-back CPU KV池（消融）",
+      "仅write-back CPU KV池、无共享排序（消融）",
+      "复用优先但不区分服务类权重的排序"
+    ],
+    "metrics": [
+      "最大程序完成时间（makespan）",
+      "最老未完成程序年龄",
+      "完成程序数",
+      "程序间完成时间方差",
+      "GPU内存争抢引发的推迟次数"
+    ],
+    "support_criteria": [
+      "同预算下最大程序完成时间与最老未完成程序年龄显著低于解耦基线，且完成程序数不低于逐指标最优基线"
+    ],
+    "reject_criteria": [
+      "服务类权重缺失或程序长度同质的负载上排序规则收益消失，或write-back池的搬运开销抵消复用节省"
+    ],
+    "limitations": [
+      "原始证据限于两块H100、C=80的coding-agent负载，未涉WAN与跨地域部署"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应完整，身份区别于既有候选与Idea：candidate_8bb95c60c96c52d5911b（Fairway）按负载在复用优先与公平间切双车道、目标是单请求prefill尾部公平，本候选把排序做成路由器与调度器共享的一条全局规则、目标是程序级完成时间；candidate_7d29b5c11609f8edbf6e（Penelope）驱动淘汰顺序与两级迁移选择；idea_318ebb647547762a1ebc（CoRE）以全局目录做跨实例去重，本候选以程序态write-back CPU KV池单份存储共享前缀；idea_984fec4fcf65a75a6b1f为跨部署亲和路由与键控压缩保留，本候选明确限单部署内程序级协调。但证据为单一独立组（arxiv:2612.14344），结果限H100/A100 coding-agent负载且明确未涉WAN或跨地域，该记录已被idea_984fec4fcf65a75a6b1f吸收为证据、lineage需人工决定，按Direct单证据惯例暂缓。",
+  "related_candidate_ids": [
+    "candidate_8bb95c60c96c52d5911b",
+    "candidate_7d29b5c11609f8edbf6e"
+  ],
+  "related_idea_ids": [
+    "idea_984fec4fcf65a75a6b1f",
+    "idea_318ebb647547762a1ebc"
+  ],
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_6e4a1c8f2b93d57a01be",
+      "issue_date": "2026-12-17",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "四要素完整、身份区别于双车道prefill公平、淘汰顺序、全局目录去重与跨部署亲和路由等既有候选与Idea；但单一独立组支持，结果限H100/A100 coding-agent负载且明确未涉WAN，该记录已被idea_984fec4fcf65a75a6b1f吸收为证据、lineage需人工决定，按Direct单证据惯例暂缓。",
+      "evidence_item_ids": [
+        "d76f57b1b171abe218b12c0f"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

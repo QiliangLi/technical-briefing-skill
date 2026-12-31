@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_98bef6f251ed6f2e7f28",
+  "identity": {
+    "problem_key": "kv_policy_engine_coupling",
+    "mechanism_key": "policy_backend_decoupling",
+    "target_key": "production_llm_serving_engines"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "统一KV策略层可让混合精度KV量化的显存节省转化为生产serving收益，且策略收益与精度代价跨模型不可迁移",
+  "problem": "混合精度KV量化省显存，但动态异构cache迫使各策略自建后端、丢失引擎优化，节省难转化为serving收益；Allotrope把九种策略解耦到vLLM/SGLang生产引擎（最高3.81×吞吐、90%时延SLO到达率1.84倍/1.58倍），但收益随策略而异（Cocktail落后基线）、部分低比特策略在BFCL-v3上最多降16.3个百分点——统一层的收益转化率、策略收益排序与精度代价在不同模型与负载下是否稳定，尚无跨模型证据。",
+  "hypothesis": "在统一KV策略层上：(a)解耦使策略继承prefix caching与融合kernel等引擎优化，多数已适配策略能把显存节省转化为吞吐与90%时延SLO到达率提升，统一层开销不吞掉收益；(b)策略间收益排序由策略访存/精度特性与负载KV长度分布的交互决定，跨模型/负载时排序不稳定；(c)精度损失集中于低比特策略且幅度随模型显著变化。若(b)(c)不成立（策略收益排序与精度代价跨模型稳定），可建立默认策略选型表省去逐模型复测；若(a)不成立（统一层开销吞掉收益），解耦路线只在个别策略上可行。",
+  "mechanism": "格式抽象统一表达精度策略，slab存储动态共享GPU显存并兼容prefix caching，注意力对非原生格式路由到融合kernel——策略不再自建后端，引擎级优化得以保留；收益差异来自策略本身的访存量与精度特性同负载KV长度分布的交互，而非统一层开销本身。",
+  "expected_effect": "若成立，vLLM/SGLang服务可经统一层按负载选择KV策略，以逐模型精度复测与离线阈值标定为接入门槛，把每策略自建后端的工程成本换成一个可复测的统一接口；若不成立，各服务仍须为自有负载单独实现KV策略或维持单一精度策略。",
+  "topic_ids": [
+    "ai_infra_horizontal"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "ad784df1a3a6de9ef27233be",
+      "issue_date": "2026-12-14",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14202v1"
+      ],
+      "reason": "Allotrope证明策略与后端解耦可行：九种混合精度KV策略跑在生产引擎上最高3.81×吞吐、90%时延SLO到达率提至1.84倍（vLLM）/1.58倍（SGLang）；但同一记录显示收益随策略而异（Cocktail落后基线）、部分低比特策略BFCL-v3最多降16.3个百分点——收益转化率与精度代价的跨模型可迁移性构成可证伪假设。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "九种策略在自有模型上的收益排序未测，Cocktail在论文负载即落后基线，自有负载可能出现更多反例",
+    "低比特策略精度损失（BFCL-v3最多降16.3个百分点）随模型与任务的变化幅度未知",
+    "统一层在长上下文与高并发下相对自建后端的开销未单独量化",
+    "prefix caching兼容在高前缀复用负载下的收益贡献占比未知"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在同一GPU节点上部署vLLM与SGLang（固定版本与模型权重），从统一层已适配的九种策略中选高比特与低比特各1–2个代表策略，与引擎原生单一精度KV基线做同配置吞吐与精度对比",
+    "inputs": [
+      "自有模型权重与真实负载trace（按KV长度分布取长/短两档）",
+      "BFCL-v3类通用能力评测集与自有任务评测集",
+      "90%时延SLO约束下的到达率测试负载"
+    ],
+    "baselines": [
+      "引擎原生单一精度KV cache（FP16/BF16）",
+      "各策略论文自报数字（最高3.81×吞吐、到达率1.84倍/1.58倍）",
+      "论文反例负载下的Cocktail策略"
+    ],
+    "metrics": [
+      "吞吐与显存占用相对单一精度基线之比",
+      "90%时延SLO下到达率",
+      "BFCL-v3及自有任务精度分数相对基线的降幅",
+      "统一层相对策略自报数字的收益折损"
+    ],
+    "support_criteria": [
+      "至少一个非Cocktail策略在自有负载上吞吐提升且SLO到达率不降",
+      "所选策略精度降幅小于预设阈值（如<2个百分点）且逐模型可复现"
+    ],
+    "reject_criteria": [
+      "统一层收益在自有负载上消失或低于单一精度基线",
+      "低比特策略精度降幅超过预设阈值且无法通过离线阈值标定规避"
+    ],
+    "limitations": [
+      "收益随策略而异，Cocktail已是论文内反例，结论只能逐策略逐模型成立",
+      "接入前须按自有模型复测精度并离线标定阈值，不能直接引用论文数字",
+      "结果限于vLLM/SGLang两引擎，其他引擎未覆盖"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-14",
+  "last_updated_issue": "2026-12-14",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_c1c12701ad3b84c5206a",
+      "issue_date": "2026-12-14",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "已发布记录给出策略与后端解耦的首个生产引擎结果（九策略最高3.81×吞吐、SLO到达率1.84倍/1.58倍），但同一记录自述收益随策略而异且低比特策略精度最多降16.3个百分点——收益转化与精度代价的跨模型可迁移性构成可证伪假设，故建档置为seed，待自有负载下的吞吐与精度对照检验。",
+      "evidence_item_ids": [
+        "ad784df1a3a6de9ef27233be"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_60fc9d88e5185127b53a",
+  "identity": {
+    "problem_key": "rack_replica_independent_kv_weight_duplication",
+    "mechanism_key": "rack_level_dedup_pooling_central_directory_deadline_chunked_fetch",
+    "target_key": "rack_scale_multi_replica_llm_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "StarInfer机架级池化跨副本去重KV与权重：中央目录直接取回加复用边界逐出与截止时间分块拷贝，长上下文多副本推理吞吐达最优基线5.5–6.5倍",
+  "problem": "同一模型的多副本共居一个机架时各自独立缓存与逐出，KV与权重在副本间重复驻留，机架内存被重复副本占用；长上下文负载工作集超出单副本GPU加主机内存时，多副本吞吐被独立缓存的重复与逐出浪费封顶。",
+  "hypothesis": "若把机架内同模型多副本的KV与权重收敛为机架级池化并跨副本去重，由中央目录记录KV与前缀位置供直接取回，逐出按复用边界打分、拷贝按截止时间分块并让all-reduce优先于大块传输，则长上下文负载的多副本吞吐可在不增加机架内存的前提下随去重释放的容量扩展。",
+  "mechanism": "机架级池化跨副本去重KV与权重；中央目录记录跨副本KV与前缀位置供直接取回；逐出按复用边界打分；跨副本拷贝按截止时间分块，使all-reduce优先于大块传输。",
+  "target": "机架（NVLink scale-up域）内同模型多副本LLM推理服务的机架级KV与权重池化层（含中央目录、去重放置与拷贝调度）。",
+  "expected_effect": "GB200机架NarrativeQA峰值吞吐达最优基线5.5–6.5倍，GB300约2.5倍，prompt命中率96–99%；增益以工作集超出副本GPU加主机内存为前提，装得进GPU时几无增益。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-23",
+    "rationale": "Direct模式：由本期唯一触发证据立候选，该记录同时给出问题、机制、目标对象、可测效果与适用边界。"
+  },
+  "evidence": [
+    {
+      "item_id": "c8cf662e483148412dbf5cf3",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.35240v1"
+      ],
+      "reason": "StarInfer记录直接给出完整问题-机制-效果-边界链：同一模型多副本共居一个机架时各自独立缓存与逐出，KV与权重跨副本重复驻留封顶长上下文吞吐；机制上以机架级池化跨副本去重KV与权重，中央目录记录跨副本KV与前缀位置供直接取回，逐出按复用边界打分，拷贝按截止时间分块让all-reduce优先于大块传输；效果上GB200机架NarrativeQA峰值吞吐达最优基线5.5–6.5倍、GB300约2.5倍、prompt命中率96–99%；边界明示增益以工作集超出副本GPU加主机内存为前提、装得进GPU时几无增益且评估限于机架内。",
+      "independence_group": "arxiv:2612.35240"
+    }
+  ],
+  "evidence_item_ids": [
+    "c8cf662e483148412dbf5cf3"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.35240v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.35240"
+  ],
+  "unknowns": [
+    "装得进单副本GPU的负载几乎无增益，收益区间的负载与上下文长度阈值未见刻画",
+    "评估限于机架内，向跨机架/跨节点TPN网络域的扩展与适用性未验证",
+    "除NarrativeQA外的负载（多轮Agent会话、RAG等混合负载）上的命中率与吞吐未报告",
+    "目录查询与跨副本直接取回对TTFT/TPOT的时延代价未报告",
+    "仅单一arXiv独立组，无独立复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在GB200/GB300类机架或其仿真环境上运行同一模型的多副本推理服务，实现机架级KV与权重池化、中央目录与截止时间分块拷贝原型。",
+    "inputs": [
+      "多副本长上下文请求trace（含上下文长度与前缀共享分布）",
+      "机架内互连拓扑与all-reduce通信时序",
+      "副本数与GPU/主机内存配置矩阵"
+    ],
+    "baselines": [
+      "各副本独立缓存与逐出的最优基线",
+      "工作集装得进单副本GPU的GPU-only基线",
+      "节点级前缀缓存复用基线"
+    ],
+    "metrics": [
+      "峰值吞吐",
+      "prompt命中率",
+      "TTFT、TPOT与P99尾延迟",
+      "目录查询与跨副本取回次数及带宽占用",
+      "去重释放的机架内存量"
+    ],
+    "support_criteria": [
+      "工作集超出单副本GPU加主机内存的长上下文负载上，峰值吞吐较最优基线提升2倍以上且prompt命中率不低于90%",
+      "TTFT/TPOT恶化不超过预设上限"
+    ],
+    "reject_criteria": [
+      "工作集装得进单副本GPU的负载上吞吐收益低于10%",
+      "跨副本取回导致TPOT恶化超过预设上限且净吞吐为负"
+    ],
+    "limitations": [
+      "建议性验证计划，尚未执行",
+      "机架内结论外推到跨节点TPN场景需另行评估"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选，仅一个独立来源组（同一arXiv论文），缺少独立支持；且增益以工作集超出副本GPU加主机内存为前提、评估限于机架内，适用边界未完全建立，故挂起待补证。",
+  "related_candidate_ids": [
+    "candidate_afef19b86ac859009fd9",
+    "candidate_d8fca915e78c6fee3e56"
+  ],
+  "related_idea_ids": [
+    "idea_08f0269ef7fd181c9968"
+  ],
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_60fc9d88e5185127b53a",
+      "issue_date": "2026-12-23",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：单条StarInfer已发布记录支撑完整问题、机制、目标与可测效应，身份区别于既有候选与Idea（与XPool单节点GPU-DRAM零冗余池、CXL混合内存全局目录池、热前缀跨节点复制的含义均不同，核心增量是机架级跨副本KV与权重去重池化加中央目录直接取回）；因仅单一独立来源组且机架内长上下文负载的适用边界未建立，记deferred。",
+      "evidence_item_ids": [
+        "c8cf662e483148412dbf5cf3"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

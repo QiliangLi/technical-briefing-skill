@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_eb9025b230c56688edff",
+  "identity": {
+    "problem_key": "uvm_page_fault_path_interconnect_underutilization",
+    "mechanism_key": "persistent_pinned_prebuilt_page_fault_path",
+    "target_key": "gh200_nvlink_c2c_llm_inference"
+  },
+  "idea_type": "solution_concept",
+  "title": "FlashUVM以持久pinned注册预建DMA映射与页表重构GH200缺页路径，兑现NVLink-C2C卸载带宽",
+  "problem": "LLM权重超出HBM容量需卸载到CPU内存，但传统UVM在GH200的NVLink-C2C互联上只能用不足10%的带宽：缺页关键路径同步等待CPU完成分配与映射，超级芯片标称带宽无法自动转化为推理收益。",
+  "hypothesis": "在注册阶段把权重与KV cache作为持久pinned内存后备、预建DMA映射与GPU页表并预分配HBM槽位，可把缺页关键路径上的CPU往返移除，使稳态解码互联带宽接近NVLink-C2C实际上限。",
+  "mechanism": "注册时为权重与KV cache预建DMA映射与GPU页表并预分配HBM槽位；运行期缺页直接命中预建条目，由DMA经NVLink-C2C搬运数据，关键路径不再等待CPU分配或建表。",
+  "target": "GH200类NVLink-C2C CPU-GPU超级芯片上以CPU内存卸载承载的LLM解码推理（vLLM运行时、MoE模型）。",
+  "expected_effect": "稳态解码互联带宽149.4 GB/s，高于gpu_ext的48.3与ObservUVM的35.0；对应用托管的FineMoE，TPOT平均降低20.5%。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-29",
+    "rationale": "单条已发布记录同时给出GH200上UVM缺页路径带宽利用不足的问题、持久pinned注册预建映射的机制与带宽、TPOT两口径量化结果，直接构成候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "616885756e47de8156fe36f5",
+      "issue_date": "2026-12-29",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.32038v1"
+      ],
+      "reason": "该记录给出GH200 NVLink-C2C上传统UVM不足10%带宽的问题、持久pinned注册预建DMA映射与页表的机制，以及149.4 GB/s对48.3/35.0与TPOT降低20.5%的可检验结果，直接支撑本候选四要素。",
+      "independence_group": "arxiv:2612.32038"
+    }
+  ],
+  "evidence_item_ids": [
+    "616885756e47de8156fe36f5"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.32038v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.32038"
+  ],
+  "unknowns": [
+    "仅在单一GH200、vLLM 0.16与四个MoE模型上验证，稠密模型、多卡实例与其他超级芯片互联未覆盖。",
+    "摘要级44.4%平均降幅口径无法复核，带宽与TPOT收益在其他负载与批配置下的边界未独立复现。",
+    "预建DMA映射与页表的注册开销随模型规模的伸缩性，以及与抢占、迁移等运行时特性的交互未见报告。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单卡GH200上以vLLM复现持久pinned注册预建映射的卸载路径，与原生UVM及gpu_ext基线对比稳态解码互联带宽与TPOT。",
+    "inputs": [
+      "单一GH200节点与vLLM serving栈",
+      "权重超出HBM容量的MoE与稠密LLM（含FineMoE）",
+      "持久pinned注册预建映射路径与对照UVM实现"
+    ],
+    "baselines": [
+      "原生UVM（ObservUVM口径35.0 GB/s）",
+      "gpu_ext卸载基线（48.3 GB/s）",
+      "不经预建映射的按需缺页路径"
+    ],
+    "metrics": [
+      "稳态解码互联带宽（GB/s）",
+      "TPOT（每输出token时间）",
+      "注册开销与首token时延"
+    ],
+    "support_criteria": [
+      "稳态解码互联带宽显著高于两类基线并接近NVLink-C2C标称带宽的可观比例",
+      "TPOT相对基线出现可复现的两位数百分比下降"
+    ],
+    "reject_criteria": [
+      "收益仅见于单一模型或特定批配置、无法在其他MoE或稠密模型复现",
+      "注册开销在真实模型规模下抵消解码收益"
+    ],
+    "limitations": [
+      "结论限单卡GH200与vLLM 0.16生态，跨超级芯片型号与多卡实例外推未验证",
+      "论文摘要级44.4%平均降幅口径无法复核，应以实测口径为准"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应齐备，但Direct模式仅一条独立来源组（arxiv:2612.32038），且作者自述边界限单一GH200、vLLM 0.16与四个MoE模型、摘要级44.4%平均降幅无法复核；缺独立支持与更宽适用边界，按规则记deferred，待独立复现或跨硬件证据后由人工晋升。",
+  "related_candidate_ids": [
+    "candidate_85cbc88f81e2be83c31e",
+    "candidate_5fa51604bf91ba6438a6"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-29",
+  "last_updated_issue": "2026-12-29",
+  "decision_log": [
+    {
+      "event_id": "candidate_eb9025b230c56688edff:2026-12-29:deferred",
+      "issue_date": "2026-12-29",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "单证据直接模式新建：机制完整但仅一条独立来源组且适用边界狭窄，先记deferred观察。",
+      "evidence_item_ids": [
+        "616885756e47de8156fe36f5"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_5be38efdb4562cbe2321",
+  "identity": {
+    "problem_key": "training_state_capacity_wall",
+    "mechanism_key": "host_ram_state_residency_io_overlap",
+    "target_key": "large_model_training_mfu"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "训练状态容量墙可由宿主RAM常驻加搬运计算重叠绕开而不塌MFU",
+  "problem": "混合精度训练加Adam每参数需16字节状态，万亿参数模型的训练状态达数十TB，远超单机乃至常规集群的HBM总量；『显存不够就堆卡』的做法把容量墙转成互联与成本墙，大显存新卡因此获得规格表外的选型溢价，而该优势能否被软件绕开此前缺少万亿级训练负载上的检验。",
+  "hypothesis": "把主权重、梯度与优化器状态常驻宿主RAM、HBM只留当前工作集，并由运行时接管梯度同步与CPU优化器更新、把数据搬运与GPU计算重叠，可以在不显著牺牲MFU的前提下绕开HBM容量墙：吞吐上限由宿主内存带宽与搬运-计算重叠度决定而非HBM容量，且该结论与GPU品牌无关。",
+  "mechanism": "RAM中心运行时掌控梯度同步与CPU侧优化器更新；HBM仅保留工作集；数据搬运与GPU计算流水重叠；专家矩阵乘可切FP8、优化器在AdamW与Muon间可替换；容量扩展由每节点宿主RAM而非GPU显存承担。",
+  "expected_effect": "万亿参数级训练在常规H100集群上以dense最高54.9% MFU、MoE 224卡97.5%扩展效率兑现，把容量决策从『买大显存卡』转为『每节点RAM容量、PCIe拓扑与重叠度够不够』，压低大显存规格的选型溢价。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "22dd81e750e857a0f224ecd3",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.20313v1"
+      ],
+      "reason": "NexTron把主权重、梯度与优化器状态移入宿主RAM、HBM只留工作集，运行时接管梯度同步与CPU优化器更新并把搬运与GPU计算重叠、与GPU品牌无关；8–224张H100上14个4B–2.8T模型dense最高54.9% MFU、35B-A4B MoE在224卡上97.5%扩展效率达110.9 PFLOPS（基线调优条件、每节点宿主RAM容量与PCIe拓扑要求不可见、成本结论依赖GPU小时定价假设）；为『训练状态容量墙可被RAM中心软件绕开』提供首个万亿级实测口径。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "与调优到同等程度的显存内基线（Megatron/FSDP加CPU offload）的对等比较条件未披露，54.9% MFU的相对位置未知",
+    "每节点宿主RAM容量需求与PCIe或NVLink拓扑的可行域未给出",
+    "CPU优化器更新与搬运重叠在共享内存带宽竞争下的劣化未刻画",
+    "长上下文激活内存与RAM中心状态的联合管理未覆盖",
+    "成本结论依赖GPU小时定价假设，未含宿主RAM与主机节点的资本成本"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在4–8张H100或A100加512GiB以上宿主RAM的节点上复现RAM中心训练引擎，跑3B与35B两档dense与MoE各一，扫描每参数状态字节数（AdamW与Muon、FP8专家切分）与HBM工作集大小。",
+    "inputs": [
+      "3B–35B开源dense与MoE checkpoint及训练配置",
+      "宿主RAM容量与PCIe拓扑探针",
+      "梯度同步与CPU优化器更新的运行时实现",
+      "Megatron-LM或FSDP加CPU offload基线脚本"
+    ],
+    "baselines": [
+      "调优后的FSDP加CPU offload",
+      "Megatron-LM纯显存方案（放得下的档位）",
+      "同引擎关闭搬运计算重叠的消融"
+    ],
+    "metrics": [
+      "MFU与每卡吞吐",
+      "多卡扩展效率",
+      "宿主内存带宽利用率",
+      "每训练token成本（含与不含RAM资本成本两种口径）"
+    ],
+    "support_criteria": [
+      "至少一个35B级档位MFU不低于调优基线的90%",
+      "关闭重叠的消融使MFU下降可测且重叠度解释大部分保留率",
+      "结论在两种GPU品牌上方向一致"
+    ],
+    "reject_criteria": [
+      "35B级以下即出现MFU塌陷且无法经重叠或工作集调整恢复",
+      "CPU优化器更新成为不可隐藏的关键路径且随节点数恶化"
+    ],
+    "limitations": [
+      "首版不含万亿参数档（依赖集群规模），以太网或PCIe互联为主时结论受限"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_19b25856e1c150ca834c",
+      "issue_date": "2026-12-17",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "本期NexTron首次给出『训练状态常驻宿主RAM、HBM只留工作集、搬运与计算重叠』在8–224张H100与最高2.8T模型上的实测口径，与既有MoE推理专家权重分层Idea（分层驻留加流式I/O重叠）属不同问题（训练优化器状态对推理专家权重）与不同目标（训练MFU对推理吞吐），按problem+mechanism+target身份单独立项为seed；单条证据、基线调优条件与每节点RAM与PCIe要求不可见，故不升级为observing。",
+      "evidence_item_ids": [
+        "22dd81e750e857a0f224ecd3"
+      ]
+    }
+  ]
+}

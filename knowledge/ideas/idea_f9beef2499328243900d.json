@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_f9beef2499328243900d",
+  "identity": {
+    "problem_key": "branch_state_duplicate_rebuild",
+    "mechanism_key": "write_derived_shared_page_pool",
+    "target_key": "agent_branch_database"
+  },
+  "idea_type": "solution_concept",
+  "title": "写派生版本身份的共享页池免协调消除分支状态重复重建",
+  "problem": "LLM Agent把数据库状态分叉成大量分支后，各分支私有冷缓冲使存储层平均把每个页版本重建26.3次、96.2%请求是重复重建；UB-Pool证明在单台服务器内用共享页池可消除重复重建，但多服务器部署下写派生版本身份能否免协调扩展、端到端Agent任务时延与成本如何变化均无已发布证据。",
+  "hypothesis": "在多服务器部署与更大分支规模下，写派生版本身份的共享页池仍能让同源分支免协调命中已重建页版本并保留重复重建消除收益，且跨节点版本身份可见性所需的失效与同步开销不会吞没该收益；若跨节点协调开销使端到端Agent任务时延劣于各分支私有冷缓冲，或命中率回落到接近私有冷缓冲水平，则该假设被证伪。",
+  "mechanism": "PageServer每个页重建版本只填一次共享内存段，计算节点以类CXL的load/store直接读取，版本身份由写派生、同源分支免协调命中；向多服务器推广时按跨节点可见性要求补齐版本身份的失效与同步路径。",
+  "expected_effect": "在多服务器分支数据库部署中保留单服务器量级的重复重建消除收益（155分支树消除93.8%PageServer取页、页传输1.77GB→112MB、命中约4微秒对取页约237微秒），并首次给出端到端Agent任务时延与成本的改善数据。",
+  "topic_ids": [
+    "memory_dsa"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "718e5104cda5b8ce7bdaa20e",
+      "issue_date": "2026-12-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.35121v1"
+      ],
+      "reason": "UB-Pool在单台UB服务器内用写派生版本身份的共享页池消除LLM Agent分支数据库的重复页重建（默认155分支树消除93.8%PageServer取页、页传输1.77GB→112MB、命中约4微秒对取页约237微秒），为共享页池以写派生身份实现同源分支免协调命中提供首个已发布量化依据（全部实验在单服务器容器内完成、未测多服务器部署、端到端Agent任务时延与成本属未来工作，故多服务器扩展仍属假设）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "跨节点部署下写派生版本身份如何保持可见与失效（原文全部实验在单台UB服务器容器内完成）",
+    "非同源分支与多租户并发写入下的命中与争用行为",
+    "端到端Agent任务时延与成本评估属论文明示的未来工作",
+    "类CXL load/store路径在其他内存语义硬件上的适用性"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在多节点环境用共享内存段加写派生版本身份复刻UB-Pool页池，回放分支树负载并对比各分支私有冷缓冲。",
+    "inputs": [
+      "分支树负载与页版本重建/命中轨迹",
+      "共享内存段与跨节点链路的时延带宽参数",
+      "分支数量与记忆库规模扫描"
+    ],
+    "baselines": [
+      "各分支私有冷缓冲（无共享页池）",
+      "单服务器UB-Pool行为外推"
+    ],
+    "metrics": [
+      "PageServer取页消除率",
+      "页传输量",
+      "命中时延",
+      "端到端Agent任务时延与成本"
+    ],
+    "support_criteria": [
+      "多服务器部署下重复重建消除收益与命中时延优势保持，且端到端Agent任务时延不劣于私有冷缓冲基线"
+    ],
+    "reject_criteria": [
+      "跨节点版本身份同步或失效开销吞没消除收益，或命中率显著回落至接近私有冷缓冲水平"
+    ],
+    "limitations": [
+      "容器内原型不能替代真实UB/CXL多主机部署",
+      "负载轨迹来自论文默认参数而非真实Agent任务，成本模型需另行假设"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-23",
+  "last_updated_issue": "2026-12-23",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_273fda7a1abf20ca175c",
+      "issue_date": "2026-12-23",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "本期UB-Pool首次给出写派生版本身份共享页池消除分支状态重复重建的已发布量化依据，其免协调命中机制与既有两条Idea（KV容量分层、交换机一致性目录加公平准入）身份不同，多服务器与端到端Agent任务评估均属未测边界，故按solution_concept新建为observing。",
+      "evidence_item_ids": [
+        "718e5104cda5b8ce7bdaa20e"
+      ]
+    }
+  ]
+}

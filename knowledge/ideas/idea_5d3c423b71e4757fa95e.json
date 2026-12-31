@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_5d3c423b71e4757fa95e",
+  "identity": {
+    "problem_key": "elastic_scale_bandwidth_contention",
+    "mechanism_key": "slo_driven_dynamic_bandwidth_split",
+    "target_key": "elastic_llm_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "弹性扩容期权重传输与推理流量的带宽应按SLO达标率在线重分",
+  "problem": "弹性LLM服务扩容或换权重时，权重传输流量与在线推理在计算网争抢带宽：严格推理优先使权重传输耗时约3倍于独占链路、尾部TTFT近70倍，静态公平共享又拖慢在线SLO达标。",
+  "hypothesis": "若按双SLO净增达标请求数在线选择权重流与推理流的带宽份额（在线负载与速率预测+在途RDMA窗口毫秒级回收），可在保住在线SLO的同时显著缩短扩容时间；增量在弱争用、更高链路速率与换模型场景收窄，存在可测的适用边界。",
+  "mechanism": "Analyzer在线预测负载与速率走势，JSAM为每个候选带宽份额预测双SLO净增达标请求并选优，用在途RDMA窗口实现毫秒级带宽回收，PD分离部署下与扩容调度联动。",
+  "expected_effect": "PD分离弹性服务joint SLO达标率显著高于严格推理优先（已发布样本93.49%对58.85%），TTFT P95由6.73秒降至4.40秒，权重传输更快完成；10 Gbps与弱争用下增量收窄至约0.5个百分点。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "d414baddc64e260e300c8180",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.16457v1"
+      ],
+      "reason": "Unison在PD分离nominal Qwen3-1.7B下把弹性扩容期权重传输与推理的带宽按双SLO净增达标率在线重分，joint达标率93.49%对严格推理优先的58.85%、TTFT P95由6.73秒降至4.40秒：直接支持『SLO驱动的动态带宽重分优于严格推理优先与静态共享』（Llama3.2-3B下仅略高于Karuna、链路升至10 Gbps时领先收窄至0.5个百分点、弱争用或换模型时增量收窄）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "Karuna等在线迁移系统与更高速率链路下的对照缺口：10 Gbps时增量仅约0.5个百分点，在线控制器的复杂度是否值得未量化。",
+    "多租户、多模型混部下双SLO净增达标请求预测的误差与回退未测。",
+    "权重传输与KVCache传输并发（扩容叠加PD交接）时同一仲裁框架是否保持增益未知。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "双池PD分离集群（1-10 Gbps可变速链路）注入扩容与换权重事件，权重流与推理流共链路，实现Analyzer+JSAM式在线带宽仲裁。",
+    "inputs": [
+      "扩容与换权重事件时间表",
+      "在线负载到达与速率走势",
+      "链路速率域配置",
+      "RDMA在途窗口参数"
+    ],
+    "baselines": [
+      "严格推理优先（SP）",
+      "静态公平共享",
+      "Karuna类在线迁移调度"
+    ],
+    "metrics": [
+      "双SLO joint达标率",
+      "TTFT P95",
+      "权重传输完成时间"
+    ],
+    "support_criteria": [
+      "nominal链路joint达标率较SP高≥10个百分点",
+      "10 Gbps下不低于SP且权重传输完成时间不劣化"
+    ],
+    "reject_criteria": [
+      "全速率域内对SP的joint达标率增量<1个百分点",
+      "TTFT P95或权重传输完成时间劣于静态公平共享"
+    ],
+    "limitations": [
+      "已发布样本限Qwen3-1.7B与Llama3.2-3B小模型",
+      "弱争用与换模型场景增量收窄",
+      "未覆盖多租户干扰及与KV传输并发的混合负载"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_37b64eb52cbec2346869",
+      "issue_date": "2026-12-15",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "已发布证据给出明确问题（扩容期权重传输与推理争抢带宽、严格推理优先下尾部TTFT近70倍）、可检验机制（按双SLO净增达标率在线重分带宽+RDMA窗口回收）与量化结果（joint达标率93.49%对58.85%），问题-机制-目标身份成立，据此建立研究假设；当前没有执行基准或实验。",
+      "evidence_item_ids": [
+        "d414baddc64e260e300c8180"
+      ]
+    }
+  ]
+}

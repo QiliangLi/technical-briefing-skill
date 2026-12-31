@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_a911dc968f6d5530ba7a",
+  "identity": {
+    "problem_key": "shared_kv_layer_sync_roundtrip_unbudgeted",
+    "mechanism_key": "sync_rtt_budget_gate_with_domain_delegated_ownership",
+    "target_key": "cross_region_shared_kv_layer_placement"
+  },
+  "idea_type": "solution_concept",
+  "title": "把目录/租户同步往返记成一阶预算：按域所有权委托加回合摊销同步为跨域共享KV层放置设门",
+  "problem": "跨集群把共享KV缓存当“一个逻辑存储”的设计（全局目录加页所有权、tenant键控共享层）正把机内收益外推到广域，但控制面的目录/租户同步往返成本从未进入可行性判断：CoKV在机内每步目录同步已耗37.61毫秒且并发128→160时前缀复用率下滑、p95 TTFT急升，DDN的tenant键控共享层明确止步单集群；按步同步的结构放到几十毫秒级跨域RTT下会先于数据面传输失效，而现有跨域判据只算数据面的账。",
+  "hypothesis": "把页所有权按域委托（每域owner负责本域所拥有页的加载与分发）、目录与租户映射同步从每步改为按回合批量摊销后，共享KV层在广域RTT下仍能工作；且存在可预先计算的RTT上限——由每回合摊销同步成本与Lightstorm传输对重算交叉点共同决定：RTT低于上限时共享层恢复仍显著优于本地重算，高于上限时放置门拒绝共享放置退回本地；按步同步设计则在远低于该上限处即失效。",
+  "mechanism": "共享KV层沿用CoKV式哈希页所有权但owner按域划分：各域owner只在本域汇聚链路并行加载本域拥有的页，跨域只在回合边界同步变化页的所有权与租户映射，目录/租户查询先落本域目录、跨域miss经owner代理异步补取；放置与恢复准入执行一阶门：预估的摊销同步往返加数据传输代价与本地重算比较，传输侧以Lightstorm交叉点判停；租户隔离沿用DDN按块附着tenant key，仅批量同步变化块。",
+  "target": "跨集群/跨区域部署的共享KV缓存层：域所有权目录、回合批量同步通道与放置/恢复准入控制器。",
+  "expected_effect": "在模拟WAN RTT（约10-100毫秒）扫描下输出可计算的RTT上限与门判定：按步同步在RTT约CoKV每步同步37.61毫秒的量级即失效，回合摊销加域所有权委托把共享层收益留存区间外推数倍；门内放置的恢复TTFT显著低于本地重算（机内参照CoKV 6.38倍restore带宽、DDN近10倍响应），门外错误放置被门拦截，门判定与Lightstorm交叉点预测一致。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-17",
+    "rationale": "两条触发项（CoKV、DDN，2026-12-17）分别量化“共享缓存当一个逻辑存储”的机内同步成本与租户键控共享层的单集群止步边界；M365（2026-11-02）给生产位置硬约束，Lightstorm（2026-08-23）给数据面判停。四条记录跨三期联合支持“目录/租户同步往返是一阶可行性约束、按域委托与回合摊销是可行结构”，组合机制为任一单条记录所未陈述，故为cross_issue_synthesis。"
+  },
+  "evidence": [
+    {
+      "item_id": "360678584565c464b76e9226",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.23532v1"
+      ],
+      "reason": "给出“共享缓存当一个逻辑存储”的机内成本结构与每步同步的失效形态：哈希页owner并行加载经NVLink分发把restore带宽提到HiCache最高6.38倍、192并发p95 TTFT降45.1%，但目录同步每步37.61毫秒、并发128→160时前缀复用率下滑且p95 TTFT急升；其项目相关性明示“全局目录+页所有权”可作跨集群放置的机内基线、跨域推广需评估目录同步往返成本。仅机内部署，无WAN实验。",
+      "independence_group": "arxiv:2612.23532"
+    },
+    {
+      "item_id": "ba5445021cec90dd484cc532",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://www.ddn.com/blog/what-happens-to-your-data-path-when-tenants-pick-the-model"
+      ],
+      "reason": "给出租户键控共享层的集群内形态与止步边界：tenant附着到每块key按块隔离、数据面zero-copy RDMA绕过CPU，Nebul较无共享层快近10倍；但内容限单集群、隔离仅为设计陈述无评测、未涉跨地域一致性——共享层设计止步于集群边界，跨域化缺的正是控制面同步往返约束。",
+      "independence_group": "url:https://www.ddn.com/blog/what-happens-to-your-data-path-when-tenants-pick-the-model"
+    },
+    {
+      "item_id": "2224d2aa0004e9d9d8ad28ac",
+      "issue_date": "2026-11-02",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.22863v1"
+      ],
+      "reason": "生产侧证明部署位置是复用的硬约束：四条M365生产链路逾1.21亿次调用实测跨部署复用率从88.9%跌至29.0%、按会话加部署键控后重建下限从5.4%升至20.2%——共享放置的收益不能按机内复用率外推，放置门必须计入域亲和与重建下限。未测WAN传输与时延。",
+      "independence_group": "arxiv:2610.22863"
+    },
+    {
+      "item_id": "34e8f80e6e88560bfecccced",
+      "issue_date": "2026-08-23",
+      "source_urls": [
+        "https://arxiv.org/abs/2608.14967v1"
+      ],
+      "reason": "提供数据面判停准则与敏感轴：传输对重算的上下文无关交叉点（70B MHA每流74-111Gbps，GQA-1/8降至9-14Gbps）与GPU稀缺、KV复用、注意力架构三个经济乘子——放置门的传输侧以其交叉点判停；全部数值来自解析模型而非实测。",
+      "independence_group": "arxiv:2608.14967"
+    }
+  ],
+  "evidence_item_ids": [
+    "360678584565c464b76e9226",
+    "ba5445021cec90dd484cc532",
+    "2224d2aa0004e9d9d8ad28ac",
+    "34e8f80e6e88560bfecccced"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.23532v1",
+    "https://www.ddn.com/blog/what-happens-to-your-data-path-when-tenants-pick-the-model",
+    "https://arxiv.org/abs/2610.22863v1",
+    "https://arxiv.org/abs/2608.14967v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.23532",
+    "url:https://www.ddn.com/blog/what-happens-to-your-data-path-when-tenants-pick-the-model",
+    "arxiv:2610.22863",
+    "arxiv:2608.14967"
+  ],
+  "unknowns": [
+    "CoKV每步37.61毫秒是其目录设计的实测值，其他目录结构的每步同步量及其对WAN RTT的映射关系未测",
+    "DDN隔离仅为设计陈述且限单集群，tenant键控查找与租户映射同步在广域下的时延与正确性行为未知",
+    "Lightstorm交叉点为解析模型，GPU价格与复用率乘子变动会移动判停点",
+    "按域所有权委托后，CoKV式并发升高引发的复用率下滑（128→160）是否在域边界放大未知"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "双域原型：两个模拟区域各持本域页所有权目录与共享KV层，域间链路可配置RTT与带宽；对比每步同步、回合批量摊销同步加域所有权委托两种控制面，重放agentic trace的会话恢复。",
+    "inputs": [
+      "agentic负载trace及会话前缀",
+      "RTT与带宽扫描档位（约10-100毫秒）",
+      "同步策略参数（每步/每回合/按域委托）",
+      "租户与会话放置计划"
+    ],
+    "baselines": [
+      "每步目录同步的跨域逻辑共享层",
+      "全域本地重算（无共享层）",
+      "仅数据面Lightstorm交叉点判据（不含同步预算）"
+    ],
+    "metrics": [
+      "恢复/首token时延TTFT与p95",
+      "目录与租户同步每回合开销",
+      "有效恢复带宽",
+      "跨域传输字节",
+      "前缀复用率"
+    ],
+    "support_criteria": [
+      "回合摊销加域委托在实测失效RTT上限内保持共享层恢复TTFT显著优于本地重算，且上限与预计算模型一致",
+      "放置门拦截区间与观测失效区间吻合，门外无收益放置被避免"
+    ],
+    "reject_criteria": [
+      "按域委托引入所有权陈旧导致恢复miss或正确性问题且无法在回合内收敛",
+      "预计算RTT上限与实测失效点偏差超过一个扫描档位"
+    ],
+    "limitations": [
+      "无任何被引记录做过广域实测",
+      "CoKV与DDN数字分别为机内与单集群口径",
+      "Lightstorm为解析模型，经济乘子依赖牌价假设"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "proposed",
+  "disposition_reason": "问题、机制、目标与可检验效应齐备：以机内成本结构（CoKV）、集群止步边界（DDN）、生产位置硬约束（M365）与数据面判停（Lightstorm）四组跨三期独立来源组合出“同步往返预算化的跨域共享KV层放置门”，为任一单条记录所未陈述；与idea_318ebb647547762a1ebc含义不同——该Idea问数据面目录去重收益在广域还剩多少，本候选约束控制面同步能否成立这一前置可行性；四组独立支持齐备，记proposed等待人工晋升，广域边界未测记入unknowns。",
+  "related_candidate_ids": [
+    "candidate_5af5c819d42a9ad5ff37"
+  ],
+  "related_idea_ids": [
+    "idea_318ebb647547762a1ebc"
+  ],
+  "first_seen_issue": "2026-08-23",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_32bd863f21c6674b93c0",
+      "issue_date": "2026-12-17",
+      "decision": "proposed",
+      "from_disposition": null,
+      "to_disposition": "proposed",
+      "reason": "问题、机制、目标与可检验效应齐备：以机内成本结构（CoKV）、集群止步边界（DDN）、生产位置硬约束（M365）与数据面判停（Lightstorm）四组跨三期独立来源组合出“同步往返预算化的跨域共享KV层放置门”，为任一单条记录所未陈述；与idea_318ebb647547762a1ebc含义不同——该Idea问数据面目录去重收益在广域还剩多少，本候选约束控制面同步能否成立这一前置可行性；四组独立支持齐备，记proposed等待人工晋升，广域边界未测记入unknowns。",
+      "evidence_item_ids": [
+        "360678584565c464b76e9226",
+        "ba5445021cec90dd484cc532",
+        "2224d2aa0004e9d9d8ad28ac",
+        "34e8f80e6e88560bfecccced"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

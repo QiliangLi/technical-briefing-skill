@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_d8e7cf605434b4a350ad",
+  "identity": {
+    "problem_key": "cp_replicated_persistent_kv_capacity_wall",
+    "mechanism_key": "block_striped_page_level_kv_sharding_prefetch",
+    "target_key": "context_parallel_serving_kv_cache"
+  },
+  "idea_type": "solution_concept",
+  "title": "CP-KV Sharding页级分片突破CP的KV容量墙：B=16条带分片保前缀树不变，层前瞻预取藏gather时延",
+  "problem": "原生Context Parallelism把持久KV跨rank整份复制，HBM/HiCache三层缓存级联冗余，TP8+CP8下HBM逻辑KV容量仅338.7K token；多轮长会话负载的SLA合规并发被KV容量墙压在24路，持久KV复制随N_cp线性放大存储与P→D传输。",
+  "hypothesis": "若把MLA latent、index_k与MTP三类KV统一按页级分片（B=16块条带化）且不改逻辑页地址与前缀树，写路径分阶段均衡P→D传输、读路径以层前瞻预取隐藏跨rank gather时延，则HiCache跨rank复制冗余可免协调折叠为1/N_cp，HBM逻辑容量随N_cp近线性扩展，多轮SLA合规并发从24升到84（3.5倍）且暖命中率保持98.66%。",
+  "mechanism": "以B=16块条带化把KV按页分片到CP各rank，统一分片MLA latent、index_k与MTP三类KV；逻辑页地址与前缀树不变，上层缓存与调度免协调地把跨rank复制折叠为1/N_cp；写路径按阶段均衡P→D传输（分片后6.43 KB/token/rank，远低于rank0全量50.3 KB/token），读路径以逐层前瞻预取把跨rank gather时延藏进层间计算。",
+  "target": "TP/CP并行、带HiCache分层缓存的长上下文与多轮会话推理服务的CP-KV缓存（HBM容量、P→D传输与SLA合规并发）",
+  "expected_effect": "TP8+CP8下HBM逻辑KV容量从338.7K扩到2.26M token（约6.7倍）；多轮SLA合规并发从24升到84（3.5倍）；暖命中率98.66%；分片后P→D传输6.43 KB/token/rank，远低于全量50.3 KB/token。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-19",
+    "rationale": "本期跨域传输方向的单条已发布记录同时给出问题（CP把持久KV跨rank复制、三层缓存级联冗余、HBM逻辑容量墙压并发）、机制（B=16条带化页级分片统一分片三类KV、免协调折叠1/N_cp、写路径分阶段均衡P→D、读路径层前瞻预取藏gather时延）、目标对象（TP/CP并行的CP-KV缓存与HiCache分层）与可测效应（容量338.7K→2.26M、并发24→84、暖命中率98.66%），四要素齐备，构成单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "ef3964083443c3d10884f2f4",
+      "issue_date": "2026-12-19",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.26616v2"
+      ],
+      "reason": "CP-KV Sharding记录完整给出四要素：问题为原生CP把持久KV跨rank复制致三层缓存级联冗余、HBM逻辑容量墙（338.7K）限制多轮SLA合规并发；机制为B=16块条带化页级分片统一分片MLA latent/index_k/MTP、不改逻辑页地址与前缀树、免协调折叠1/N_cp、写路径分阶段均衡P→D、读路径层前瞻预取藏gather时延；可测效应为容量338.7K→2.26M、并发24→84（3.5倍）、暖命中率98.66%；边界（预取需层计算超过NVLink gather时延、跨节点RDMA未实测、NIAH为并发1归一化口径）同时界定适用范围。",
+      "independence_group": "arxiv:2612.26616"
+    }
+  ],
+  "evidence_item_ids": [
+    "ef3964083443c3d10884f2f4"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.26616v2"
+  ],
+  "independence_groups": [
+    "arxiv:2612.26616"
+  ],
+  "unknowns": [
+    "预取要求每层计算时间超过NVLink gather时延，浅层或小batch下该条件是否成立未验证",
+    "跨节点RDMA无实测，机制能否延伸到跨机/跨域部署未知",
+    "NIAH精度为并发1归一化口径，多轮真实负载与并发压力下的精度保持未测",
+    "分片后6.43 KB/token/rank的传输字节作跨域放置参照时，与宽域链路的适配性未验证",
+    "单一预印本单一系统实测，无独立复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在带Context Parallelism与HiCache式分层的vLLM/SGLang类引擎上实现B=16页级分片KV布局，TP8+CP8单机拓扑，多轮多会话负载回放，对比原生CP跨rank复制。",
+    "inputs": [
+      "TP8+CP8拓扑与HiCache三层缓存配置",
+      "多轮会话负载（不同并发与上下文长度，含共享前缀）",
+      "MLA latent、index_k、MTP三类KV的页布局元数据"
+    ],
+    "baselines": [
+      "原生CP持久KV跨rank复制",
+      "rank0全量P→D传输（50.3 KB/token口径）"
+    ],
+    "metrics": [
+      "HBM逻辑KV容量（token）",
+      "SLA合规并发数",
+      "暖命中率",
+      "TTFT与层间gather时延隐藏率",
+      "每token每rank传输字节"
+    ],
+    "support_criteria": [
+      "HBM逻辑容量随N_cp近线性扩展且TP8+CP8下不低于2M token",
+      "SLA合规并发提升不低于3倍且暖命中率不低于95%",
+      "TTFT不劣于原生CP基线"
+    ],
+    "reject_criteria": [
+      "层计算无法覆盖NVLink gather时延导致TTFT劣化超过10%",
+      "多轮负载精度较并发1基线明显下降",
+      "容量不随N_cp扩展或并发提升不足1.5倍"
+    ],
+    "limitations": [
+      "原始证据限单机NVLink口径，跨节点RDMA未测",
+      "NIAH为并发1归一化，不能代表多轮并发负载精度",
+      "本方案为建议性验证，非已执行结果"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct单证据候选：问题、机制、目标与可测效应齐备，但证据仅单一独立来源组（arxiv:2612.26616一篇预印本），且适用边界不完整（预取时延条件、跨节点RDMA、精度口径均为单机/归一化口径），缺独立支持，按Direct惯例记deferred。",
+  "related_candidate_ids": [
+    "candidate_a19073a6366a4e6763f4",
+    "candidate_0d311077c3397af08ff8"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-19",
+  "last_updated_issue": "2026-12-19",
+  "decision_log": [
+    {
+      "event_id": "dec_d8e7cf605434b4a350ad_20261219",
+      "issue_date": "2026-12-19",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：CP-KV Sharding单条已发布记录四要素齐备，但单一来源组缺独立支持、预取与跨节点边界未实测，暂缓晋升等待人类决定。",
+      "evidence_item_ids": [
+        "ef3964083443c3d10884f2f4"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

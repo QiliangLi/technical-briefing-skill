@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_171edb247d4dcff1200f",
+  "identity": {
+    "problem_key": "fp64_sparse_emulation_decoupled_pipeline_gap",
+    "mechanism_key": "density_aware_cube_vector_mapping_of_fp64_slice_emulation",
+    "target_key": "ascend_npu_fp64_sparse_scientific_computing"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "把密度感知Cube/Vector双路映射移植进FP64切片仿真：修复解耦NPU上稀疏仿真仅2%兑现的映射落差",
+  "problem": "AI加速器削减原生FP64流水线后，FP64稀疏矩阵乘只能靠低精度切片仿真；同一套INT8切片方案在RTX上可反超原生FP64峰值，在昇腾910B3上虽以Cube-Vector流水线完成折叠与舍入，中位有效吞吐却仅0.058 TF/s、约为Cube天花板的2%，切片仿真在这类解耦矩阵/向量架构上尚不可用。",
+  "hypothesis": "昇腾侧的兑现崩塌主要来自切片折叠/舍入与Cube计算的数据流映射而非切片方案本身：密度感知Cube/Vector双路映射已在原生SpMM上证明能按稀疏结构分流并解除同步标志约束；把该映射与隐式同步移植进FP64切片仿真、让Vector侧折叠舍入与Cube侧切片乘流水重叠，可把解耦NPU上的仿真有效吞吐从约2%提升到可用区间。",
+  "mechanism": "按内存成本模型与稀疏密度把FP64切片仿真的工作分解为Cube通路INT8切片GEMM与Vector通路切片折叠/舍入的双路子内核；密度感知映射决定每块稀疏区域的路由，AIV侧以单标志位协调环形缓冲隐式同步，使折叠舍入与切片乘重叠执行；主机端切片预处理由可复用稀疏结构摊销，并保留双层Roofline在仿真与原生FP64间的路由决策。",
+  "target": "昇腾910B3等Cube/Vector解耦NPU上的FP64稀疏矩阵乘，面向科学计算与稀疏求解负载。",
+  "expected_effect": "在910B3上把FP64稀疏仿真的中位有效吞吐较EmuSpMM基线（0.058 TF/s、约Cube天花板2%）提升至少一个数量级、并向原生SpMM双路映射已达成的加速幅度看齐，同时保持切片方案的FP64正确舍入；密度阈值与切片数对双路负载均衡的映射边界被实测标定。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-17",
+    "rationale": "两条记录跨期次（2026-11-06与2026-12-17）、来自两个独立arXiv来源，共同支持单条记录未给出的机理：EmuSpMM显示同一FP64八切片方案在SIMT+张量核GPU上反超原生FP64、在Cube/Vector解耦NPU上仅达天花板的2%，Ascend-SpMM则证明密度感知双路映射与隐式同步决定解耦架构上的稀疏吞吐——合并得到『解耦NPU上FP64切片仿真的低兑现是映射问题且可移植修复』这一跨记录假设，任一单条记录都没有陈述该机理。"
+  },
+  "evidence": [
+    {
+      "item_id": "a2e36a67a2018886c9266b4b",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.22735v1"
+      ],
+      "reason": "触发记录给出问题（AI加速器削减原生FP64流水线使FP64稀疏矩阵乘出现硬件空缺，EmuSpMM把FP64拆成八个INT8切片零膨胀仿真）、昇腾侧反例（以Cube-Vector流水线完成折叠舍入，中位有效吞吐仅0.058 TF/s、约为Cube天花板的2%）与GPU侧正例（RTX 4090/5090上517个计算受限矩阵超过硬件FP64峰值、fixedA较原生库加速1.70–2.27倍），边界还指出需可复用稀疏结构摊销主机预处理；同一仿真方案在两类架构上的兑现率落差是『落差在数据流映射』假设的直接证据。",
+      "independence_group": "arxiv:2612.22735"
+    },
+    {
+      "item_id": "f79c4d41b0c9252603b482ac",
+      "issue_date": "2026-11-06",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.01936v1"
+      ],
+      "reason": "该记录证明密度感知映射与双路子内核在解耦Cube/Vector架构上的有效性：内存成本模型与密度感知映射把稠密区域分给Cube通路、稀疏残留留给Vector，AIV侧以单标志位协调环形缓冲隐式同步摆脱8个硬件同步标志上限，820个SuiteSparse矩阵内核几何均值较最强NPU基线提速12.70–20.55倍、两层GCN训练较PyG快3.5–6.8倍；它提供本候选要移植进FP64切片仿真的映射与同步机制，其边界（三个NPU基线两个为作者复现、9.9%–22.2%矩阵慢于cuSPARSE）转入未知与限制。",
+      "independence_group": "arxiv:2611.01936"
+    }
+  ],
+  "evidence_item_ids": [
+    "a2e36a67a2018886c9266b4b",
+    "f79c4d41b0c9252603b482ac"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.22735v1",
+    "https://arxiv.org/abs/2611.01936v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.22735",
+    "arxiv:2611.01936"
+  ],
+  "unknowns": [
+    "密度阈值与切片数（EmuSpMM为八切片）对Cube/Vector双路负载均衡的影响未标定，移植后最优路由点未知",
+    "切片折叠与舍入重排进环形缓冲流水后，FP64正确舍入是否保持需内核级证明",
+    "主机端切片预处理的摊销依赖可复用稀疏结构，单次求解场景的净收益未证",
+    "910B3侧实测仅中位数0.058 TF/s，分布尾部与不同稀疏模式下的表现未知"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在昇腾910B3上实现把密度感知Cube/Vector双路映射与单标志位环形缓冲隐式同步应用于FP64八切片仿真的SpMM原型内核，先在单一稀疏矩阵族上打通折叠舍入与切片乘的重叠流水。",
+    "inputs": [
+      "SuiteSparse稀疏矩阵集（含EmuSpMM实测的1,227矩阵中具有可复用结构的子集）",
+      "FP64拆八个INT8切片的零膨胀分解参数与舍入方案",
+      "910B3的Cube/Vector峰值、内存成本模型与密度阈值扫描配置"
+    ],
+    "baselines": [
+      "EmuSpMM昇腾侧基线（中位有效吞吐0.058 TF/s，约Cube天花板的2%）",
+      "910B3原生FP64稀疏矩阵乘实现",
+      "Ascend-SpMM原生数据类型双路映射内核（作为映射收益对照）"
+    ],
+    "metrics": [
+      "中位有效TF/s及占Cube天花板的百分比",
+      "较各基线的加速比",
+      "FP64最大相对误差与正确舍入率",
+      "Cube/Vector两通路的占用率与重叠率"
+    ],
+    "support_criteria": [
+      "中位有效吞吐较EmuSpMM昇腾基线提升至少一个数量级",
+      "FP64正确舍入率与EmuSpMM原方案同量级，不因折叠舍入重排而劣化",
+      "双路重叠率随密度阈值呈可标定的单调关系"
+    ],
+    "reject_criteria": [
+      "有效吞吐提升不足2倍，或与原生FP64基线的差距无法收敛",
+      "折叠舍入重排破坏FP64正确舍入且无法以内核级修正恢复",
+      "密度路由导致双路负载失衡、折叠与切片乘无重叠收益"
+    ],
+    "limitations": [
+      "结论仅限Cube/Vector解耦架构，不外推到SIMT与张量核融合的GPU路线",
+      "需可复用稀疏结构摊销主机端切片预处理",
+      "Ascend-SpMM的三个NPU基线中两个为作者复现、9.9%至22.2%矩阵慢于cuSPARSE，该边界会传导到本移植",
+      "原型以单卡为准，集群规模与量产适配未验证"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "proposed",
+  "disposition_reason": "问题、机制、目标与可检验效应齐备，有两个独立arXiv来源、两个期次的支撑，且与既有身份含义不同：idea_16d5b281d5d5daa482f9承载的是低精度切片仿真补齐FP64空缺的身份，本候选不重述该机制，而是解释切片仿真在解耦架构上兑现率崩塌的原因并把Ascend-SpMM已验证的密度感知映射移植为修复；candidate_95c2137683341e45b684的映射服务于原生SpMM内核缺口，本候选把该映射移植进FP64切片仿真，问题、目标与可检验效应均不同，故记proposed并交由晋升审议。",
+  "related_candidate_ids": [
+    "candidate_95c2137683341e45b684",
+    "candidate_354849a7e622a14673a6"
+  ],
+  "related_idea_ids": [
+    "idea_16d5b281d5d5daa482f9"
+  ],
+  "first_seen_issue": "2026-11-06",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_171edb247d4dcff1200f",
+      "issue_date": "2026-12-17",
+      "decision": "proposed",
+      "from_disposition": null,
+      "to_disposition": "proposed",
+      "reason": "以2026-12-17触发记录a2e36a67a2018886c9266b4b与2026-11-06记录f79c4d41b0c9252603b482ac跨期合成：同一FP64八切片方案在RTX上反超原生FP64、在昇腾910B3上仅约Cube天花板的2%，而密度感知Cube/Vector双路映射与隐式同步已在原生SpMM上证明有效；两个独立arXiv来源共同支持『落差在数据流映射、可移植修复』的机理，身份与既有FP64仿真Idea及昇腾SpMM候选含义不同，故新建并立为proposed。",
+      "evidence_item_ids": [
+        "a2e36a67a2018886c9266b4b",
+        "f79c4d41b0c9252603b482ac"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

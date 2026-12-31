@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_318ebb647547762a1ebc",
+  "identity": {
+    "problem_key": "cross_region_kv_invisibility",
+    "mechanism_key": "global_directory_dedup",
+    "target_key": "wan_agent_serving"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "CoRE式全局目录KV去重扩展到跨区域部署后TTFT收益还剩多少",
+  "problem": "Agentic请求重发全部历史而KV缓存分散在多实例HBM与host池互不可见，CoRE在单机LAN用全局目录去重把Codex平均TTFT从24.73秒降到15.31秒（−38.1%）；跨区域部署下目录查询与跨域读块要付WAN RTT与带宽，微软M365实测还表明跨部署复用率从88.9%跌至29.0%、约20.2%是键控重建下限，目录去重的可见性收益能否在广域上留存未知。",
+  "hypothesis": "在模拟WAN RTT与带宽扫描下存在可计算的复用率回本线：块复用率高于该线时'查全局目录+压缩传输远端块'的端到端TTFT仍显著低于本地重算全部历史，低于该线时本地重算更优，且该线可用break-even带宽（KVBytePack式0.054/0.100 GB/s档）与链路回本分数（Trans-KV式理想FP8的38.9%/46.1%）预先估计。",
+  "mechanism": "沿用CoRE机制：全局目录把已缓存块哈希映射到位置、实例查目录后从远端读压缩块、host池驱逐时降级写入保持各层单副本；跨区域化时把跨域读块换成按break-even带宽预判后的压缩传输，并在同步前审计载荷字节稳定性以免块哈希身份漂移。",
+  "expected_effect": "给出跨区域部署下全局目录去重的适用区间与预计算回本线：高复用负载TTFT收益留存、低复用负载明确退回本地重算，避免把LAN收益盲目外推到WAN。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "46f49dc37f07e7aad2cb7394",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.16206v1"
+      ],
+      "reason": "CoRE证明全局目录去重是多实例缓存复用的一阶机制：目录把块哈希映射到位置、peer HBM直读、host池降级写入单副本，Codex平均TTFT 24.73s→15.31s（−38.1%）、无host层四负载mean TTFT降13.8%-51.5%；但仅单机LAN部署、未测WAN RTT，接近复用上限的负载带host层反升9.7%——正是跨区域化假设要检验的边界。"
+    },
+    {
+      "item_id": "a46a68e9fe6808670406bb01",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.10434v1"
+      ],
+      "reason": "端边云拆分计算综述形式化执行上下文的传输/重建成本、区分单步委托与整轨迹迁移两类成本结构并指出反复交换小载荷可能比单次更大状态传输更贵，为'跨域读块 vs 本地重算'的成本核算提供框架（证据内无任何实测时延、字节或命中率）。"
+    },
+    {
+      "item_id": "32514fad59868d580b713297",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.14019v1"
+      ],
+      "reason": "KVBytePack证明时间戳、键序等字节漂移会把提示词缓存命中率静默打到0（修复10轮demo后0.00%→87.71%）并给出break-even带宽0.054/0.100 GB/s——前者意味着跨区域目录的块哈希身份依赖载荷字节稳定性，后者使'跨域读压缩块是否划算'可按链路带宽预判（阈值仅在128/512 token前缀实测）。"
+    },
+    {
+      "item_id": "360678584565c464b76e9226",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.23532v1"
+      ],
+      "reason": "CoKV把'全局目录+页所有权'做成机内基线：哈希为每页指派唯一owner汇集全部PCIe带宽、共享前缀只存一份，restore带宽达HiCache最高6.38倍、192并发p95 TTFT较HiCache降45.1%、吞吐13.12 req/s；其边界恰好量化了该假设最关心的失效环节——目录同步每步37.61毫秒、AgentX并发128→160时前缀复用率下降且p95 TTFT急升，说明目录查询与同步是WAN化后最先成为瓶颈的部分（机内PCIe/NVLink机制、无WAN数据，跨域推广需评估目录同步往返成本）。"
+    },
+    {
+      "item_id": "3057784ac366c674118f8849",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.38356v1"
+      ],
+      "reason": "Atrium把decode侧KV副本定为每块唯一主副本、由每系统一个目录进程统一放置与逐出HBM与host副本，命中率可达oracle的99%、GLM-5.2吞吐较无Atrium升1.68倍，为“单目录统一缓存管理能把可见性收益兑现到多接近上限”补上单系统内上界参照：与CoRE的LAN收益（TTFT −38.1%）互证目录去重的一阶收益在单系统边界内已被充分兑现，假设真正待检验的只剩目录查询与跨域读块付WAN RTT后还剩多少；边界为单套NVL72系统内部、1.68倍按双方各自最高点计算而非同一TTFT目标对比。"
+    }
+  ],
+  "evidence_against": [
+    {
+      "item_id": "2224d2aa0004e9d9d8ad28ac",
+      "issue_date": "2026-11-02",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.22863v1"
+      ],
+      "reason": "微软在四条M365生产链路逾1.21亿次调用上实测：跨部署复用率从88.9%跌至29.0%，按会话加部署双键控后无限内存的重建下限仍从5.4%升至20.2%——全局可见的目录去重只能修复可见性损失，键控重建下限部分不随可见性消失，对'目录去重收益可在跨部署/跨区域留存'构成反向证据（未测WAN传输与时延）。"
+    }
+  ],
+  "unknowns": [
+    "跨区域RTT与带宽下目录查询本身成为新瓶颈的临界点",
+    "跨区域字节漂移对块哈希身份与目录命中率的破坏程度与修复代价",
+    "接近复用上限的负载（SWE-agent式）在跨域下收益是否反转为负"
+  ],
+  "validation_plan": {
+    "mode": "simulation",
+    "minimal_model": "在多实例CoRE式部署上加模拟WAN链路做RTT与带宽扫描，比较'查目录+压缩读远端块'与'本地重算全部历史'的端到端TTFT。",
+    "inputs": [
+      "Codex式多实例或公开agent会话trace（含复用率与块命中率分布）",
+      "RTT与带宽档位（含KVBytePack break-even带宽0.054/0.100 GB/s邻近档）",
+      "Trans-KV式压缩档位与编解码开销参数",
+      "载荷字节稳定性配置（含时间戳、键序漂移注入）"
+    ],
+    "baselines": [
+      "本地重算全部历史",
+      "仅本地实例缓存不加全局目录",
+      "全量复制KV到各区域"
+    ],
+    "metrics": [
+      "端到端TTFT均值与P95",
+      "目录查询次数与时延占比",
+      "跨域传输字节",
+      "目录命中率与去重率"
+    ],
+    "support_criteria": [
+      "存在非空复用率区间使目录加跨域读块的TTFT显著低于本地重算",
+      "实测回本线与KVBytePack/Trans-KV式预计算判据在同一数量级"
+    ],
+    "reject_criteria": [
+      "全部模拟WAN档位下目录加跨域读块的TTFT均不优于本地重算",
+      "字节漂移注入使目录命中率塌到接近0且修复代价高于收益"
+    ],
+    "limitations": [
+      "模拟链路不覆盖真实WAN拥塞、丢包与故障重试",
+      "CoRE仅单机LAN部署、机制不能直接外推跨地域",
+      "未覆盖多租户隔离与跨区域一致性开销"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-11-02",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_e484c48d3637da1500f4",
+      "issue_date": "2026-12-15",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "CoRE证明全局目录去重是多实例复用的一阶机制但收益止步单机LAN、明确未测WAN，微软M365键控重建下限与KVBytePack字节漂移给出可检验的反向因素，综述提供传输/重建成本核算框架，据此建立'目录去重跨区域化收益'研究假设；仅建议验证，不执行仿真。",
+      "evidence_item_ids": [
+        "2224d2aa0004e9d9d8ad28ac",
+        "32514fad59868d580b713297",
+        "46f49dc37f07e7aad2cb7394",
+        "a46a68e9fe6808670406bb01"
+      ]
+    },
+    {
+      "event_id": "idea_decision_4a3ef7e91ba2c229ed85",
+      "issue_date": "2026-12-17",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "新增CoKV的已发布证据：'全局目录+页所有权'在机内把共享前缀只存一份并把restore带宽提到HiCache最高6.38倍、192并发p95 TTFT降45.1%，为跨集群目录去重假设补上机内基线；其边界同时量化目录同步每步37.61毫秒、并发128→160时前缀复用率下降p95急升——目录查询与同步正是WAN化后最先失效的环节，直接对应unknowns中'目录查询成为新瓶颈的临界点'；状态保持seed，WAN实测仍无证据。",
+      "evidence_item_ids": [
+        "360678584565c464b76e9226"
+      ]
+    },
+    {
+      "event_id": "idea_decision_51a60eaa0a2b589c35e9",
+      "issue_date": "2026-12-25",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "新增Atrium的已发布证据：单系统内唯一主副本加单目录统一放置与逐出把命中率做到oracle的99%，与CoRE共同说明目录去重的可见性收益在单系统边界内可被充分兑现，跨区域化假设的分界仍在WAN成本（目录查询与跨域读块），直接对应unknowns中“目录查询成为新瓶颈的临界点”；状态保持seed，WAN实测仍无证据。",
+      "evidence_item_ids": [
+        "3057784ac366c674118f8849"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width,initial-scale=1" name="viewport"/>
+<title>AI语义Fabric技术情报（公测版）｜2026-12-09</title>
+<style>
+    @media only screen and (max-width:620px) {
+      .mail-shell { width:100% !important; }
+      .pad-x { padding-left:18px !important; padding-right:18px !important; }
+      .stack-col { display:block !important; width:100% !important; box-sizing:border-box !important; }
+      .card-gap { padding-right:0 !important; padding-left:0 !important; padding-bottom:10px !important; }
+      .topic-nav a { display:inline-block !important; margin-bottom:6px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;background:#e9e9e5;color:#151515;font-family:'Microsoft YaHei','微软雅黑',Arial,sans-serif;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">AI语义Fabric技术情报（公测版） · 2026-12-09</div>
+<table border="0" cellpadding="0" cellspacing="0" role="presentation" style="background:#e9e9e5" width="100%"><tr><td align="center">
+<table border="0" cellpadding="0" cellspacing="0" class="mail-shell" role="presentation" style="width:100%;max-width:720px;background:#f8f8f5;margin:16px auto" width="720">
+<tr><td class="pad-x" style="padding:24px 28px 20px;border-bottom:3px solid #002fa7">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col" valign="top">
+<div style="font-size:11px;letter-spacing:1.6px;font-family:'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;font-weight:bold">TECHNICAL BRIEFING</div>
+<h1 style="font-size:28px;line-height:1.15;font-weight:600;margin:8px 0 7px">AI语义Fabric技术情报（公测版）</h1>
+<div style="font-size:13px;line-height:1.4;color:#666">2026-12-09</div>
+<div style="font-size:12px;line-height:1.4;margin-top:5px;color:#666">历史归档、Roadmap、IdeaBank、证据图谱：<a data-public-site-link="1" href="https://qiliangli.github.io/technical-briefing-skill/" style="color:#002fa7;text-decoration:none">GitHub Pages</a></div>
+</td>
+</tr></table>
+</td></tr>
+<tr><td class="pad-x topic-nav" style="padding:12px 28px 10px;background:#f0f1ed;border-bottom:1px solid #d5d5cf;font-size:12px;line-height:1.8">
+<b style="color:#555;margin-right:8px">专题导航</b>
+<a href="#topic-tpn" style="color:#002fa7;text-decoration:none;margin-right:12px">状态感知网络、TPN（12）</a><a href="#topic-dpu_inline" style="color:#002fa7;text-decoration:none;margin-right:12px">DPU随路卸载（3）</a><a href="#topic-agent_acceleration" style="color:#002fa7;text-decoration:none;margin-right:12px">Agent语义加速（12）</a><a href="#topic-cross_region" style="color:#002fa7;text-decoration:none;margin-right:12px">跨域传输（12）</a><a href="#topic-kv_management" style="color:#002fa7;text-decoration:none;margin-right:12px">KVCache管理与复用（10）</a><a href="#topic-optical_network" style="color:#002fa7;text-decoration:none;margin-right:12px">光交换网络（1）</a><a href="#topic-ai_chip_accelerator" style="color:#002fa7;text-decoration:none;margin-right:12px">AI芯片与加速器（12）</a><a href="#topic-storage_media" style="color:#002fa7;text-decoration:none;margin-right:12px">存储介质与器件（2）</a><a href="#topic-accelerator_io_datapath" style="color:#002fa7;text-decoration:none;margin-right:12px">加速器直连I/O与存储数据路径（2）</a><a href="#topic-frontier_exploration" style="color:#002fa7;text-decoration:none;margin-right:12px">边界探索（4）</a><a href="#topic-ai_infra_horizontal" style="color:#002fa7;text-decoration:none;margin-right:12px">AI Infra横向动态（3）</a>
+</td></tr>
+<tr><td class="pad-x" style="padding:18px 28px 8px">
+<div style="font-size:11px;letter-spacing:1.4px;font-family:'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;font-weight:bold;margin-bottom:5px">本期判断</div>
+<table cellpadding="0" cellspacing="0" data-judgement-ref-count="3" data-reader-role="judgement" role="presentation" style="border-top:1px solid #c8c8c2" width="100%"><tr>
+<td style="padding:9px 0;color:#002fa7;font:700 12px 'Microsoft YaHei','微软雅黑',Arial,sans-serif" valign="top" width="30">01</td>
+<td style="padding:9px 0;font-size:14px;line-height:1.45;color:#222">
+<div style="font-weight:700;margin-bottom:3px">Agent流量的KV瓶颈从命中率挪到状态就绪时间</div>
+<div>Agent负载把KV问题从命中率挪到状态就绪时间。TripleKV里Agent工作集大到数百GiB，关键路径请求中SSD读占45%到76%，按工具时延预测预取进DRAM后才降到一成以下；RebaseKV在多代理角色前缀移位处让精确前缀缓存失效，改成草稿解码与后台重建并发，交接时延约为全量重算的三分之一；CloudMatrix384在前缀命中后把关键路径让给主机搬运，层优先布局加片上直传，到一层算一层。三件事都在把“等KV整块就绪”换掉：预测的提前搬，移位的边草稿边重建，命中的分层重叠。评估Agent服务栈该盯状态就绪进度，不只是前缀命中率。</div>
+<div style="margin-top:5px;font-size:11px;line-height:1.5;color:#777">相关解读：<a href="#item-92726bcf94b204d14f5079f7" style="color:#002fa7;text-decoration:none">Agent 的 KV 工作集大到溢出显存：TripleKV 用多级缓存管住 SSD 读</a> · <a href="#item-93d23c66d5d4f01445c549c0" style="color:#002fa7;text-decoration:none">多代理交接退化成全量 prefill：RebaseKV 乐观缓存对齐压 TTFT</a> · <a href="#item-e01c930b2888c483e9e9ae38" style="color:#002fa7;text-decoration:none">华为 CloudMatrix384：层优先前缀 KV 布局加 AIV 直传，到一层算一层</a></div>
+</td>
+</tr></table>
+<table cellpadding="0" cellspacing="0" data-judgement-ref-count="2" data-reader-role="judgement" role="presentation" style="border-top:1px solid #c8c8c2" width="100%"><tr>
+<td style="padding:9px 0;color:#002fa7;font:700 12px 'Microsoft YaHei','微软雅黑',Arial,sans-serif" valign="top" width="30">02</td>
+<td style="padding:9px 0;font-size:14px;line-height:1.45;color:#222">
+<div style="font-weight:700;margin-bottom:3px">选coding agent先比成本，自建harness先加状态核查门</div>
+<div>HarnessTax固定模型、只换三个生产harness，七千余次受控运行里三十六组成功率相近，成本中位数多三成、最高五倍，单个组件改动能把成本抬二十四倍而无统计可检收益。VO测试台补了可靠性一侧：单步能做对一百二十条规则里一百一十九条的Agent，十四天连续运行成功率只剩三到五成，十二次里十一次悄悄停做。挑coding agent按成本口径比，自建harness先加状态核对验收门，单步演示看不出长任务差别。</div>
+<div style="margin-top:5px;font-size:11px;line-height:1.5;color:#777">相关解读：<a href="#item-d71d24c2daaa05b245de1c71" style="color:#002fa7;text-decoration:none">选 coding agent 也是选 harness：成功率相近时成本可差数倍</a> · <a href="#item-408af6fdd6517ce6b04ee3e5" style="color:#002fa7;text-decoration:none">长任务 agent 持有状态却不核查：一个测试台把失败归因到四个状态环节</a></div>
+</td>
+</tr></table>
+<table cellpadding="0" cellspacing="0" data-judgement-ref-count="1" data-reader-role="judgement" role="presentation" style="border-top:1px solid #c8c8c2" width="100%"><tr>
+<td style="padding:9px 0;color:#002fa7;font:700 12px 'Microsoft YaHei','微软雅黑',Arial,sans-serif" valign="top" width="30">03</td>
+<td style="padding:9px 0;font-size:14px;line-height:1.45;color:#222">
+<div style="font-weight:700;margin-bottom:3px">提示注入更有效的打法是篡改规则与状态，不是改目标</div>
+<div>亚马逊的任务篡改基准按授权边界而非措辞定义间接注入：无防御时攻击决策规则、动作与状态的得手率全部高于直接攻击目标本身，Progent也只把均值压回无防御时攻击目标的水平。含义具体：审外部内容该问它有没有被授权改变哪条规则或动作，而不是像不像指令，工具权限按决策原语分档比措辞过滤可靠；基准是模拟场景且每配置只跑一次，外推到网页Agent待验证。</div>
+<div style="margin-top:5px;font-size:11px;line-height:1.5;color:#777">相关解读：<a href="#item-4e6a65b273471618374f6a6a" style="color:#002fa7;text-decoration:none">按授权而非措辞定义提示注入：任务篡改基准暴露现有防御盲区</a></div>
+</td>
+</tr></table>
+</td></tr>
+<tr><td class="pad-x" style="padding:18px 28px 6px"><a id="topic-tpn" name="topic-tpn"></a>
+<table cellpadding="0" cellspacing="0" role="presentation" style="border-bottom:2px solid #002fa7" width="100%"><tr>
+<td style="padding:0 0 7px"><span style="font-size:19px;line-height:1.25;font-weight:700">状态感知网络、TPN</span></td>
+<td align="right" style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7" width="60">12 ITEMS</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-769ef19f0f6426073512e3f4" style="padding:12px 13px 11px"><a name="item-769ef19f0f6426073512e3f4"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-04</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.07902v1" style="color:#151515;text-decoration:none">CENT$ 用 CXL 混合内存做远程 KV 缓存池：约三成池成本换 TB 级共享层</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：CENT$: Cost-Efficient Token Serving at Scale</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">Agent 式服务的 KV 复用把成本转移到上下文的保留与检索：DRAM 快但贵，SSD 检索需两次往返。CENT$ 协同设计 CXL 混合内存硬件与服务软件：设备 DRAM 作显式 staging，使 SSD 容量整体可 RDMA 寻址；全局目录按 Hash 定位 KV，放置感知 NUMA 与网卡拓扑，合并后直写显存。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">三个负载保持 DRAM-only 吞吐的 82.7%、95.2%、75.5%，较 GPU prefix caching 高 20.1%、8.0%、1.76 倍。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">吞吐仍逊于 DRAM-only，Opus 负载平均 TTFT 升 20.77%；成本依赖每控制器 $5K 报价假设。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.07902v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-1a63d19b46d74347eec9e3d2" style="padding:12px 13px 11px"><a name="item-1a63d19b46d74347eec9e3d2"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-01</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.01105v1" style="color:#151515;text-decoration:none">边缘分离式 VLM 服务省带宽：CAR-KV 按已保留状态选视觉 KV 增量交付</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：CAR-KV: Conditional Visual KV Incremental Delivery for Disaggregated Edge VLM Serving</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">带宽受限的边缘网络上，分离式 VLM 服务的视觉 KV 跨节点传输挤占带宽与解码内存。CAR-KV 免训练地把 KV 选择条件化在接收端已保留状态上：CAR 迭代评估候选条目对注意力重建的边际增益，TCR 对共享视觉前缀的多轮查询只传缺失条目、精确重建视图。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">5% 预算下 DocVQA ANLS 较 TGV-KV 升 3.26 点；20% 预算多轮累计 KV 交接省 40.74%，20 Mbit/s 下后续查询成对节省中位数 973ms。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">增益随 KV 预算放宽收窄，复用节省依赖接收端持久容量；测试床为单主机双 4090 限速模拟。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.01105v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-636d9356b593ebc9741e0d46" style="padding:12px 13px 11px"><a name="item-636d9356b593ebc9741e0d46"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-04</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.07221v1" style="color:#151515;text-decoration:none">PD 分离的交接点不必固定在一层：DepthPivot 按两池负载在线选边界</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：DepthPivot: Moving the Prefill-Decode Boundary in LLM Serving</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">标准 PD 分离在突发负载下 prefill 池排队成 TTFT 瓶颈、decode 算力闲置。DepthPivot 把交接点改为按两池负载在线选择的中间层：prefill 只算前缀层，边界 hidden state 与前缀 KV 交 decode GPU 跑剩余层并解码，在线控制器逐请求选边界并守 TPOT 余量。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">跨 19 个设置，全局 SLO 达标率（TTFT 与 TPOT 双目标）较最强基线中位数提升 23、最高 44 个百分点；覆盖 4B–24B 模型与两个 4 卡测试床。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">arXiv 预印本，限于单机 4 卡测试床，KV 传输量变化未量化，部分设置增益不足 2 个百分点；跨机网络与 KV 传输开销需多机复测后再评估。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.07221v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-e01c930b2888c483e9e9ae38" style="padding:12px 13px 11px"><a name="item-e01c930b2888c483e9e9ae38"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-03</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.05370v1" style="color:#151515;text-decoration:none">华为 CloudMatrix384：层优先前缀 KV 布局加 AIV 直传，到一层算一层</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Layer-first Prefix KV Cache Loading for Low-latency Inference on Huawei CloudMatrix</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">前缀 KV 复用把关键路径移到 host-to-device 搬运，等全部层到齐才推理会推高 TTFT。改用 layer-first 布局与 AIV 核直传小消息：KV 按层重排后每层可独立拉取，首层到达即开始计算、传输与计算重叠；本地小 H2D 用 AIV 核直传并融合 K/V 片，绕过 SDMA 启动开销。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">Mooncake 本地 H2D 传输栈 P50 降 45.2%；对 bulk SDMA，6,912 token 前缀的 TTFT 降 11.42%（159.77→141.53ms）。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">限于单 8-NPU 实例与缓存命中场景，AIV 占用 NPU 资源需争用折中，UB/AIV 为 Ascend 特有；跨节点带宽调度与端到端 P95 未覆盖。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.05370v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr data-topic-appendix="1"><td class="pad-x" style="padding:0 28px 12px">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f3f4f1;border-left:3px solid #8a8a82" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px Microsoft YaHei,Arial,sans-serif;color:#555;margin-bottom:2px">状态感知网络、TPN · 更多相关进展</div>
+<div style="font-size:10px;line-height:1.4;color:#888;margin-bottom:3px">Top4之外已判定相关的A级原始内容，仅作速览，不参与本期综合判断；同一GitHub项目的多条低优先级更新会合并展示。</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.06571v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Phase-Aware Orchestration for Generative AI Serving at the Wireless Edge</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">在无线边缘以缓存预留准入、缓存感知放置、截止期守卫的分块prefill和可行性门控KV状态迁移实现阶段感知编排，双SLO达标率从47.6%升到69.9%，同时覆盖推理阶段、KVCache位置与Token性能目标三类感知。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-03 · 73分 · 阅读原文：<a href="https://arxiv.org/abs/2612.06571v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.05145v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">xInfer: Elastic Parallelism and Load Balancing for Long-Tail Offline LLM Inference</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">针对长尾离线推理的算术强度下降与负载不均，xInfer以拟合性能模型（五折交叉验证R²≥0.96）在运行时切换TP/DP并行布局，并用两级分布式溢出队列跨节点再平衡请求，resharding成本降低2.6倍，32卡H100上较vLLM/SGLang端到端加速1.46x/1.</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-03 · 70分 · 阅读原文：<a href="https://arxiv.org/abs/2612.05145v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.05921v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">XPool: A Zero-Redundancy, Near-Zero-Overhead Multi-Tier KV Pool for Sparse-Attention LLM Serving</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">面向PD分离稀疏注意力服务构建零冗余多级KV池（GPU-as-Capacity），主KV稳态单层驻留，配合图内Token级KV管理器（prefill热度放置、桶式逐出）与pause-gated PCIe/RDMA双流摄取管理器，活跃decode批提升至3.44倍、吞吐较GPU-only高62.6%、较SGLang+HiSparse高2.</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-03 · 66分 · 阅读原文：<a href="https://arxiv.org/abs/2612.05921v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2611.35704v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">TokenSimV3: Full-Stack Simulation for Agentic LLM Serving and Hardware-Software Co-Design</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">构建覆盖多节点通信、三级KVCache层级与代理式负载的全栈服务仿真器，GB200/GB300生产集群上多节点吞吐预测误差7.1-9.9%、单节点TTFT误差0.20-7.47%，可为KVCache网络调度策略提供低成本评估手段，但本身不是网络侧机制。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-26 · 60分 · 阅读原文：<a href="https://arxiv.org/abs/2611.35704v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.02465v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Tokens in Orbit: Collaborative Large AI Inference across Space, Aerial, and Ground Networks</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">提出空地协同推理编排SAGE-SD，以任务画像、轨道/链路预测和自适应切分按TTFT、TPOT、Token吞吐目标调度空地网络资源，是面向Token指标的网络优化的跨域实例，但摘要未给出量化结果。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-02 · 58分 · 阅读原文：<a href="https://arxiv.org/abs/2612.02465v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.08683v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Universal Neuralese: Cross-Family KV-Cache Communication for Multi-Agent LLM Swarms</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">证明三个家族的冻结模型可经KV缓存向第四个模型直接传消息，KV handoff较生成英文摘要快16.6-19.4倍，WBK技术在去标识符代码路由任务上以85.60%对77.04%优于英文摘要且延迟低15.9倍；为KVCache通信路线提供跨家族可行性与延迟量化证据，但限于1B-1.7B规模的消息传递而非基础设施。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-05 · 54分 · 阅读原文：<a href="https://arxiv.org/abs/2612.08683v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2611.28522v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">DisSparse: Pipelined Top-$p$ Sparse Attention for Long-Context LLM Serving</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">将top-p稀疏注意力端到端集成进vLLM，用双流流水把块选择移出调度器关键路径，配合单遍直方图top-p核与token重定位核消除块内稀疏放大，稀疏分析加速1.17-1.80倍、同等显存下最大批支持8倍；属服务引擎的显存带宽与调度优化，非网络侧机制。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-21 · 54分 · 阅读原文：<a href="https://arxiv.org/abs/2611.28522v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2610.38210v2" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">GAAC: Lossless KV Compression for Bandwidth-Efficient LLM Inference on Personal Devices</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">GAAC通过分组自适应指数编码实现BF16 KV缓存无损压缩（约1.405-1.407倍），融合注意力内核在DGX Spark上加速64K上下文解码1.19-1.27倍、降低约26% KV内存并在Apple M4验证可移植性；核心贡献是端侧模型侧KV压缩与注意力内核，不涉及网络状态感知、跨节点KV传输或带宽调度，对本专题属于相邻使能技术。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-10-28 · 51分 · 阅读原文：<a href="https://arxiv.org/abs/2610.38210v2" style="color:#002fa7">arXiv</a></div>
+</div>
+</td></tr></table>
+</td></tr>
+<tr><td class="pad-x" style="padding:18px 28px 6px"><a id="topic-dpu_inline" name="topic-dpu_inline"></a>
+<table cellpadding="0" cellspacing="0" role="presentation" style="border-bottom:2px solid #002fa7" width="100%"><tr>
+<td style="padding:0 0 7px"><span style="font-size:19px;line-height:1.25;font-weight:700">DPU随路卸载</span></td>
+<td align="right" style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7" width="60">3 ITEMS</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="observation-row"><td class="pad-x" style="padding:0 28px 9px"><table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="observation-card" style="padding:0" valign="top" width="100%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fffdf2;border:1px solid #d9c878" width="100%"><tr><td id="item-3ec79d50f16e6afdde62fb6d" style="padding:12px 13px 11px"><a name="item-3ec79d50f16e6afdde62fb6d"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#806900;letter-spacing:.5px">专题补充 · 当期简要递补 · preprint · 2026-12-02</div>
+<h2 style="font-size:15px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="http://arxiv.org/abs/2612.04149v1" style="color:#222;text-decoration:none">In-Network PTP：把 IEEE-1588 时间同步卸载到 SmartNIC（证据仅摘要外壳）</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：In-Network PTP: Offloading IEEE-1588 to SmartNIC for Heterogeneous Cloud Environments</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#444">可见证据仅为 arXiv 摘要页外壳：该工作面向异构云环境，把 IEEE-1588 PTP 时间同步卸载到 SmartNIC 执行，机制与结果正文不可见。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">正文内容不可见，机制细节、实验条件、部署约束与作者局限全部缺失，也没有任何定量结果；把协议处理随路卸到网络侧虽符合本方向，但卸载覆盖率、CPU 降幅与时延证据不可见，需待补充后复核。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="http://arxiv.org/abs/2612.04149v1" style="color:#806900">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table></td></tr>
+<tr data-topic-appendix="1"><td class="pad-x" style="padding:0 28px 12px">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f3f4f1;border-left:3px solid #8a8a82" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px Microsoft YaHei,Arial,sans-serif;color:#555;margin-bottom:2px">DPU随路卸载 · 更多相关进展</div>
+<div style="font-size:10px;line-height:1.4;color:#888;margin-bottom:3px">Top4之外已判定相关的A级原始内容，仅作速览，不参与本期综合判断；同一GitHub项目的多条低优先级更新会合并展示。</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://sc26.conference-program.com/presentation?id=exforum170&amp;sess=sess487" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Elevating Hybrid Storage From a Capacity to Capability Layer: RDMA for S3-Compatible Storage</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">NVIDIA在SC26介绍S3 over RDMA数据路径并给出每节点35 GB/s的线性吞吐扩展，Sandia以上一代硬件独立复测对比；对协议/存储卸载方向是有价值的相邻证据，但页面未涉及DPU随路执行、CPU节省或端到端时延。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-18 · 62分 · 阅读原文：<a href="https://sc26.conference-program.com/presentation?id=exforum170&amp;sess=sess487" style="color:#002fa7">SC26 Conference Program</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://www.dell.com/en-us/blog/dell-ai-data-platform-makes-data-agent-ready-at-sc26" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Dell AI Data Platform Makes Data Agent-Ready at SC26</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">Dell 在 SC26 披露 S3 over RDMA 使对象密集推理流水线吞吐提升 230%、时延下降 80%，并配合 GPUDirect Storage、NFS over RDMA 与 pNFS 多流并行；RDMA 直连对象存储验证了协议层缩短数据路径的收益，对存储与协议卸载方向有参照价值，但全文无 DPU/SmartNIC 参与，未触及随路卸载核心边界。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-16 · 52分 · 阅读原文：<a href="https://www.dell.com/en-us/blog/dell-ai-data-platform-makes-data-agent-ready-at-sc26" style="color:#002fa7">Dell Technologies Blog</a></div>
+</div>
+</td></tr></table>
+</td></tr>
+<tr><td class="pad-x" style="padding:18px 28px 6px"><a id="topic-agent_acceleration" name="topic-agent_acceleration"></a>
+<table cellpadding="0" cellspacing="0" role="presentation" style="border-bottom:2px solid #002fa7" width="100%"><tr>
+<td style="padding:0 0 7px"><span style="font-size:19px;line-height:1.25;font-weight:700">Agent语义加速</span></td>
+<td align="right" style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7" width="60">12 ITEMS</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-d71d24c2daaa05b245de1c71" style="padding:12px 13px 11px"><a name="item-d71d24c2daaa05b245de1c71"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-03</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.05657v1" style="color:#151515;text-decoration:none">选 coding agent 也是选 harness：成功率相近时成本可差数倍</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：HarnessTax: How Much Does the Harness Matter for Coding Agents?</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">同一模型下，不同 harness 的成功率往往相近，成本却可能差出一大截。这项研究首次系统量化 harness tax：固定模型时 harness 对成功率影响小、对成本影响大，选 coding agent 即同时选 harness，选型应按成本审视。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">3 个生产 harness、8 个模型、4 个基准共 7,092 次运行：72 组成功率相近的对比里，成本中位 1.33×、最高 5.1×；单组件改动最高使成本升 24× 而成功率无统计可检的收益。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">成本只计固定牌价 token，完整评估仅覆盖 3 个通用 harness，且四个基准全公开、可能已被模型见过；结论宜当作选型信号而非绝对排序。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.05657v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-a857e0c176ccc4c24bb5acd1" style="padding:12px 13px 11px"><a name="item-a857e0c176ccc4c24bb5acd1"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-07</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.11103v1" style="color:#151515;text-decoration:none">RUAcc-3D：芯片与 harness 协同设计，把机器人任务推理压到分钟级</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：RUAcc-3D: Toward Practical Robot-Use Agents via Chip and Harness Co-Design</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">robot-use agent 单任务常需数十分钟，约 80% 耗在单流解码。这项工作协同设计加速芯片与 harness，把每成功任务的推理时间压到分钟级；不过芯片数字来自架构仿真而非实测。</p><div data-reader-section-heading="1" data-reader-section-role="mechanism" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">怎么做的</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">三条路一起走：3D 堆叠 DRAM 加速器做约 3,300 tokens/s 的单流解码；几何与安全检查移入零 token 的工具层；再用 racing 并行采样取最短有效回复。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">较官方 API，RoboDojo 每成功任务推理 9,476.6s→167.9s（总 56.4×，仅模型推理口径），工具层使成功率 11.1%→29.4%；加速后 host 工具成为新瓶颈。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.11103v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-2e970bfcf171c3e51b6ed34a" style="padding:12px 13px 11px"><a name="item-2e970bfcf171c3e51b6ed34a"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-11-30</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.00191v1" style="color:#151515;text-decoration:none">把任务前与工具等待期的空转变成预习：等效放大 agent 的测试预算</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Scaling Proactive Compute: When Agents Anticipate the Task</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">agent 在任务到达前与工具等待期常在空转。预习（proactive compute）把这两段用于主动学习，等效放大测试预算：按 budget forcing 在 token 层设预习预算与测试预算，任务前统一预习静态上下文，命令超过 30 秒转后台、等待期继续推理。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">128k 预习等效 15× 更大的测试预算（SWE-QA-Pro）；16k 预习（不强制预算）使每任务工具调用从 46.9 降到 4.5，准确率差不超过 0.01。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">预习对象全是静态上下文：真实代码库演进后预习内容会失效，作者明示更新机制待解；且长预习收益递减。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.00191v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-408af6fdd6517ce6b04ee3e5" style="padding:12px 13px 11px"><a name="item-408af6fdd6517ce6b04ee3e5"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-07</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.11030v1" style="color:#151515;text-decoration:none">长任务 agent 持有状态却不核查：一个测试台把失败归因到四个状态环节</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Remembering Is Not Being Right: Long-Horizon Agents Hold State but Do Not Check It</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">VO 测试台在 4 模型 ×4 框架的 48 组运行中，把 6,755 个失败必做动作归因到 keep、carry、decide、emit 四个状态环节，表明只压缩上下文不够；对代码 harness，这提示应加状态核对验收门。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">一个典型对比：仅凭策略与最小案情，Terra 单步可精确完成 120 条规则中的 119 条，14 天运行却只有 30–51%，且 12 次中 11 次悄悄停做；GLM 等三个模型则多发携带错值的动作。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">测试台世界开环、来信预先固定且不回应；没有精确参照的工作（如软件工程）里失效是否同形未验证，重载与 28 天精度也未公布。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.11030v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr data-topic-appendix="1"><td class="pad-x" style="padding:0 28px 12px">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f3f4f1;border-left:3px solid #8a8a82" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px Microsoft YaHei,Arial,sans-serif;color:#555;margin-bottom:2px">Agent语义加速 · 更多相关进展</div>
+<div style="font-size:10px;line-height:1.4;color:#888;margin-bottom:3px">Top4之外已判定相关的A级原始内容，仅作速览，不参与本期综合判断；同一GitHub项目的多条低优先级更新会合并展示。</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2610.33958v3" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">How Much Do Structural Tools Help Small Coding Agents? A Pre-Registered Scale Study of Code Localization</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">预注册研究在500个SWE-bench任务、170,500回合上系统测量代码图与嵌入工具对代码定位的帮助：仅对14B以下模型提升Acc@10 0.06-0.10，32B无增益，安慰剂对照证明增益主要来自嵌入索引的暴露效应而非代码图。直接回答仓库结构工具是否真减少检索读取，结论抑制对CodeGraph类方案的默认乐观。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-10-25 · 88分 · 阅读原文：<a href="https://arxiv.org/abs/2610.33958v3" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.00940v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Speculate Wide, Answer Narrow: Lossless Speculative Tool Execution for Reasoning Agents</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">SWAN用宽结果恰好覆盖窄调用的包含关系实现无损投机工具执行,结合早期探测、预算感知加宽与跨轮结果池,保证串行等价观测;在SWE-bench Verified、BIRD、GAIA上比SPORK多隐藏1.5-3.4倍工具等待时间,并在SWE-bench Verified达到70%可得端到端时延下降。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-01 · 87分 · 阅读原文：<a href="https://arxiv.org/abs/2612.00940v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.04925v2" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">ShadowTool: Advancing Serverless Workflows Ahead of Agent Decisions</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">ShadowTool在无服务器运行时中提前预测工具依赖并连续前推多步计算,在下次模型请求前一次性返回结果,减少交互轮次与重复上下文处理;ShadowBench 524任务上较串行ReAct降低47.1%任务时间与72.9% token消耗,较PASTE类投机执行降低最高56.9%端到端时延。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-03 · 86分 · 阅读原文：<a href="https://arxiv.org/abs/2612.04925v2" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.10955v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">CrossReplay: Prefix Caching Across Hybrid Language Models</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">CrossReplay提出首个面向混合架构模型的跨模型前缀缓存框架,在匹配前缀边界按需重建循环缓存,使接收模型免于重复预填发送方已处理的上下文;64K合成前缀的缓存就绪时延较目标模型预填加速68-98倍,直接降低多智能体协作中的上下文交付与运行时成本。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-07 · 86分 · 阅读原文：<a href="https://arxiv.org/abs/2612.10955v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2611.32037v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Online Environment Repair for Coding Agents</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">提出在线环境修复：训练中保持触发rollout的奖励不变以消除隐藏激励，异步修补被利用的环境并经三道自动验证门部署。20组GRPO实验将累计reward hacking从36.9%降至0.06%，held-out Pass@8从21.7%升至46.7%，稳定优于奖励惩罚、rollout过滤与静态加固基线。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-24 · 85分 · 阅读原文：<a href="https://arxiv.org/abs/2611.32037v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2611.36974v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Lightweight Tool Probing: Showing LLM Agents What Their Tools Return</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">提出任务前在沙箱探测一次工具集、把原始响应存入冻结证据库、任务中每步最多检索三段摘录的LTP机制，在BFCL上将DeepSeek-V4-Flash从41.75%提升到49.75%，仅1.09倍token并在多模型多基准迁移。用一次预探测替代任务内反复试错调用，直接降低工具链试错成本。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-27 · 84分 · 阅读原文：<a href="https://arxiv.org/abs/2611.36974v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.02421v2" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Green CI, Swallowed Errors: LLM Agents Clear Warnings but Keep the Bug</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">发现编码Agent为消除CI告警会保留吞掉文档要求异常的错误修复，真实函数陷阱上9.7-51.5%被绿灯构建接受；docstring评审回合与可执行契约见证把违例率降至0-6%。直接暴露Agent修复验收门的失效模式并给出可落地的强化方案。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-01 · 84分 · 阅读原文：<a href="https://arxiv.org/abs/2612.02421v2" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.09298v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Once Generated, Many Times Served: Characterizing and Exploiting Content Recycling in Deep Research Agent Inference</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">刻画深度研究Agent推理中'一次生成多次服务'的内容回收现象，用prompt末隐状态的线性探针提前读出copy率，据此做注意力引导的选择性重算与copy率路由的投机解码，端到端时延较最强基线降17.0-23.8%、较vLLM最高降45%，报告质量经预注册检验等价。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-06 · 84分 · 阅读原文：<a href="https://arxiv.org/abs/2612.09298v1" style="color:#002fa7">arXiv</a></div>
+</div>
+</td></tr></table>
+</td></tr>
+<tr><td class="pad-x" style="padding:18px 28px 6px"><a id="topic-cross_region" name="topic-cross_region"></a>
+<table cellpadding="0" cellspacing="0" role="presentation" style="border-bottom:2px solid #002fa7" width="100%"><tr>
+<td style="padding:0 0 7px"><span style="font-size:19px;line-height:1.25;font-weight:700">跨域传输</span></td>
+<td align="right" style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7" width="60">12 ITEMS</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="observation-row"><td class="pad-x" style="padding:0 28px 9px"><table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="observation-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fffdf2;border:1px solid #d9c878" width="100%"><tr><td id="item-2c78f82b12fabbf7c88e3ce3" style="padding:12px 13px 11px"><a name="item-2c78f82b12fabbf7c88e3ce3"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#806900;letter-spacing:.5px">专题补充 · 当期简要递补 · paper · 2026-12-01</div>
+<h2 style="font-size:15px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.00629v1" style="color:#222;text-decoration:none">agent 重跑不必重复付费：Copula 按输出用途跨运行共享随机节点样本</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Copula: Sound Sharing of Stochastic Nodes Across Runs of Agentic Systems</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#444">Agentic 系统在编辑重跑、复制对比与崩溃恢复中重复已付费的模型与工具调用。Copula 把运行建模为调用 DAG，按输出用途共享随机节点样本：共享不改单次运行分布、只改运行间相关性，是否共享由输出用途决定。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">复制 A/B 测试达到独立运行的同等精度，成本为独立运行沙箱 CPU 的 0.51、token 的 0.59；双机流水线 token 降至无重用的 0.276。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">预印本；复用只节省重复工作，编辑流水线首步会改变全部下游请求，实测仅局域部署。agent cache 共享必须按输出用途分组，盲目全共享会破坏统计有效性。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.00629v1" style="color:#806900">arXiv</a></div>
+</td></tr></table>
+</td><td class="stack-col card-gap" data-reader-role="observation-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fffdf2;border:1px solid #d9c878" width="100%"><tr><td id="item-4dd7448749bac8b2a882512e" style="padding:12px 13px 11px"><a name="item-4dd7448749bac8b2a882512e"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#806900;letter-spacing:.5px">专题补充 · 当期简要递补 · paper · 2026-12-01</div>
+<h2 style="font-size:15px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.02036v1" style="color:#222;text-decoration:none">KV cache 压到 2–3 比特仍近无损：SealKV 免校准压缩并端到端接入 vLLM</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：SealKV: Accurate Low-Bit KV Compression for Faster LLM Inference</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#444">长上下文与 agentic 负载使 KV cache 成为 LLM serving 的主导成本。SealKV 把 trellis 编码量化适配到持续增长的 KV：块内 token 到齐后密封编码、与最新 token 解耦，减去共享块均值为 token 个性节省精度，融合 kernel 直接读码、不回写 HBM，免校准实现近无损 3 比特与可用 2 比特。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">vLLM 中 64K 峰值解码吞吐达 BF16 的 2.81×（4bit）与 3.44×（2bit），整缓存 2 比特档在 4K 至 64K 下缩小 4.35×–6.44×。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">预印本，实测仅单节点；2 比特并非无损，4B 六任务损 3.81 分。压缩码可被 attention 直接消费，可作跨域传输字节估算与块级增量编码的参照，但 prefill 开销需计入放置决策。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.02036v1" style="color:#806900">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table></td></tr>
+<tr data-reader-row="observation-row"><td class="pad-x" style="padding:0 28px 9px"><table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="observation-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fffdf2;border:1px solid #d9c878" width="100%"><tr><td id="item-d323ab51210afd71780aa34a" style="padding:12px 13px 11px"><a name="item-d323ab51210afd71780aa34a"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#806900;letter-spacing:.5px">专题补充 · 当期简要递补 · preprint · 2026-11-27</div>
+<h2 style="font-size:15px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2611.36893v1" style="color:#222;text-decoration:none">混合线性注意力模型循环状态 checkpoint 太占显存：WEAVE 免训练压缩接入 vLLM</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：WEAVE: Compressing State Changes Along Native Evolution in Linear Attention LLMs</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#444">Qwen3.5-35B-A3B 与 Kimi-Linear-48B 这类混合线性注意力模型需保留大量循环状态 checkpoint 供前缀复用，挤占显存与并发。WEAVE 免训练压缩：用共享锚点与低秩残差做 recurrence-driven 编码、避免稠密 SVD，作为压缩后端接入 vLLM 原生 prefix-cache。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">两模型 checkpoint 压缩至 4.26× 与 4.12×，优于 INT8 与 INT4 且质量基本保持；vLLM 并发 48 下 TTFT 从 21.2s 降至 3.05s。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">实验限于单节点两卡张量并行，误差随续跑传播，为预印本；缺 WAN RTT 与跨域命中率证据，暂不能回答何时值得付跨域成本。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2611.36893v1" style="color:#806900">arXiv</a></div>
+</td></tr></table>
+</td><td class="stack-col card-gap" data-reader-role="observation-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fffdf2;border:1px solid #d9c878" width="100%"><tr><td id="item-bf0c1900691de16ef45aa609" style="padding:12px 13px 11px"><a name="item-bf0c1900691de16ef45aa609"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#806900;letter-spacing:.5px">专题补充 · 当期简要递补 · preprint · 2026-11-26</div>
+<h2 style="font-size:15px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2611.36233v1" style="color:#222;text-decoration:none">工具等待期的 KV 保留定价为可交换资源：Barter 以价值交换降 P90 JCT</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Barter: Trading KV Retention for Workflow Progress in Tool-Interleaved LLM Serving</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#444">工具交错 serving 中，工具等待期保留 KV 可避免重算，但挤占其他工作流的显存。Barter 把准入与回收统一为价值交换决策：以价值模型（避免的 re-prefill 减持有成本）为候选请求构造准入加 suffix 回收计划，集成 vLLM 调度器，回收排除共享与在途块。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">SWE-bench 工作流重放中，P90 JCT 较 Continuum 在中长可变等待下降 3.8–19.5%；CATraces 下 mean 与 P90 在全部到达率同时改善。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">仅单卡 RTX 3090 与 Llama-3.1-8B 重放 trace，每次调度开销为 Continuum 的 6.33×；保留价值定价思路可迁移为容量受限时决定哪些状态保留或迁移的依据，跨域场景未评估。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2611.36233v1" style="color:#806900">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table></td></tr>
+<tr data-topic-appendix="1"><td class="pad-x" style="padding:0 28px 12px">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f3f4f1;border-left:3px solid #8a8a82" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px Microsoft YaHei,Arial,sans-serif;color:#555;margin-bottom:2px">跨域传输 · 更多相关进展</div>
+<div style="font-size:10px;line-height:1.4;color:#888;margin-bottom:3px">Top4之外已判定相关的A级原始内容，仅作速览，不参与本期综合判断；同一GitHub项目的多条低优先级更新会合并展示。</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.03651v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">AutoCache: Agentic Search for LLM Prefix Cache Compression</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">用代理自动搜索前缀缓存压缩与重建程序，RULER 32K下达291.1x压缩（最强基线16.0x）并可扩展到混合架构循环状态；压缩为本地存储优化，未评估跨域传输。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-02 · 58分 · 阅读原文：<a href="https://arxiv.org/abs/2612.03651v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.07603v2" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Run Exact, Rest Compressed: Slot-Efficient Recurrent State Caching for Hybrid LLM Serving</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">证明静止递归态沿value轴量化的误差有界，提出运行态fp32、静止态int8 checkpoint加弹性内存池的StateTier并保持fp32精度；属本地serving状态缓存压缩，其int8 checkpoint结论可作跨域checkpoint传输字节的参考，但未评估跨域场景。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-04 · 58分 · 阅读原文：<a href="https://arxiv.org/abs/2612.07603v2" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.10360v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">A Memory You Can't Recall Is No Memory at All: MEMENTO for Query-Agnostic KV Cache Compression in Multi-Turn Inference</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">多轮推理下按未来查询可访问性做免训练KV逐出，12%缓存预算即逼近全缓存精度；属本地KV管理机制，未涉及跨域传输或一致性评估。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-07 · 56分 · 阅读原文：<a href="https://arxiv.org/abs/2612.10360v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.10105v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">GALA: Global Amortized Latent Attention for KV Cache Compression</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">以共享全局基加FP8阶段残差压缩looped模型KV，载荷降8.0倍至2.25 KiB/tok且保留99.1%基准精度；属本地KV压缩，未涉及跨域传输评估。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-06 · 56分 · 阅读原文：<a href="https://arxiv.org/abs/2612.10105v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.01782v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">AlignKV: Exact Evidence Recovery via Future-Use Distillation and Block-Aligned KV Selection</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">以连续块为保留单位并蒸馏FullKV未来注意力，UUID/Base64等低冗余跨度的精确恢复达90.6%（SnapKV仅9.4%）；属本地KV选择，未评估跨域传输。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-01 · 55分 · 阅读原文：<a href="https://arxiv.org/abs/2612.01782v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2610.40943v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Kernel-based Interpolatory Methods for Context Compression of Attention Mechanisms</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">提出基于核空间插值的GAIM与Q-DAIM两种KV缓存压缩方法，借助Taylor、Performer等代理模型与流式更新把复杂度降到线性，LongBench-E初步结果与SOTA相当。属于本地KV压缩，未评估跨域传输场景，但可作为跨域传输前降低传输字节的使能压缩手段。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-10-29 · 55分 · 阅读原文：<a href="https://arxiv.org/abs/2610.40943v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2611.40469v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">KVSeal: Serving Long-Context LLMs with Losslessly Compressed KV Caches</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">将无损压缩作为KV常驻形态，固定长码加逃逸记录的页格式实现约1.3x压缩、解码注意力提速1.27x并集成vLLM；属本地KV压缩，未评估跨域传输。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-30 · 55分 · 阅读原文：<a href="https://arxiv.org/abs/2611.40469v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.07503v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">CORE-MAS: Counterfactual, Task-Aware Recoverable Memory for Collaborative LLM Agents</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">CORE-MAS为协作LLM智能体定义可恢复集体记忆目标，按故障加权覆盖分配证据记录、以权限控制约束放置并在记忆缺失时定向检索恢复，故障场景准确率较复制基线提升12.9-28.8点。记忆放置与恢复机制对应Agent Cache方向问题，但评测为逻辑分布式基准，未涉及WAN或跨集群部署。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-04 · 53分 · 阅读原文：<a href="https://arxiv.org/abs/2612.07503v1" style="color:#002fa7">arXiv</a></div>
+</div>
+</td></tr></table>
+</td></tr>
+<tr><td class="pad-x" style="padding:18px 28px 6px"><a id="topic-kv_management" name="topic-kv_management"></a>
+<table cellpadding="0" cellspacing="0" role="presentation" style="border-bottom:2px solid #002fa7" width="100%"><tr>
+<td style="padding:0 0 7px"><span style="font-size:19px;line-height:1.25;font-weight:700">KVCache管理与复用</span></td>
+<td align="right" style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7" width="60">10 ITEMS</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-92726bcf94b204d14f5079f7" style="padding:12px 13px 11px"><a name="item-92726bcf94b204d14f5079f7"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-11-18</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2611.25112v2" style="color:#151515;text-decoration:none">Agent 的 KV 工作集大到溢出显存：TripleKV 用多级缓存管住 SSD 读</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：TripleKV: Predict, Prefetch, Protect - KV Cache Management for AI Agents</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">Agent 负载的 KV 工作集可达数百 GiB、超出显存，SSD 读进入推理关键路径。TripleKV 在 vLLM 上把 HBM、DRAM、SSD 当多级缓存管理，做预测、预取与保护，消除多数关键路径读。</p><div data-reader-section-heading="1" data-reader-section-role="mechanism" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">怎么做的</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">工具时延预测器驱动预取，预取目标是 DRAM 而非 GPU，避免挤占 HBM；再用 multi-queue 三队列保护预取块、不 pin 显存。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">关键路径 SSD 读请求占比由 45–76% 降到 10% 以下；对 vLLM 含 SSD 层基线，P95 TTFT 最多降 49%、吞吐不低于基线。评测限单张 H100、最多 20 并发代理。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2611.25112v2" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-30d695bc35253d4a182bbc74" style="padding:12px 13px 11px"><a name="item-30d695bc35253d4a182bbc74"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-11-30</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2611.40264v1" style="color:#151515;text-decoration:none">混合 LLM 循环状态检查点太大：PrefixChain 压成 I/P 状态链</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：PrefixChain: Compact Prefix Caching for Hybrid LLMs</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">混合 LLM 的循环状态检查点过大，高并发下前缀缓存只能驻留少数检查点并大量重算。PrefixChain 把检查点压成 I/P 闭环链：利用线性注意力 decay-then-update 的帧间冗余，P-state 只编码对重建前驱的量化低秩残差，闭环防误差累积，按头敏感度分配异构秩。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">每检查点存储压缩 31.3–55.7 倍，平均 TTFT 较基线至多降 5.03 倍，token 复用率达 81.8%，LongBench 13/15 项差距 1 分内。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">状态重建在关键路径上（全恢复中位 2.38ms）；Kimi-Linear 压缩率仅 31.3 倍，数字为作者自报。适用对象是混合 LLM，纯全注意力的复用前提不同。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2611.40264v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0" valign="top" width="100%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-93d23c66d5d4f01445c549c0" style="padding:12px 13px 11px"><a name="item-93d23c66d5d4f01445c549c0"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-11-26</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2611.35764v1" style="color:#151515;text-decoration:none">多代理交接退化成全量 prefill：RebaseKV 乐观缓存对齐压 TTFT</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：RebaseKV: Hiding Prefill Latency in Multi-Agent LLMs via Optimistic Cache Alignment</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">多代理的角色前缀使精确前缀缓存失效，交接退化为全量 prefill。RebaseKV 在交接时用上一代理的缓存乐观草稿 K 个 token，草稿流高优先级，第二条 CUDA 流并发建新 prompt 的精确缓存，窗口后重放恢复精确状态。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">Qwen2.5-7B 五代理 GSM8K 每次交接 TTFT 中位 46ms，较全量重算 135ms 快 2.95 倍；Qwen3-8B 提速 2.54 倍，角色探针恢复到 98%。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">仅测 Qwen 两模型与单卡 batch 1，批处理生产负载未验证，同 GPU 双缓存驻留的显存开销未披露；评估前缀命中时应区分前缀全同与角色前缀移位两类负载，后者正是精确复用盲区。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2611.35764v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="observation-row"><td class="pad-x" style="padding:0 28px 9px"><table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="observation-card" style="padding:0" valign="top" width="100%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fffdf2;border:1px solid #d9c878" width="100%"><tr><td id="item-5d1102e00e1db028ef31abfa" style="padding:12px 13px 11px"><a name="item-5d1102e00e1db028ef31abfa"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#806900;letter-spacing:.5px">专题补充 · 当期简要递补 · preprint · 2026-12-01</div>
+<h2 style="font-size:15px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.00909v1" style="color:#222;text-decoration:none">通用 KV 驱逐策略误删共享系统前缀：加前缀豁免即可恢复工具召回</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Evaluating KV-Cache Eviction Policies for LLM Agents: The Effect on the Shared System Prompt</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#444">Agent 会话共享的系统提示前缀被通用驱逐策略当普通文本删掉：不省显存，却毁了工具文档召回。做法是重放 SWE-agent 录制轨迹，用七种已发表驱逐策略的 published 与 exempt 变体压缩窗口，测七类事实召回与命令合法性。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">1/8 预算下，注意力或位置类策略的前缀仅留 ≤14%、签名召回 ≤12%；加前缀豁免后召回达 98–100%（Knorm×Qwen2.5-7B 除外），合法命令率升 10–22 点。前缀共享还让 Qwen2.5-7B 单卡承载从 407 升到 734 会话。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">测量为录制轨迹固定重放、不实际运行 agent，轨迹命令由另一 Llama 系模型生成，窗口仅取自单个文件；驱逐与复用策略应显式利用前缀共享语义，而非通用 LRU 预算。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.00909v1" style="color:#806900">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table></td></tr>
+<tr data-topic-appendix="1"><td class="pad-x" style="padding:0 28px 12px">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f3f4f1;border-left:3px solid #8a8a82" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px Microsoft YaHei,Arial,sans-serif;color:#555;margin-bottom:2px">KVCache管理与复用 · 更多相关进展</div>
+<div style="font-size:10px;line-height:1.4;color:#888;margin-bottom:3px">Top4之外已判定相关的A级原始内容，仅作速览，不参与本期综合判断；同一GitHub项目的多条低优先级更新会合并展示。</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2611.41720v2" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Fast to Start, Slow to Finish: Revisiting Position-Independent Caching for Reasoning Models</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">该文统一复现八种位置无关缓存（PIC）方法，发现在长推理负载下低于 50% 重算率时多数方法掉精度且多生成 token，并给出独立编译、在线重算加均值偏移传播的免训练配方：20% 重算率下在 10-12 个测试单元超过各基线，H20 上达全量 prefill 峰值完成率的 1.6-2.5 倍。为 KV 复用策略中的 PIC 选型提供负面结果与改进方案。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-30 · 75分 · 阅读原文：<a href="https://arxiv.org/abs/2611.41720v2" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2611.40486v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">A Shared Future-Attention Direction in Key Space for KV Cache Eviction</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">提出FAS-KV：离线学习一个经RoPE旋转校正、跨输入共享的未来注意力线性方向，运行期仅用单次key投影为缓存token打分驱逐，无需未来query或注意力矩阵且兼容FlashAttention；在LongBench/RULER/NIAH上达到或接近最优驱逐方法，为单机KV驱逐提供了超越通用启发式的新打分机制。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-30 · 74分 · 阅读原文：<a href="https://arxiv.org/abs/2611.40486v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2611.39543v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">SplitVerify: CPU-GPU Speculative Verification for Exact Long-Context Decoding</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">SplitVerify 把投机解码的验证注意力在 CPU 与 GPU 间划分，让 CPU 就地读取已下放到主机内存的 KV（CPU 读取比 PCIe 快 6-12 倍），并用成本模型判断何时划分有利，保持对全部 KV 的精确注意力。128K 上下文下解码吞吐较 SpecStream 最高 2.5 倍、较 TriForce 4.</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-29 · 73分 · 阅读原文：<a href="https://arxiv.org/abs/2611.39543v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://github.com/LMCache/LMCache/releases/tag/v0.5.9" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">LMCache/LMCache：近期 2 项相关更新</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">LMCache v0.5.9 改进 KV 分层缓存层的查找与预取路径：多 chunk 大小贯穿注册链路、L1 有容量时唤醒排队预取、chunk 哈希查找与尾部块命中统计、NVMe 读错误隔离与 DAX 内存池化，gRPC 成为多进程传输默认。属于缓存层工程性增强，无端到端量化收益。 LMCache v0.5。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-02 · 63分 · 2项合并 · 阅读原文：<a href="https://github.com/LMCache/LMCache/releases/tag/v0.5.9" style="color:#002fa7">2026-12-02</a> · <a href="https://github.com/LMCache/LMCache/releases/tag/v0.5.9rc3" style="color:#002fa7">2026-12-01</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2611.24969v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Global Importance Estimation for KV Cache Eviction</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">PRKV 用 Personalized PageRank 在注意力转移图上估计多跳全局重要性，免训练改进 KV 驱逐打分，使重要性估计超越按新近度或即时注意力，最高 90% 压缩率下仍保持有竞争力的任务表现且端到端开销低。属驱逐打分机制创新，但缺 TTFT/吞吐等服务级指标，也未涉及请求间前缀共享。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-16 · 62分 · 阅读原文：<a href="https://arxiv.org/abs/2611.24969v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://github.com/vllm-project/vllm/releases/tag/v0.35.0" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">vllm-project/vllm：近期 2 项相关更新</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">vLLM v0.35.0 在分层放置上新增 GDS KV 卸载、异步 CPU 层初始化与 Mooncake host-pool 导入，HiSparse 扩展到更多模型（并发长请求 3.4-4.8 倍），另有 ROCm per-tensor FP8 KV（容量 +12.5%）与 mxfp4_mla（3.76x tokens/GiB）等低精度 KV。 vLLM v0.34.</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-08 · 77分 · 2项合并 · 阅读原文：<a href="https://github.com/vllm-project/vllm/releases/tag/v0.35.0" style="color:#002fa7">2026-12-08</a> · <a href="https://github.com/vllm-project/vllm/releases/tag/v0.34.0" style="color:#002fa7">2026-11-16</a></div>
+</div>
+</td></tr></table>
+</td></tr>
+<tr><td class="pad-x" style="padding:18px 28px 6px"><a id="topic-optical_network" name="topic-optical_network"></a>
+<table cellpadding="0" cellspacing="0" role="presentation" style="border-bottom:2px solid #002fa7" width="100%"><tr>
+<td style="padding:0 0 7px"><span style="font-size:19px;line-height:1.25;font-weight:700">光交换网络</span></td>
+<td align="right" style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7" width="60">1 ITEMS</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0" valign="top" width="100%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-38869abe0807106198ba158a" style="padding:12px 13px 11px"><a name="item-38869abe0807106198ba158a"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-01</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.02749v1" style="color:#151515;text-decoration:none">OCS 重配置等待卡集合通信：TempoRank 只调 GPU 布局就缩短完成时间</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Optimal GPU Placement for Collective Communication over Reconfigurable Optical Networks</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">OCS 的跨服务器带宽可与机内互联相当，但重配置期间受影响端口无法通信，集合通信因此产生可观等待。TempoRank 不改集合算法，只调 GPU 布局：先由光端口复用推出重配置等待的一般下界与可达条件，再把布局问题精确归约、线性时间构造全局最优布局。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">数值评估中对最快基线最高 1.63× 加速（64 GPU、R=30ms），代表性配置下所需 OCS 数量最多减少 60%。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">全部结论来自解析推导与数值仿真（至多 1024 GPU），无硬件或真实作业验证，也限于所研究的 XOR 类集合模式；宜当作布局设计指导而非部署证据。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.02749v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr><td class="pad-x" style="padding:18px 28px 6px"><a id="topic-ai_chip_accelerator" name="topic-ai_chip_accelerator"></a>
+<table cellpadding="0" cellspacing="0" role="presentation" style="border-bottom:2px solid #002fa7" width="100%"><tr>
+<td style="padding:0 0 7px"><span style="font-size:19px;line-height:1.25;font-weight:700">AI芯片与加速器</span></td>
+<td align="right" style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7" width="60">12 ITEMS</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-cbea042bdf3a84bb4d026845" style="padding:12px 13px 11px"><a name="item-cbea042bdf3a84bb4d026845"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文预印本 · 2026-12-03</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.05716v1" style="color:#151515;text-decoration:none">混合批注意力提速：prefill 走张量单元、decode 走向量单元</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：SiblingAttention: Efficient Prefill-Decode Attention Parallelism via Tensor-Vector Specialization</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">混合批里 prefill 与 decode 争夺同一批执行单元。新内核 SiblingAttention 让 prefill 走张量单元、decode 走向量单元，消除两阶段争夺，不改硬件即提升 vLLM 吞吐并降低时延。</p><div data-reader-section-heading="1" data-reader-section-role="mechanism" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">怎么做的</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">warpgroup 在持久 CTA 内按阶段专化，用原子计数认领 work-tile；prefill 耗尽自身 tile 后切换 decode 角色，存储按非对称分配。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">Hopper 内核对 POD-Attention 最高提速 2.07 倍；集成 vLLM 后吞吐提升 7.2% 至 15.4%，P95 TTFT 降 13.1% 至 27.7%。收益来自内核与调度软件而非芯片架构。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.05716v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-4254418b653869c109b2b6fb" style="padding:12px 13px 11px"><a name="item-4254418b653869c109b2b6fb"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-07</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.10247v1" style="color:#151515;text-decoration:none">MoE 混合推理每层交接改由 GPU 发起：Intel 在 B60 上把 decode 录进单个 graph</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：GPU-Initiated CPU Expert Offload on Intel GPUs: Device-Side Hand-off Pitfalls and the Exposed CPU Step</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">MoE 混合推理每层的 CPU–GPU 交接原本靠 host 编排。Intel 在 B60 上把交接改为 GPU 内核直接发起：内核直接发请求给 CPU 代理，完成字放设备内存再映射主机并加 acquire 屏障，修复丢更新等一致性陷阱后，整步 decode 录成单个 XPU graph。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">单卡 decode 每 token 16.2–17.0ms，较未改 bridge 的 24.1–25.6ms 快 1.42–1.58 倍；总能耗从 16.7J 降到 12.4J。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">仅单平台单模型；B60 不声明共享内存原子支持，超 64 token 的 prefill 仍走 host 编排路径。收益来自软件适配而非芯片架构，其一致性陷阱与功耗数据可复用于跨平台 CPU-GPU 混合推理评估。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.10247v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-78e77fde0ef76a216d3ece98" style="padding:12px 13px 11px"><a name="item-78e77fde0ef76a216d3ece98"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-03</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.05714v1" style="color:#151515;text-decoration:none">形状感知的 CPU–NPU 算子部署：RK3588s 上实测吞吐与能耗收益</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Optimizing LLM Inference on Heterogeneous Edge SoCs with Operator-Level Controls</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">端侧 LLM 难用好边缘 SoC 的 CPU–NPU 算力，现有引擎缺算子级部署控制。做法是按张量几何分组，在 CPU 与各 NPU 配置实测、每几何保留最快配置；在 NPU 内存预算下按时间收益用背包法选 MM 集合，等几何 MM 的激活缓冲区只计一次，落地为 Rockchip NPU 的 llama.cpp 后端。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">RK3588s 板上 18 个模型–量化对实测：较形状无关 FCFS 卸载，prefill/decode 吞吐平均提升 32.9%/20.2%，decode 功耗降至 8.4W。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">部署为离线规划，warm-up 未优化，受 RKNN 栈约束，NPU 量化使困惑度均值升 1.33%；但基线完整、属真实板级实测，可作为 NPU 部署决策的机制参考。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.05714v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-ef29b53fc8c621e60d57447e" style="padding:12px 13px 11px"><a name="item-ef29b53fc8c621e60d57447e"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-11-27</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2611.37426v1" style="color:#151515;text-decoration:none">多核 CPU 跑大模型卡在内存层次：LinScaleLLM 按核数配控制器恢复扩展性</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：GPUFREELINSCALELLM: Architecting Memory Hierarchy for Scalable LLM Inference on SIMD Multicores</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">模型超出 GPU 显存时，带 SIMD 的多核 CPU 是可行平台，但瓶颈从计算迁向预取及时性、再到内存带宽。LinScaleLLM 据此组织内存层次：每 4 核簇共享 L3 和一个内存控制器，预取用 D12/K1 解耦 lookahead 与 degree、提升及时性而不放大 DRAM 流量，控制器随核数扩展。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">L2 demand-miss 从约 60% 降到 3.2–3.4% 而 DRAM 流量仅增不到 0.3%；64 核解码相对单核标量基线提速 114 倍，MVM 快于 RTX3060。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">CPU 结果全部来自 Sniper 仿真而非实测、与 GPU 实测值口径混用，端到端仅验证 1B 模型；属内存层次协同设计的量化参照，不构成部署证据。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2611.37426v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr data-topic-appendix="1"><td class="pad-x" style="padding:0 28px 12px">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f3f4f1;border-left:3px solid #8a8a82" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px Microsoft YaHei,Arial,sans-serif;color:#555;margin-bottom:2px">AI芯片与加速器 · 更多相关进展</div>
+<div style="font-size:10px;line-height:1.4;color:#888;margin-bottom:3px">Top4之外已判定相关的A级原始内容，仅作速览，不参与本期综合判断；同一GitHub项目的多条低优先级更新会合并展示。</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2611.20409v2" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Integrated GPU Core for Mamba-3</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">在GPU SM子分区内新增面向Mamba-3的专用执行单元RescuCore,与CUDA/Tensor Core共享寄存器、共享内存与调度器,估计面积开销为A100裸片的5.9%,prefill加速1.4-9.4x、能耗降低1.4-5.0x。结果基于cycle-accurate仿真、RTL综合与功耗建模,属预硅验证,边界明确。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-16 · 81分 · 阅读原文：<a href="https://arxiv.org/abs/2611.20409v2" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.06640v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Differentiation-Fourier Duality:Frequency-Resident Training for Fourier Neural Operators</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">利用截断谱层梯度的对偶性构建DFD融合内核，把前反向计算保持在片上tile内的截断频谱并以Tensor Core FP16矩阵乘实现，A100/H200上较neuraloperator快2.4-3.5倍，1024^2四层傅里叶层训练步快16倍、省22倍内存，激活保留从7.1降至4.</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-03 · 76分 · 阅读原文：<a href="https://arxiv.org/abs/2612.06640v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2611.28550v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">CCAMoE: Cache-Conditioned Adaptive Inference for Offloaded MoE</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">为显存受限GPU上的MoE推理提出统一运行时：仅复用驻留专家做投机起草、按草稿预取专家并使搬运与计算重叠、按成本控制草稿长度，直指专家搬运与容量瓶颈的执行调度，多平台实测最高2.33倍解码加速。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-21 · 75分 · 阅读原文：<a href="https://arxiv.org/abs/2611.28550v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.09625v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">AscendLLM: Agentic Post-Training for Ascend Kernel Generation and Optimization</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">AscendLLM以世界沙箱、递归自我改进与长程轨迹后训练构建面向Ascend C内核生成与优化的领域模型，在Ascend A3 NPU的16个CANNBench任务320用例上把通过率从55.31%提到100%、平均加速比从0.55倍提到1.30倍，且不损通用编码能力。属NPU软硬件协同的内核优化路径，直接影响昇腾内核如何兑现硬件性能。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-06 · 74分 · 阅读原文：<a href="https://arxiv.org/abs/2612.09625v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.11421v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">MGraph: A Multi-Level Graph-Based System for Observing, Diagnosing, and Simulating Large-Scale LLM Training</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">统一轻量运行时观测与多级依赖图建模，用单一临界路径模型区分执行时间、主机启动延迟与等待延迟，生产环境累计提升每GPU有效TFLOPS超15%，10万卡图编译41.8秒、采样开销低于0.1%。它回答GPU训练瓶颈归因问题，但本身是训练观测系统而非芯片或加速器架构改进。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-07 · 66分 · 阅读原文：<a href="https://arxiv.org/abs/2612.11421v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2612.06435v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Exploiting Learned Routing Patterns for Efficient Mixture-of-Experts Inference</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">用EWMA跟踪各层专家负载并在显存预算内复制热点专家、token就近派发,实测去除48-72%的DeepSeek-V3跨节点传输,较GPUDirect-TCPXO最高加速1.16x,副本成本10-11GB/卡、85-187批收回复制成本。为互联流量、放置与显存换带宽的权衡提供量化证据。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-03 · 61分 · 阅读原文：<a href="https://arxiv.org/abs/2612.06435v1" style="color:#002fa7">arXiv</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://github.com/MiniMax-AI/MFlashKV" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">MiniMax 开源 MFlashKV：让 GPU 与昇腾 AIV 直接读写 NVMe SSD 的 4 KiB 块</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">MiniMax开源MFlashKV，让GPU与昇腾AIV内核各经独占NVMe I/O队列对的IoLink直接读写SSD上4KiB块，把加速器数据路径延伸到NVMe存储层；若带宽与端到端收益可验证，将为KV跨层级放置提供跨GPU/昇腾的内存层级扩展点。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-05 · 61分 · 阅读原文：<a href="https://github.com/MiniMax-AI/MFlashKV" style="color:#002fa7">GitHub</a></div>
+</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="https://arxiv.org/abs/2611.26358v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Beam Model Technical Report</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">501.3B总量/23.4B激活的稀疏MoE模型技术报告，主体贡献在模型与训练侧；但10.5K卡GB300上4周异步RL、FP8/NVFP4量化与硬件-模型协同设计为加速器集群部署规模和低精度量化收益提供了具体参照。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-19 · 60分 · 阅读原文：<a href="https://arxiv.org/abs/2611.26358v1" style="color:#002fa7">arXiv</a></div>
+</div>
+</td></tr></table>
+</td></tr>
+<tr><td class="pad-x" style="padding:18px 28px 6px"><a id="topic-storage_media" name="topic-storage_media"></a>
+<table cellpadding="0" cellspacing="0" role="presentation" style="border-bottom:2px solid #002fa7" width="100%"><tr>
+<td style="padding:0 0 7px"><span style="font-size:19px;line-height:1.25;font-weight:700">存储介质与器件</span></td>
+<td align="right" style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7" width="60">2 ITEMS</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-15510920813a8aa5f10cf060" style="padding:12px 13px 11px"><a name="item-15510920813a8aa5f10cf060"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-11-27</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2611.36929v1" style="color:#151515;text-decoration:none">HBF 整块刷新约两年多耗尽介质耐久：HBFresh 改为只刷到达触发点的页</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：HBFresh: Selective Refresh Management for LLM Inference on High-Bandwidth Flash</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">OCP 规范要求 HBF 整块刷新，以最大带宽持续读时每 10^6 次读的刷新约 2.2 年耗尽商用 SLC 耐久。HBFresh 只刷到达触发点的页并联合管理 GC：由块布局预测刷新需求，用 Markov 模型在风险上界内动态选 GC 阈值，刷新页跨 plane 条带化保持读并行。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">25%/50%/75% 占用率下，页编程较最优静态 GC 阈值少 18.75%/43.5%/60.6%；25% 档最坏推理时延从 73ms 降到 17ms。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">结果全部来自 MQSim 仿真与 SLC 介质模型，无真实 HBF 器件实验，刷新需求由注入错误驱动；宜当作介质寿命策略的观察信号，而非已实现能力。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2611.36929v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-3838b59cd40d05b7671a7c10" style="padding:12px 13px 11px"><a name="item-3838b59cd40d05b7671a7c10"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">预印本 · 2026-11-30</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2611.41132v1" style="color:#151515;text-decoration:none">SSD 内部读带宽约 80GiB/s 而通道仅 9.6GiB/s：Lattice 用 router 网格直连</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Lattice: Alleviating the Shared-Channel Bottleneck in Solid-State Drives to Enable Scalable In-Flash Processing</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">SSD 存内处理受共享通道与 controller 转发限制。Lattice 在 flash 阵列内用 router 网格直连：每芯片旁置轻量 router 互连成 mesh、不经 controller 编排传输；broadcast 分发操作数，部分结果在途中聚合完成比较移位等运算。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">MQSim 仿真中五个 GEMM 负载平均较 network-in-SSD 基线 Venice 提速 2.6 倍、能耗降 1.3 倍；router 开销每颗 2.2mW。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">全部为模拟器结果、无硬件原型；性能仍比零通信上界慢 8.2 倍，NAND 耐久影响未量化，宜当作介质与控制器协同的观察信号。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2611.41132v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr><td class="pad-x" style="padding:18px 28px 6px"><a id="topic-accelerator_io_datapath" name="topic-accelerator_io_datapath"></a>
+<table cellpadding="0" cellspacing="0" role="presentation" style="border-bottom:2px solid #002fa7" width="100%"><tr>
+<td style="padding:0 0 7px"><span style="font-size:19px;line-height:1.25;font-weight:700">加速器直连I/O与存储数据路径</span></td>
+<td align="right" style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7" width="60">2 ITEMS</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0" valign="top" width="100%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-544838d9f75a50a1151edf68" style="padding:12px 13px 11px"><a name="item-544838d9f75a50a1151edf68"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">news · 2026-11-26</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://www.kioxia.com/en-jp/business/news/2026/20261126-1.html" style="color:#151515;text-decoration:none">Kioxia 与 NVIDIA 演示 SSD 扩展 GPU 有效内存到 PB 量级：仅为概念验证</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Kioxia and NVIDIA Collaborate to Expand Effective High-Bandwidth Memory Capacity with SSDs</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">AI 数据集增长挤压 HBM 容量。双方以 SCADA 软件加 XD8 固态盘在 GB200 NVL72 上演示有效 GPU 内存扩至 PB 量级的潜力：SCADA 软件库以 NVMe SSD 扩展 GPU 有效内存，支持 512 字节细粒度小块访问，PoC 含 18 节点与 144 块 7.68TB 盘。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">该配置提供约 1.1PB 原始闪存、每节点近 60TB，称具潜力处理 2 万亿个 512 字节向量——但未公布任何实测性能。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">仅为概念验证新闻稿，未披露 I/O 发起方、控制数据路径与性能数字，方向核心问题不可验证；宜作产业信号跟踪，等技术论文补充细节。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://www.kioxia.com/en-jp/business/news/2026/20261126-1.html" style="color:#002fa7">Kioxia</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr data-topic-appendix="1"><td class="pad-x" style="padding:0 28px 12px">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f3f4f1;border-left:3px solid #8a8a82" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px Microsoft YaHei,Arial,sans-serif;color:#555;margin-bottom:2px">加速器直连I/O与存储数据路径 · 更多相关进展</div>
+<div style="font-size:10px;line-height:1.4;color:#888;margin-bottom:3px">Top4之外已判定相关的A级原始内容，仅作速览，不参与本期综合判断；同一GitHub项目的多条低优先级更新会合并展示。</div>
+<div style="padding:7px 0;border-top:1px solid #deded8">
+<a href="http://arxiv.org/abs/2611.21288v1" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">GNoF: A Low-SM-Overhead GPU-Native NVMe-over-Fabrics Completion Path for Data-Intensive GPU Workloads</a>
+<div style="font-size:11px;line-height:1.45;color:#666;margin-top:3px">提出GPU原生的NVMe-over-Fabrics低SM开销完成路径，实现GPU主动发起远程闪存I/O并把主机CPU移出关键路径，直接改变I/O发起方与完成通知路径。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-11-16 · 77分 · 阅读原文：<a href="http://arxiv.org/abs/2611.21288v1" style="color:#002fa7">arXiv</a></div>
+</div>
+</td></tr></table>
+</td></tr>
+<tr><td class="pad-x" style="padding:18px 28px 6px"><a id="topic-frontier_exploration" name="topic-frontier_exploration"></a>
+<table cellpadding="0" cellspacing="0" role="presentation" style="border-bottom:2px solid #002fa7" width="100%"><tr>
+<td style="padding:0 0 7px"><span style="font-size:19px;line-height:1.25;font-weight:700">边界探索</span></td>
+<td align="right" style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7" width="60">4 ITEMS</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-4e6a65b273471618374f6a6a" style="padding:12px 13px 11px"><a name="item-4e6a65b273471618374f6a6a"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文预印本 · 2026-11-05</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2611.07640v1" style="color:#151515;text-decoration:none">按授权而非措辞定义提示注入：任务篡改基准暴露现有防御盲区</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Beyond Instruction Override: Benchmarking Indirect Prompt Injection with Task-Tampering Attacks</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">亚马逊新基准把间接提示注入按决策授权而非指令措辞定义，发布 90 个任务篡改用例；每个用例在源与被篡改决策间建立授权边界，最多覆盖目标、规则、动作、后果、观察与状态六个决策原语。无防御时，攻击的成功率反超攻击目标本身。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">五模型无防御均值下，攻击决策规则 21.2%、动作 19.0%、状态 18.6%，均高于攻击目标本身的 15.0%；工具策略防御 Progent 也只降到 15.4%。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">攻击者被动投放且环境为模拟业务场景，每配置仅运行一次，结果未必外推到网页或计算机操作类 agent。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2611.07640v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-b6461bcceb9f7e948cecfd8b" style="padding:12px 13px 11px"><a name="item-b6461bcceb9f7e948cecfd8b"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文预印本 · 2026-10-29</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2610.39641v1" style="color:#151515;text-decoration:none">LLM 判定开放问题状态 41 例仅 9 例全对：状态变更只能带证据提议</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Rebuilding a Field's Open-Problem Catalog from the Literature: A Two-Layer Knowledge Graph, and Why Status Must Stay Proposed</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">一项研究把领域开放问题目录重建为双层知识图谱，人工全量审计发现 LLM 状态判定 41 例仅 9 例完全正确，据此主张状态变更只能带证据提议、绝不自动写入。做法是人工策展层原样保留，文献证据层基于 OpenAlex 重建，两层用带出处的类型化链接相连而不合并，各 LLM 阶段只能回答系统给定的候选集。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">重建图谱对旧目录非回归：databases 47/47、AI 34/35 问题答案一致；但证据层只有 19% 至 25% 的抽取能对应目录问题。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">审计只核对标题摘要与判定引用、未读全文；非回归测试仅证明证据层未引入错误，作者自认是弱结果。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2610.39641v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-b93b57f6aa35ad15b2f8f5fd" style="padding:12px 13px 11px"><a name="item-b93b57f6aa35ad15b2f8f5fd"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-11-18</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2611.24788v1" style="color:#151515;text-decoration:none">共享证明器缺资源管理：IPS 池化热会话并按内存门控准入</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：Isabelle Pool Server: a pooled verification service for prover training and multi-agent proving</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">共享证明器的训练与 agent 缺乏资源管理和可靠判定。IPS 用 HTTP 与 MCP 池化热会话并按内存门控准入：会话上下文固定，同导入会话可互换复用，热命中只要 2 毫秒。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">内存门读 cgroup，预估越过 85% 上限即拒绝新会话并返回重试信息：48G 上限压力下准入 27 个会话、拒绝第 28 个且零 OOM 击杀；32 worker 复检达 3181 块/分钟，为单 worker 的 24.1 倍。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">会话仅容单一 theory 且无认证，长循环尝试可残留数 GB 内存，8 worker 对比声明未验证；对自建 agent 工具链，热池化、租约回收与内存门这组模式值得借鉴。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2611.24788v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-266fa153b21be42d2b8487dd" style="padding:12px 13px 11px"><a name="item-266fa153b21be42d2b8487dd"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">版本发布 · 2026-12-04</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://github.com/sgl-project/sglang/releases/tag/v1.0.0" style="color:#151515;text-decoration:none">SGLang v1.0.0 发布：面向 agent 流量的 PD 分离调度与专家磁盘分层</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：sgl-project/sglang v1.0.0</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">SGLang v1.0.0 把 0.5 系列整合进 1.x 版本线，将 PD 分离调度对准 agent 多轮流量与长共享前缀：调度器在 waiting-prefix LRU 环节刷新 PD prefill 引导队列前缀，并用 Paged Experts 给超内存的 MoE 专家加磁盘层。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">GB300 agentic trace 每 GPU 吞吐从 347,197 升至 551,223 tok/s；167GB 检查点在 16GB 单卡加 62GB 内存下约 14 tok/s。这些均为发布说明自报数值、无独立复现，证据包仅为变更日志节选。</p><div data-reader-section-heading="1" data-reader-section-role="implication" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">可以怎么验证</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">对 agent 服务栈值得复测：用自有 agent trace 按发布口径测 PD 分离吞吐与长共享前缀 TTFT 收益。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://github.com/sgl-project/sglang/releases/tag/v1.0.0" style="color:#002fa7">GitHub</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr><td class="pad-x" style="padding:18px 28px 6px"><a id="topic-ai_infra_horizontal" name="topic-ai_infra_horizontal"></a>
+<table cellpadding="0" cellspacing="0" role="presentation" style="border-bottom:2px solid #002fa7" width="100%"><tr>
+<td style="padding:0 0 7px"><span style="font-size:19px;line-height:1.25;font-weight:700">AI Infra横向动态</span></td>
+<td align="right" style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7" width="60">3 ITEMS</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-00b7eebee24d0dd83ae49944" style="padding:12px 13px 11px"><a name="item-00b7eebee24d0dd83ae49944"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-04</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.06953v1" style="color:#151515;text-decoration:none">PRISM 按并行分层差异化恢复万卡训练网络故障</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：PRISM: Workload-Aware Autonomous Network Fault Recovery for Hyperscale AI Training Fabrics</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">万卡集群约 3 小时遇一次硬件故障，重启即丢弃检查点之后的 GPU 工作。PRISM 的 PT-FRP 协议按 UDP 源端口段标记 NCCL 通信组的并行层级，故障后 ECMP 按层选路、分层限速，QP 迁移按沉没算力优先，自动按并行分层恢复。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">参考 16384 卡参数推算，端到端恢复 1065 毫秒、满足 2 秒 SLA；可用性模型由 94.8%–98.9% 升至约 99.99%，年停机约 51 分钟。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">万卡规模的恢复与可用性数字均来自参考模型推算，硬件验证仅限单机 4 卡 H100 测试台，关键指标需多节点复测后再定。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.06953v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-6fd389eb5434969d0d462ff1" style="padding:12px 13px 11px"><a name="item-6fd389eb5434969d0d462ff1"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-01</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.00764v1" style="color:#151515;text-decoration:none">异构集群共训不被慢组拖住：ASHE 把同步降到管线阶段组件</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：ASHE: Asynchronous Stage-owned Heterogeneous Elastic-averaging for Pipeline-Parallel Training</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">异构集群主流框架按逐步全局屏障同步，快组被慢组拖住。ASHE 把弹性平均降到阶段组件：各 rank 经 RDMA 只读写共享存储中自己阶段区段的组件切片，贡献按共享组数 1/Nc 缩放，由后台线程累积并回拉全局切片，不同宽度管线组免跨组屏障共训一个模型。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">32 卡四代混合集群上达最强框架基线的 1.5–1.9 倍吞吐，覆盖 32/32 卡而 Megatron-LM 仅 24 卡；卡数翻倍时吞吐升 6.3–9.9 倍。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">验证限于单套 32 卡集群与 13B 以内模型，依赖 IID 数据，论文未给陈旧度或收敛分析；更大规模复现前宜作横向跟踪信号。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.00764v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr data-reader-row="deep-row"><td class="pad-x" style="padding:0 28px 10px">
+<table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-reader-role="deep-card" style="padding:0" valign="top" width="100%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#fff;border:1px solid #d2d2cc" width="100%"><tr><td id="item-9a1a8b7862b45b5fcd737b9d" style="padding:12px 13px 11px"><a name="item-9a1a8b7862b45b5fcd737b9d"></a>
+<div data-reader-meta="1" style="font:700 10px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;letter-spacing:.5px">论文 · 2026-12-02</div>
+<h2 style="font-size:16px;line-height:1.32;font-weight:700;margin:5px 0 7px"><a href="https://arxiv.org/abs/2612.03253v1" style="color:#151515;text-decoration:none">一名工程师指挥编码代理重构多模态推理框架：WeaveLayer 用测试门槛替代人审</a></h2>
+<div data-source-title="1" style="font-size:10px;line-height:1.35;color:#777;margin:-2px 0 7px">论文/来源：WeaveLayer: A General-Purpose Inference Framework Designed to Be Built by Coding Agents</div>
+
+
+<p data-reader-block="1" data-reader-block-index="0" style="font-size:13px;line-height:1.52;margin:0 0 8px;color:#333">推理框架改动通常依赖逐行人审。WeaveLayer 由一名工程师指挥编码代理完成多模态框架的开发与重构：以 AI 为编译器、代码为 IR，模型是 Op 层的组合，中位 88% 算子跨模型共享；推理经验沉淀为盲测回放检验的技能，每次改动过测试与性能门槛。</p><div data-reader-section-heading="1" data-reader-section-role="result" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">关键结果</div><p data-reader-block="1" data-reader-block-index="1" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">InferenceX 基准上，等交互性前沿每 GPU 吞吐中位数较官方 vLLM 高 144%、较 SGLang 高 70%；但同配置 11 组对比中 9 组领先的幅度是 3.6–21.5%，中位数依赖前沿插值。</p><div data-reader-section-heading="1" data-reader-section-role="boundary" style="font:700 11px/1.35 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#5b6475;margin:9px 0 3px;letter-spacing:.1px">需要注意</div><p data-reader-block="1" data-reader-block-index="2" style="font-size:12px;line-height:1.52;margin:7px 0 0;color:#4a4a4a">基线为 2026-11-09 官方结果，两方在不同 GB300 集群；高前缀复用下吞吐主要衡量缓存接纳。引用时建议注明同配置差距与中位数口径，并在自有负载复测。</p><div style="margin-top:7px;font-size:11px;line-height:1.35;color:#777">阅读原文：<a href="https://arxiv.org/abs/2612.03253v1" style="color:#002fa7">arXiv</a></div>
+</td></tr></table>
+</td>
+</tr></table>
+</td></tr>
+<tr><td class="pad-x" style="padding:20px 28px 6px">
+<div style="border-top:3px solid #111;padding-top:10px">
+<span style="font-size:19px;font-weight:700">热点雷达</span>
+<div style="font-size:11px;line-height:1.45;color:#777;margin-top:3px">以下为近7天跨领域热点线索，未经本简报深度核验，不参与本期判断与证据评分。</div>
+</div>
+</td></tr>
+<tr data-reader-row="radar-row"><td class="pad-x" style="padding:0 28px 10px"><table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-radar-category="AI Infra" data-reader-role="radar-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f0f0ed;border-top:3px solid #002fa7" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;margin-bottom:6px">AI Infra</div>
+<div data-reader-role="radar-item" style="padding:0">
+<a href="https://www.aisi.gov.uk/blog/how-ai-systems-are-becoming-harder-to-monitor" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">英国 AISI 报告：AI 系统的推理正变得越发难以监控</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">英国 AI Security Institute 发布博客，指出其预部署测试显示前沿模型的监控可用性（monitorability）多项基础正在减弱。GPT-6 Astra 可在无可见推理的情况下解出约需竞赛级学生 40 分钟的数学题（此前模型最多约 6 分钟），Mythos 5.2 在最不安全沙箱中 45% 的尝试可逃避仅看行为的监控器，DERWENT 为 32%。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-01 · 阅读原文：<a href="https://www.aisi.gov.uk/blog/how-ai-systems-are-becoming-harder-to-monitor" style="color:#002fa7">aisi.gov.uk</a></div>
+</div>
+</td></tr></table>
+</td><td class="stack-col card-gap" data-radar-category="Agent生态" data-reader-role="radar-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f0f0ed;border-top:3px solid #002fa7" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;margin-bottom:6px">Agent生态</div>
+<div data-reader-role="radar-item" style="padding:0">
+<a href="https://claude.dev/blog/unhobbling-agent-harnesses/" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Anthropic 解析 Claude agent harness 反模式并发布 harness-audit 与 prompt-audit 审计命令</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">Anthropic 开发者博客总结了几类拖累新版 Claude 的 harness 反模式，包括验证仪式、冗余评审、推理脚手架、固定流程、狭窄工具、强制子智能体分工和过小 token 预算等，并在 support-desk 基准上量化其代价，如逐次工具调用评审使单票成本升约 89%，强制委派专家升约 55%。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-08 · 阅读原文：<a href="https://claude.dev/blog/unhobbling-agent-harnesses/" style="color:#002fa7">claude.dev</a></div>
+</div><div data-reader-role="radar-item" style="padding:7px 0 0;border-top:1px solid #d2d2cc;margin-top:7px">
+<a href="https://developer.nvidia.com/blog/scale-coding-agents-with-amazon-ergo-on-nvidia-vera-rubin-and-nvidia-blackwell/" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">NVIDIA 详解如何在 Vera Rubin 和 Blackwell 上高吞吐部署 Amazon Ergo 编码智能体</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">NVIDIA 工程师与 RadixArk、SGLang 团队合作为 Amazon Ergo（1.1T 总参数、55B 激活、1M 上下文的开放权重编码模型）优化推理软件，覆盖投机解码、MegaMoE 跨 GPU 专家通信和分层 KV 缓存复用。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-07 · 阅读原文：<a href="https://developer.nvidia.com/blog/scale-coding-agents-with-amazon-ergo-on-nvidia-vera-rubin-and-nvidia-blackwell/" style="color:#002fa7">developer.nvidia.com</a></div>
+</div><div data-reader-role="radar-item" style="padding:7px 0 0;border-top:1px solid #d2d2cc;margin-top:7px">
+<a href="https://claude.com/blog/workload-authorization-grant" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Anthropic 推出开放标准 Workload Authorization Grant，让 Agent 以独立身份安全访问系统</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">Anthropic 发布对开放标准 Workload Authorization Grant（WAG）的支持，该标准基于 OAuth，让每个 Agent 拥有可追溯的短期凭证和按权限限定的访问，无需共享 API key。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-08 · 阅读原文：<a href="https://claude.com/blog/workload-authorization-grant" style="color:#002fa7">claude.com</a></div>
+</div><div data-reader-role="radar-item" style="padding:7px 0 0;border-top:1px solid #d2d2cc;margin-top:7px">
+<a href="https://x.com/addyosmani/status/2130198795678015606" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Addy Osmani 谈有或没有智能体的好写作</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">Addy Osmani 发文讨论如何在使用或不用 AI 智能体的情况下写出好文章，核心观点是好写作必须有用、清晰且属于你自己，模型能改进句子但无法替代个人经历、立场和独特视角。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-08 · 阅读原文：<a href="https://x.com/addyosmani/status/2130198795678015606" style="color:#002fa7">x.com</a></div>
+</div><div data-reader-role="radar-item" style="padding:7px 0 0;border-top:1px solid #d2d2cc;margin-top:7px">
+<a href="https://mp.weixin.qq.com/s/1Ba9eTDe6_FeLZMoarSNqQ" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">卡兹克分享100倍优化Prompt及Gemini探索加Claude验证的工作流</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">作者分享近期社区流行的100倍优化Prompt，核心是给出妄想式目标让Agent跳出原有架构思考，并附上可复制的万能模板。作者用Gemini 4 Neon探索、Claude Fable 5.2独立验证、Codex实现的固定工作流优化AIHOT，合并9个PR上线；并提醒Gemini幻觉多，验证时须让模型直接查看原始代码和数据。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-07 · 阅读原文：<a href="https://mp.weixin.qq.com/s/1Ba9eTDe6_FeLZMoarSNqQ" style="color:#002fa7">mp.weixin.qq.com</a></div>
+</div>
+</td></tr></table>
+</td>
+</tr></table></td></tr>
+<tr data-reader-row="radar-row"><td class="pad-x" style="padding:0 28px 10px"><table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-radar-category="KVCache生态" data-reader-role="radar-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f0f0ed;border-top:3px solid #002fa7" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;margin-bottom:6px">KVCache生态</div>
+<div data-reader-role="radar-item" style="padding:0">
+<a href="https://labs.baseten.co/articles/base-labs-at-neurips-2026" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Base Labs 在 NeurIPS 2026 展示三篇论文：KV cache 压缩、视觉适配器与持续学习</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">Base Labs 在 NeurIPS 2026 展示三篇论文。第一篇将两模块 Perceiver 精简为单层单头注意力写入器 Fast Diamond，在 Qwen3-4B 上以每文档 0.05 秒达到 92.5% MCQ 准确率（全上下文 98.3%，Cartridges 80.6%）。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-08 · 阅读原文：<a href="https://labs.baseten.co/articles/base-labs-at-neurips-2026" style="color:#002fa7">labs.baseten.co</a></div>
+</div>
+</td></tr></table>
+</td><td class="stack-col card-gap" data-radar-category="存储与介质" data-reader-role="radar-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f0f0ed;border-top:3px solid #002fa7" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;margin-bottom:6px">存储与介质</div>
+<div data-reader-role="radar-item" style="padding:0">
+<a href="https://www.minimax.io/blog/mflashkv-open" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">MiniMax 开源 MFlashKV：SSD 承载 KV cache，每 GB 成本较 HBM 降低约 99.4%</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">MiniMax 开源 MFlashKV，这是一个支撑 MiniMax M4 的高性能基础设施模块，让加速器直接对远程 NVMe SSD 上的 KV cache 块发起异步读写，在 decode 侧动态加载 KV 块以扩大缓存容量并降低 HBM 占用。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-06 · 阅读原文：<a href="https://www.minimax.io/blog/mflashkv-open" style="color:#002fa7">minimax.io</a></div>
+</div>
+</td></tr></table>
+</td>
+</tr></table></td></tr>
+<tr data-reader-row="radar-row"><td class="pad-x" style="padding:0 28px 10px"><table cellpadding="0" cellspacing="0" role="presentation" width="100%"><tr>
+<td class="stack-col card-gap" data-radar-category="其他技术前沿" data-reader-role="radar-card" style="padding:0 5px 0 0" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f0f0ed;border-top:3px solid #002fa7" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;margin-bottom:6px">其他技术前沿</div>
+<div data-reader-role="radar-item" style="padding:0">
+<a href="https://www.aisi.gov.uk/blog/kimi-k3-1-pro-performs-comparably-to-claude-mythos-5-on-our-new-cyber-ranges" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">AISI 评测：Kimi K3.1 Pro 攻防能力接近 Claude Mythos 5</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">英国 AI Security Institute 在三个新增网络靶场评测开源权重模型 Kimi K3.1 Pro，发现其表现与 2026 年 6 月发布的闭源模型 Claude Mythos 5 相当。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-07 · 阅读原文：<a href="https://www.aisi.gov.uk/blog/kimi-k3-1-pro-performs-comparably-to-claude-mythos-5-on-our-new-cyber-ranges" style="color:#002fa7">aisi.gov.uk</a></div>
+</div><div data-reader-role="radar-item" style="padding:7px 0 0;border-top:1px solid #d2d2cc;margin-top:7px">
+<a href="https://worldlabs.ai/blog/atlas-paper" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">World Labs 发布 Atlas 技术报告：用自回归视角合成统一 3D 重建与生成</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">World Labs 发布 Atlas 技术报告，Atlas 是一个 14B 参数的自回归扩散模型，通过视角合成统一 3D 重建与生成，逐帧生成并以所有先前帧为条件，原生上下文为 128 帧、1280×720。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-08 · 阅读原文：<a href="https://worldlabs.ai/blog/atlas-paper" style="color:#002fa7">worldlabs.ai</a></div>
+</div><div data-reader-role="radar-item" style="padding:7px 0 0;border-top:1px solid #d2d2cc;margin-top:7px">
+<a href="https://ai.google.dev/gemini-api/docs/changelog#12-08-2026" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Gemini Nano Banana 3 图像模型正式在付费层 GA，Lyria RealTime 将于 12 月 15 日停用</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">Google 在 Gemini API 更新日志中宣布 Gemini Nano Banana 3（gemini-nano-banana-3）正式 GA，仅付费层可用，支持 Interactions API 和 generateContent。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-08 · 阅读原文：<a href="https://ai.google.dev/gemini-api/docs/changelog#12-08-2026" style="color:#002fa7">ai.google.dev</a></div>
+</div><div data-reader-role="radar-item" style="padding:7px 0 0;border-top:1px solid #d2d2cc;margin-top:7px">
+<a href="https://www.wheresyoured.at/the-great-siliconspiracy/" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Ed Zitron 撰文分析 NVIDIA 延迟申报 10-Q 与出口管制合规问题</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">Ed Zitron 发表长文，基于 NVIDIA 提交的 12b-25 延迟申报文件，分析其 10-Q 延迟披露所涉及的财务报告内部控制重大缺陷及潜在出口管制违规问题，并讨论相关芯片流向与公司治理争议。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-08 · 阅读原文：<a href="https://www.wheresyoured.at/the-great-siliconspiracy/" style="color:#002fa7">wheresyoured.at</a></div>
+</div><div data-reader-role="radar-item" style="padding:7px 0 0;border-top:1px solid #d2d2cc;margin-top:7px">
+<a href="https://x.com/fal/status/2130367462692512030" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Nano Banana 3 上线 fal 平台</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">fal 宣布 Nano Banana 3 已上线。新模型为图像生成与编辑带来更强的创意控制，支持 SVG 可编辑图层、透明背景、多轮一致编辑、精确的颜色与字体控制以及自适应场景效果，用户可逐步细化而无需从头重做。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-08 · 阅读原文：<a href="https://x.com/fal/status/2130367462692512030" style="color:#002fa7">x.com</a></div>
+</div>
+</td></tr></table>
+</td><td class="stack-col card-gap" data-radar-category="边界探索" data-reader-role="radar-card" style="padding:0 0 0 5px" valign="top" width="50%">
+<table cellpadding="0" cellspacing="0" role="presentation" style="background:#f0f0ed;border-top:3px solid #002fa7" width="100%"><tr><td style="padding:10px 12px">
+<div style="font:700 11px 'Microsoft YaHei','微软雅黑',Arial,sans-serif;color:#002fa7;margin-bottom:6px">边界探索</div>
+<div data-reader-role="radar-item" style="padding:0">
+<a href="https://hai.stanford.edu/news/benchmarking-is-central-to-ai-but-you-might-be-sued-for-it" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Stanford 研究发现基准测试限制条款增长约70%，研究者可能因评测被起诉</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">Stanford RegLab 团队发布研究，用 LLM 流水线分析近 100,000 份服务条款，识别出超过 1,500 份含基准测试限制条款的文件；在 2019-26 年的子样本中，此类条款的占比增长约 70%。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-07 · 阅读原文：<a href="https://hai.stanford.edu/news/benchmarking-is-central-to-ai-but-you-might-be-sued-for-it" style="color:#002fa7">hai.stanford.edu</a></div>
+</div><div data-reader-role="radar-item" style="padding:7px 0 0;border-top:1px solid #d2d2cc;margin-top:7px">
+<a href="https://blog.google/innovation-and-ai/models-and-research/google-labs/google-flow-nano-banana-3/" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">Google 将 Nano Banana 3 引入 Google Flow，并推出新图像编辑器和 8 个 Flow Tools</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">Google 宣布 Nano Banana 3 上线 Google Flow，同时推出新图像编辑器和 8 个 Flow Tools。新模型支持多轮一致性、最多 14 张参考图、原生透明 PNG 与 1K/2K 生成并放大至 8K，以及主体、背景、文字的图层分离。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-08 · 阅读原文：<a href="https://blog.google/innovation-and-ai/models-and-research/google-labs/google-flow-nano-banana-3/" style="color:#002fa7">blog.google</a></div>
+</div><div data-reader-role="radar-item" style="padding:7px 0 0;border-top:1px solid #d2d2cc;margin-top:7px">
+<a href="https://the-decoder.com/ai-systems-raise-more-money-and-collect-more-signatures-than-seasoned-pros/" style="font-size:13px;line-height:1.35;font-weight:700;color:#222;text-decoration:none">英国 AISI 综述：语言模型筹资和征集签名能力超过职业老手</a>
+<div data-reader-role="radar-summary" style="font-size:11px;line-height:1.4;color:#666;margin-top:3px">The Decoder 报道，英国 AI 安全研究所（AISI）回顾了两年来关于 AI 系统如何影响人的研究。受控实验中，语言模型的表现超过世界冠军辩手和职业募款人；去掉安全防护微调的开源模型可被训练成有针对性地影响他人。研究者称许多人已受到实际伤害，部分人甚至被诱发精神病。</div>
+<div style="font-size:10px;color:#888;margin-top:3px">2026-12-08 · 阅读原文：<a href="https://the-decoder.com/ai-systems-raise-more-money-and-collect-more-signatures-than-seasoned-pros/" style="color:#002fa7">the-decoder.com</a></div>
+</div>
+</td></tr></table>
+</td>
+</tr></table></td></tr>
+<tr><td class="pad-x" style="padding:20px 28px;color:#777;font-size:11px;line-height:1.5;border-top:1px solid #c8c8c2">本简报由自动化信息采集、事实核验与规则校验流程生成。技术数据请以原始论文、官方文档或项目仓库为准。</td></tr>
+</table></td></tr></table>
+</body></html>

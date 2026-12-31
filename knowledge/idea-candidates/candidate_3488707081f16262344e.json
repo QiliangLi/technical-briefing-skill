@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_3488707081f16262344e",
+  "identity": {
+    "problem_key": "tp_inference_pairwise_overlap_exposed_communication",
+    "mechanism_key": "persistent_warp_specialized_multimem_gemm_comm_fusion",
+    "target_key": "hopper_intranode_tp_llm_inference"
+  },
+  "idea_type": "solution_concept",
+  "title": "FuseFlow把GEMM、归一化与TP集合通信融合为单持久kernel，以warp specialization与Multimem隐藏单机张量并行推理通信",
+  "problem": "张量并行（TP）推理中集合通信开销最高达20%，现有方法只能成对重叠单个通信算子：GEMM、归一化与ReduceScatter/AllGather被拆散在多个kernel间往返，通信暴露在关键路径上，且逐算子配对重叠依赖大量人工调优，难以逼近融合执行的收益上限。",
+  "hypothesis": "若把GEMM、ReduceScatter、归一化与AllGather融合进单一持久kernel，在persistent CTA内以三阶段流水线按warp specialization分工、用Multimem指令直接承载RS与AllGather通信，并以自动搜索替代人工调优，则单机intra-node TP推理可在低成本调优下隐藏大部分通信，获得算子级与端到端的双重收益。",
+  "mechanism": "单一kernel内三阶段流水线：persistent CTA按warp specialization划分角色，协调GEMM、ReduceScatter、归一化与AllGather的执行与通信重叠，Multimem PTX指令直接执行RS与AllGather，把算子间数据往返与kernel启动开销折叠进同一持久内核，并以自动搜索替代逐形状人工调优。",
+  "target": "NVIDIA Hopper GPU上单机intra-node张量并行LLM推理的GEMM-归一化-集合通信融合kernel（Multimem路径不适用跨节点）。",
+  "expected_effect": "算子级对非重叠基线最高1.84×；端到端时延1.04–1.28×、吞吐最高1.31×；调优时间最多降153.3×、保留至少98.6%最优性能。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-15",
+    "rationale": "Direct任务审阅单条触发记录（7c9bb7799210698a698e05ff，2026-12-15期）：其同时给出具体问题（TP推理通信开销最高达20%、现有方法只能成对重叠单个通信算子）、可解释机制（GEMM、ReduceScatter、归一化与AllGather融合为单kernel，三阶段流水线在persistent CTA内按warp specialization分工、Multimem指令承载RS与AllGather）、目标对象（单机intra-node TP推理，Hopper）与可检验效应（算子级最高1.84×、端到端时延1.04–1.28×、吞吐最高1.31×、调优时间最多降153.3×且保留至少98.6%最优性能）；身份三元组与输入内全部既有候选与Idea不同，故新建候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "7c9bb7799210698a698e05ff",
+      "issue_date": "2026-12-15",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.16414v1"
+      ],
+      "reason": "FuseFlow记录同时给出问题（TP推理通信开销最高达20%、现有方法仅能成对重叠单个通信算子）、机制（GEMM、ReduceScatter、归一化与AllGather融合为单kernel，三阶段流水线在persistent CTA内按warp specialization分工、Multimem指令做RS与AllGather）、目标（单机intra-node TP推理）与可检验效应（算子级最高1.84×、端到端时延1.04–1.28×、吞吐最高1.31×、调优时间最多降153.3×且保留至少98.6%最优性能），并给出仅单机intra-node、Multimem PTX不适用跨节点、小输入收益收窄的边界。",
+      "independence_group": "arxiv:2612.16414"
+    }
+  ],
+  "evidence_item_ids": [
+    "7c9bb7799210698a698e05ff"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.16414v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.16414"
+  ],
+  "unknowns": [
+    "仅支持单机intra-node TP，Multimem PTX不适用跨节点，多机扩展性未知",
+    "小输入收益收窄，收益随TP宽度、批大小与序列长度的适用边界未量化",
+    "单一arXiv v1预印本独立来源组，缺独立复现与第三方实现",
+    "与既有持久内核动态角色切换（candidate_4486198d73765446c164）及显式SM分区（idea_46f7dbdd677133518d37）路线在同负载下的净收益对比缺失"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在自有单机多卡NVIDIA Hopper环境，对固定TP宽度的稠密LLM层栈复现FuseFlow式『GEMM+ReduceScatter+归一化+AllGather单kernel融合』执行路径，与非重叠及成对重叠基线同台实测端到端时延与吞吐。",
+    "inputs": [
+      "单机intra-node TP（TP=2/4/8）推理负载与形状扫描（覆盖小输入到大批量）",
+      "FuseFlow式持久CTA三阶段warp specialization kernel实现与Multimem通信路径",
+      "自有推理栈的成对通信重叠配置与调优预算记录"
+    ],
+    "baselines": [
+      "非重叠分离kernel基线",
+      "成对单通信算子重叠基线（逐算子overlap）",
+      "自动搜索最优的分离kernel配置"
+    ],
+    "metrics": [
+      "算子级与端到端时延加速比",
+      "吞吐与TTFT/TPOT",
+      "自动调优时间与相对最优性能保留率",
+      "非重叠暴露通信时间占比"
+    ],
+    "support_criteria": [
+      "在单机TP推理负载上，单kernel融合相对非重叠基线复现算子级与端到端收益，且调优成本显著低于成对重叠方案的搜索成本"
+    ],
+    "reject_criteria": [
+      "收益仅局限于论文特定形状或无法在自有推理栈复现，或寄存器/占用折损使小输入与多TP宽度场景回退超过收益"
+    ],
+    "limitations": [
+      "首阶段限单机intra-node TP与Hopper架构，Multimem PTX路径不适用跨节点",
+      "单证据v1预印本，实现开源状态与超参未独立核实"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应四要素齐备，且身份三元组与输入内60个既有候选、12个既有Idea的含义均不同（idea_46f7dbdd677133518d37是MoE解码通信-计算显式SM分区与运行时调优，candidate_4486198d73765446c164是持久内核内设备端动态角色切换治负载倾斜，candidate_8cff851313c56bb9998d是MI350训练需求队列角色切换，candidate_1d1441e8fb197951eb05是训练侧跨并行轴统一重叠调度，均非推理侧单kernel融合GEMM-归一化-集合通信），但本候选为Direct单证据候选，仅单一独立来源组（arXiv:2612.16414 v1预印本），缺独立复现，且跨节点、小输入与非Hopper架构的适用边界未定，故记deferred待补独立支持。",
+  "related_candidate_ids": [
+    "candidate_4486198d73765446c164",
+    "candidate_ca18f83fd1802da517c3"
+  ],
+  "related_idea_ids": [
+    "idea_46f7dbdd677133518d37"
+  ],
+  "first_seen_issue": "2026-12-15",
+  "last_updated_issue": "2026-12-15",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_e9d22d6f2e05a49b07bc",
+      "issue_date": "2026-12-15",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可检验效应四要素齐备，且身份三元组与输入内60个既有候选、12个既有Idea的含义均不同（idea_46f7dbdd677133518d37是MoE解码通信-计算显式SM分区与运行时调优，candidate_4486198d73765446c164是持久内核内设备端动态角色切换治负载倾斜，candidate_8cff851313c56bb9998d是MI350训练需求队列角色切换，candidate_1d1441e8fb197951eb05是训练侧跨并行轴统一重叠调度，均非推理侧单kernel融合GEMM-归一化-集合通信），但本候选为Direct单证据候选，仅单一独立来源组（arXiv:2612.16414 v1预印本），缺独立复现，且跨节点、小输入与非Hopper架构的适用边界未定，故记deferred待补独立支持。",
+      "evidence_item_ids": [
+        "7c9bb7799210698a698e05ff"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

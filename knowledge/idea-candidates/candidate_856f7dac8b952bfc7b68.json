@@ -1,0 +1,106 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_856f7dac8b952bfc7b68",
+  "identity": {
+    "problem_key": "hybrid_moe_tp_allreduce_cpu_straggler_wait",
+    "mechanism_key": "early_reduction_proxy_direct_write_deferred_add",
+    "target_key": "intel_b60_hybrid_tp_moe_decode"
+  },
+  "idea_type": "solution_concept",
+  "title": "早期归约把MoE张量并行全归约藏进CPU专家计算：GPU先归约，主机代理直写显存再补加CPU专家输出",
+  "problem": "混合CPU-GPU的MoE张量并行推理中，TP全归约必须等最慢的CPU专家完成才能得出本层结果，CPU专家计算与集合通信串行耦合，小批次解码时延由这条串行等待主导而非算力或带宽：Qwen3-235B-A22B FP8在四张Arc Pro B60上的批次1解码即受此拖累。",
+  "hypothesis": "若把全归约重构为早期归约——GPU不等CPU专家、先对GPU驻留贡献完成TP全归约，CPU专家继续计算，其输出由主机代理直写各GPU显存并置完成标志，GPU见标志后再补加，解码仍录成单个设备图——则MoE全归约的大部分等待成本被藏进CPU专家计算窗口，小批次每token时延显著下降。",
+  "mechanism": "GPU先完成TP全归约，同时CPU专家继续计算；主机代理把CPU专家输出与完成标志直接写入各GPU显存，GPU等标志后把CPU贡献补加进已归约结果；整步解码仍录成单个设备图，集合通信等待与CPU专家计算重叠。",
+  "target": "混合CPU-GPU、张量并行MoE推理的解码路径：Qwen3-235B-A22B FP8在2至4张Intel Arc Pro B60上的小批次解码。",
+  "expected_effect": "批次1每token时间较现行先等CPU专家再归约的顺序降3.6%，收回92%的MoE全归约成本；收益随批次增大缩减，服务p99时延反增3.8%。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-21",
+    "rationale": "单条已发表记录同时给出四要素：问题（TP全归约等待最慢CPU专家形成串行耦合，主导小批次解码时延）、可解释机制（早期归约：GPU先归约、主机代理直写显存补加CPU专家输出、解码录成单个设备图）、目标对象（2至4张Intel Arc Pro B60上的混合CPU-GPU张量并行MoE解码）与可检验效应（批次1每token降3.6%，收回92%全归约成本）。"
+  },
+  "evidence": [
+    {
+      "item_id": "5694abf4845a33d8f8178ac7",
+      "issue_date": "2026-12-21",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.28329v1"
+      ],
+      "reason": "该记录同时给出问题（混合CPU-GPU MoE张量并行中TP全归约需等最慢CPU专家，串行耦合主导小批次解码）、机制（早期归约：GPU先完成全归约，CPU专家输出经主机代理直写各GPU显存并置完成标志后补加，解码仍录成单个设备图）、目标（Qwen3-235B-A22B FP8于四张Arc Pro B60）与可检验效应（批次1每token降3.6%、收回92%全归约成本），并给出边界（仅Qwen3两模型、2至4张Intel卡，收益随批次缩减，p99反增3.8%原因未明）。",
+      "independence_group": "arxiv:2612.28329"
+    }
+  ],
+  "evidence_item_ids": [
+    "5694abf4845a33d8f8178ac7"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.28329v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.28329"
+  ],
+  "unknowns": [
+    "服务p99时延反增3.8%的原因未明，与批次1收益并存，早期归约对尾时延的影响待解释。",
+    "收益随批次增大缩减的转折点与适用批次区间未测定。",
+    "仅在Qwen3两模型、2至4张Intel卡上验证，其他模型族、卡数与CPU-GPU互连下的适用边界未知。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在2至4张Intel Arc Pro B60上搭Qwen3类MoE的混合CPU-GPU张量并行最小解码栈，实现顺序归约与早期归约两种全归约编排并切换对比。",
+    "inputs": [
+      "混合CPU-GPU张量并行MoE解码负载（Qwen3-235B-A22B FP8或同构MoE）",
+      "批次1至小批次的批次规模扫描",
+      "2至4卡Intel Arc Pro B60互连配置"
+    ],
+    "baselines": [
+      "现行顺序：先等CPU专家完成再执行TP全归约",
+      "同一栈仅关闭早期归约、其余编排一致的对照"
+    ],
+    "metrics": [
+      "批次1与小批次每token解码时延",
+      "MoE全归约等待成本回收比例",
+      "服务p50与p99时延",
+      "收益随批次规模的衰减曲线"
+    ],
+    "support_criteria": [
+      "批次1每token时延相对基线稳定下降且量级接近3.6%",
+      "全归约等待成本回收比例接近92%",
+      "p99不劣化，或劣化可归因并修复"
+    ],
+    "reject_criteria": [
+      "批次1每token时延无改善或在两个以上模型上不一致",
+      "CPU贡献直写与标志等待引入新的主导串行项",
+      "p99劣化无法归因且随批次扩大"
+    ],
+    "limitations": [
+      "依赖Intel Arc Pro B60与Qwen3类MoE，结论不自动外推到其他互连或模型族",
+      "仅为建议的验证计划，尚未执行"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "四要素齐备且机制可检验，但直接模式下单条记录仅构成单一独立来源组（同一篇arXiv论文），且边界显示p99反增3.8%原因未明、批次扩展性未测定，缺独立支持，按惯例记deferred待后续独立证据。",
+  "related_candidate_ids": [
+    "candidate_01fc49c9d0b6af2a26be",
+    "candidate_ca18f83fd1802da517c3"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-21",
+  "last_updated_issue": "2026-12-21",
+  "decision_log": [
+    {
+      "event_id": "candidate_856f7dac8b952bfc7b68:2026-12-21:deferred",
+      "issue_date": "2026-12-21",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "直接模式新建候选：触发记录四要素齐备，但仅单一独立来源组且适用边界未明（p99反增原因未解释），记deferred等待独立支持。",
+      "evidence_item_ids": [
+        "5694abf4845a33d8f8178ac7"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

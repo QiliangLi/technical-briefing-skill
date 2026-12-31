@@ -1,0 +1,105 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_2c4f483eee806fb18132",
+  "identity": {
+    "problem_key": "kv_movement_blind_serving_simulation",
+    "mechanism_key": "kv_first_class_trace_aligned_simulation",
+    "target_key": "kvcache_aware_scheduling_predeployment_evaluation"
+  },
+  "idea_type": "solution_concept",
+  "title": "把KV搬移当作一等执行状态的仿真评估底座，让KVCache感知serving配置部署前少量评估即复现最优",
+  "problem": "KVCache感知serving配置（合置/分离部署、KV分层放置、调度参数）的最优选择目前依赖集群实证调优，需占用数周机时；既有模拟器（如Vidur）不把KV cache搬移纳入执行状态，对这类配置的TTFT/TBT预测平均误差达67.2%/66.5%，部署前评估实际不可用。",
+  "hypothesis": "把缓存块作为一等对象、对齐录制kernel时间线并把跨层搬移时延归因到等待步骤的仿真器，能以27-28次评估复现穷举576配置搜索的最优解，预测误差压到1%量级；在其上补网络侧KV传输模型后，KVCache感知网络调度策略也能获得部署前评估底座。",
+  "mechanism": "仿真内核把缓存块视为一等执行状态并对齐录制的CUDA graph时间线；跨HBM/DRAM/SSD搬移的时延按等待它的步骤归因；单一循环统一调度与KV传输，使配置差异直接体现为可观测的TTFT/TBT差异，从而支持少量评估的配置搜索。",
+  "target": "面向KVCache感知调度的部署前serving配置搜索与评估底座（vLLM类引擎、HBM/DRAM/SSD分层KV存储），后续可扩展网络侧模型以评估KV传输与调度策略。",
+  "expected_effect": "最优配置搜索从数周实证调优（穷举576次）降到27-28次仿真评估；TTFT/TBT预测平均误差0.6%/0.2%，显著优于Vidur的67.2%/66.5%；KVCache感知网络调度策略可在部署前完成评估，避免产线集群试错。实测样例QPS=30时合置TBT 513ms、分离部署2.5ms可被仿真区分。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-17",
+    "rationale": "由2026-12-17已发布证据0054c1d5324bdfeed762818e（TierSim，tpn专题kv_network_scheduling方向）单条触发：该证据同时给出具体问题、可解释机制、目标对象与可测效果，故按单证据立候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "0054c1d5324bdfeed762818e",
+      "issue_date": "2026-12-17",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.22271v1"
+      ],
+      "reason": "该证据完整给出四要素：问题（最优serving配置实证调优占集群数周、Vidur误差67%量级）、机制（缓存块一等对象并对齐CUDA graph时间线、搬移时延归因到等待步骤、单循环统一调度与KV传输）、目标（serving模拟器/KVCache感知调度的部署前评估底座）、可测效果（27-28次评估复现穷举576配置最优，TTFT/TBT误差0.6%/0.2%），并明确边界（依赖已profile配置点、单MoE单平台、无网络侧感知）。",
+      "independence_group": "arxiv:2612.22271"
+    }
+  ],
+  "evidence_item_ids": [
+    "0054c1d5324bdfeed762818e"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.22271v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.22271"
+  ],
+  "unknowns": [
+    "仿真精度依赖已profile的配置点，未profile配置的插值/外推精度未知",
+    "主评测仅一个MoE模型一个平台，跨模型跨硬件泛化未知",
+    "不做网络内感知，网络侧KV传输模型需另行补充，联合评估能力未知",
+    "模拟器计划录用后才发布，第三方可复现性暂不可验证"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单机vLLM加分层KV存储（HBM/DRAM/SSD）上录制若干配置点的kernel时间线，实现缓存块一等对象、时间线对齐与搬移时延按等待步骤归因的最小仿真循环",
+    "inputs": [
+      "已profile配置点的CUDA graph/kernel时间线录制",
+      "vLLM实测TTFT/TBT工作负载轨迹",
+      "候选serving配置集合（合置/分离、KV分层放置与调度参数）"
+    ],
+    "baselines": [
+      "穷举576配置实证搜索",
+      "Vidur模拟器预测",
+      "纯经验A/B调优"
+    ],
+    "metrics": [
+      "TTFT/TBT预测平均误差",
+      "复现穷举最优配置所需评估次数",
+      "最优配置命中率"
+    ],
+    "support_criteria": [
+      "不超过30次评估即复现穷举搜索的最优配置",
+      "TTFT/TBT平均预测误差不超过5%且显著低于Vidur基线"
+    ],
+    "reject_criteria": [
+      "所需评估次数接近穷举规模",
+      "预测误差不低于Vidur基线，或未profile配置点误差显著恶化"
+    ],
+    "limitations": [
+      "精度受已profile配置点覆盖限制",
+      "单MoE单平台结论外推需谨慎",
+      "缺网络侧模型，网络内感知与KV传输调度评估超出当前范围"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct模式单证据候选：机制完整、四要素齐备，但仅单一独立来源组（一篇arXiv论文）缺独立佐证，且模拟器未发布、精度依赖profile覆盖、无网络侧模型，适用边界未明，故记deferred，待补充独立验证后再议晋升。",
+  "related_candidate_ids": [
+    "candidate_8db9a442e207f396e56f"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-17",
+  "last_updated_issue": "2026-12-17",
+  "decision_log": [
+    {
+      "event_id": "dec_2c4f483eee806fb18132_20261217_deferred",
+      "issue_date": "2026-12-17",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：触发证据同时具备问题、机制、目标与可测效果，身份三元组与既有候选和Idea均不同；但为单一独立来源组且模拟器未发布、适用边界未明，按Direct惯例记deferred。",
+      "evidence_item_ids": [
+        "0054c1d5324bdfeed762818e"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

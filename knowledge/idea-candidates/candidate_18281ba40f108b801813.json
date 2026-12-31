@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_18281ba40f108b801813",
+  "identity": {
+    "problem_key": "hybrid_kv_eviction_sink_breakage_repetition_loops",
+    "mechanism_key": "boundary_zero_state_reeval_prefix_state_passthrough",
+    "target_key": "hybrid_llm_kv_eviction_offload_sink_path"
+  },
+  "idea_type": "solution_concept",
+  "title": "ReSink解耦混合模型边界sink形成与递归状态传播：逐出历史KV后免训练消除重复循环",
+  "problem": "hybrid模型（GDN、Mamba-2类）服务在显存压力下逐出历史KV却保留递归状态时，边界token的sink形成与递归状态传播耦合在一起：继承含历史sink信息的线性状态使sink失效，模型陷入重复循环（RULER 1M循环率80.3%，0-KV下QA F1仅3.13–16.37），循环浪费在固定池下挤占有效goodput。",
+  "hypothesis": "把边界形成与状态传播解耦——对边界token从零线性状态求值、把前缀状态原样传给后续token——可在不增加KV槽、不加特殊token、免训练的条件下消除逐出引发的重复循环，并显著回收有效goodput。",
+  "mechanism": "ReSink规则：边界token的线性状态从零求值，不继承被逐出前缀污染的递归状态；前缀状态原样传给边界之后的token，使sink重新形成注意力聚合点。零额外KV槽、零特殊token，时延开销低于0.7%。",
+  "target": "hybrid LLM推理服务KV逐出与下沉路径中的边界sink处理",
+  "expected_effect": "RULER 1M循环率从80.3%降至0.0%；0-KV下QA F1从3.13–16.37升至18.43–20.58；固定4GB池循环浪费降低13.5–19.6倍，goodput最多提升3.39倍；时延开销低于0.7%。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-25",
+    "rationale": "单条已发布记录同时给出问题（逐出历史KV保留递归状态破坏sink并引发重复循环）、可解释机制（边界token零线性状态求值加前缀状态原样传递的解耦规则）、目标对象（hybrid LLM的KV逐出与下沉路径）与可检验效应（循环率80.3%降至0.0%、F1与goodput量化提升、开销低于0.7%），支持成立单证据候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "5d5f93ee94c85bb2998aa59f",
+      "issue_date": "2026-12-25",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.32186v1"
+      ],
+      "reason": "给出hybrid模型逐出历史KV却保留递归状态时的完整病理与修复：sink被破坏引发重复循环（RULER 1M循环率80.3%），免训练规则ReSink对边界token从零线性状态求值、把前缀状态原样传给后续token后循环率降至0.0%，0-KV QA F1从3.13–16.37升至18.43–20.58，固定4GB池循环浪费降13.5–19.6倍、goodput最多3.39倍，时延开销低于0.7%；并给出适用边界：收益依赖hybrid零初始线性状态与sink的耦合，纯attention模型普通逐出无此病理。",
+      "independence_group": "arxiv:2612.32186"
+    }
+  ],
+  "evidence_item_ids": [
+    "5d5f93ee94c85bb2998aa59f"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.32186v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.32186"
+  ],
+  "unknowns": [
+    "循环率、F1与goodput数字为作者自报，无独立工作线复现",
+    "收益依赖hybrid零初始线性状态与sink的耦合，不同线性算子骨干上的适用边界未知",
+    "纯attention模型普通逐出无此病理，本规则在该场景无意义，适用面限于hybrid逐出下沉",
+    "边界token的判定方式与逐出粒度（token级或页级）的交互未展开",
+    "与静态sink保留预算及重放/检查点重建路线的组合与正交性未比较"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在含线性注意力层的hybrid模型serving上实现ReSink边界规则，在固定KV池预算下逐出历史KV，与普通逐出及静态sink保留配置对比循环率、质量与goodput。",
+    "inputs": [
+      "GDN或Mamba-2类hybrid骨干模型",
+      "长上下文评测负载（RULER 1M、0-KV QA）",
+      "固定显存KV池预算（如4GB）",
+      "逐出策略与边界token判定配置"
+    ],
+    "baselines": [
+      "默认逐出（保留递归状态、不处理边界）",
+      "静态sink保留预算（保留首部token）",
+      "不逐出的全量驻留上限"
+    ],
+    "metrics": [
+      "RULER 1M循环率",
+      "0-KV QA F1",
+      "循环浪费token比例与固定池goodput",
+      "逐token时延开销（TPOT差）"
+    ],
+    "support_criteria": [
+      "循环率相对普通逐出显著下降（接近0）且质量与goodput提升",
+      "时延开销不超过1%量级"
+    ],
+    "reject_criteria": [
+      "循环率无显著下降或质量收益不可复现",
+      "开销抵消goodput收益，或仅在单一骨干有效且无法刻画适用边界"
+    ],
+    "limitations": [
+      "原始结论依赖hybrid零初始线性状态与sink耦合，纯attention模型不适用",
+      "单条作者自报预印本，无独立复现"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应齐备，且与既有hybrid路线不同义：StateTier（candidate_2438714e6a519b59ce7d）解耦运行与驻留精度、PrefixChain（candidate_588ee5d991cddefb2ec2）压缩检查点对象、SuffixReplay（candidate_7706ef7dd120bbd9856f）以重放重建状态换命中粒度、idea_2a4734576d0a150df37b以统一缓存图做价值驱逐优化吞吐，本条修的是逐出破坏sink的正确性病理并给出免训练边界解耦规则。但证据为单一独立来源组的作者自报预印本，且收益依赖hybrid零初始线性状态与sink的耦合，先观察。",
+  "related_candidate_ids": [
+    "candidate_2438714e6a519b59ce7d",
+    "candidate_7706ef7dd120bbd9856f"
+  ],
+  "related_idea_ids": [
+    "idea_2a4734576d0a150df37b"
+  ],
+  "first_seen_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-25",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_c5aed28c726f2ffb664c",
+      "issue_date": "2026-12-25",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可检验效应齐备，且与既有hybrid路线不同义，但证据为单一独立来源组的作者自报预印本，收益依赖hybrid零初始线性状态与sink的耦合，先观察。",
+      "evidence_item_ids": [
+        "5d5f93ee94c85bb2998aa59f"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

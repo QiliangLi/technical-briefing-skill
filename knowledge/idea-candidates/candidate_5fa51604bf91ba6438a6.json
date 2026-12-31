@@ -1,0 +1,131 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_5fa51604bf91ba6438a6",
+  "identity": {
+    "problem_key": "llm_weight_streaming_prefetch_timeliness_traffic_tradeoff",
+    "mechanism_key": "structured_demand_decoupled_weight_prefetch",
+    "target_key": "memory_constrained_llm_inference_hierarchies"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "利用LLM权重访问确定性解耦预取及时性与流量放大：跨GPU UVM、HBF与SIMD多核CPU内存层次的合成机制",
+  "problem": "当LLM推理权重超出快存容量或延迟隐藏深度时（GPU UVM主机内存超订、GPU只读权重HBF约20µs高时延层、SIMD多核CPU L2/L3与DRAM层次），按需访存会因高缺失时延严重拖慢解码（HBF慢至12.8倍、SIMD多核L2 demand-miss约60%、UVM页错误迁移昂贵）；而粗粒度或高激进度的传统预取为追及时性会成倍放大慢速层流量并打满带宽（AutoUVM测得朴素对象级预取无用搬运平均6倍最高23倍、HBF上320MB常规缓存H3仅达理想43.1%）。各记录分别只讨论UVM、HBF或CPU单一种存储层级，缺少跨层级的统一预取解耦判据。",
+  "hypothesis": "在带宽受限且读时延高昂的LLM权重流式推理层次上，预取失效的共同根源是传统策略把『预取及时性（提前深度/顺序）』与『流量/缓冲体积（度/粒度）』耦合；利用稠密LLM数据无关或可复现的权重访问结构把二者解耦——张量级亲和选择性预取、按每CTA精确页需求序重放且首访释放、或解耦lookahead与degree——可在极小缓冲与接近零流量放大的前提下把按需访存缺失率与时延压回带宽极限附近。",
+  "mechanism": "依托LLM推理确定性权重访问顺序，在三个存储层次分别解耦预取提前量与搬运流量：GPU UVM层以单次离线profiling获取内核-张量亲和并用roofline三分类做张量级选择性预取、钉住复用张量（AutoUVM）；GPU HBF层离线记录数据无关kernel的每CTA页需求序，由staging warp按4KB页精确重放并在首次需求访问才释放表项、把跟踪状态压低32倍（SlipStream）；SIMD多核CPU层以D12/K1预取解耦lookahead与degree，在提升预取及时性的同时避免放大DRAM流量并配合每4核簇独立L3与内存控制器扩展带宽（LinScaleLLM）。",
+  "target": "高时延、窄带宽受限的LLM只读权重流式推理存储层次，覆盖NVIDIA UVM超订、GPU HBF扩展层与SIMD多核CPU缓存-DRAM层次。",
+  "expected_effect": "各层次现有证据同向显示可大幅压低缺失代价且避免带宽放大：10个LLM上AutoUVM较基线UVM平均提速3.1倍、较DeepUM高1.9倍并避开朴素预取6至23倍无用搬运；周期级仿真中SlipStream以16至40MB缓冲在7个稠密模型上恢复理想HBF性能的88.8%至92.4%（远高于320MB H3的43.1%）、流重放开销仅1%至3%；Sniper仿真中LinScaleLLM把L2 demand-miss从约60%降到3.2%至3.4%而DRAM流量仅增不到0.3%、64核解码相对单核标量提速114倍。若跨层机理在真实硬件成立，其他高时延权重分层执行器采用需求序/选择性解耦预取应以极低流量放大（<5%）恢复接近带宽上限的解码效率。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "cross_issue_synthesis",
+    "trigger_issue": "2026-12-09",
+    "rationale": "三条独立arXiv预印本（arxiv:2609.06172、arxiv:2611.14776、arxiv:2611.37426）跨2026-09-10、2026-11-18与2026-12-09三个期次，均属memory_io_codesign分支，分别在GPU UVM超订、GPU HBF只读权重层与SIMD多核CPU缓存-DRAM三类受限层次上联合指向同一跨层机理：利用LLM权重访问结构把预取及时性与流量放大解耦，从而在不打满慢速层带宽的前提下隐藏高访存时延；任何单条记录均只针对单一平台与单一介质，未提出该跨层统一机理。身份与既有候选和Idea不同：candidate_85cbc88f81e2be83c31e仅覆盖UVM单层，candidate_c9e9231ff865bba7618a仅覆盖HBF单层，本期兄弟任务新建的冲突候选candidate_4e70a76282f59242e0b8仅覆盖SIMD多核CPU簇控制器扩展与D12/K1预取（本任务不输出该冲突候选），idea_15ffa6ef1f0591976613聚焦MoE动态专家权重容量墙的粗粒度分层流式换入而非稠密权重预取及时性-流量解耦。"
+  },
+  "evidence": [
+    {
+      "item_id": "1a7c4003753e8c94f392cc08",
+      "issue_date": "2026-09-10",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.06172v1"
+      ],
+      "reason": "提供GPU UVM超订真实硬件证据：朴素对象级预取导致6–23倍无用流量搬运，基于单次离线profiling张量亲和与roofline三分类的选择性预取在10个LLM上较基线UVM提速3.1倍、较DeepUM高1.9倍。",
+      "independence_group": "arxiv:2609.06172"
+    },
+    {
+      "item_id": "edab69cf5dfad558b3a9bd4e",
+      "issue_date": "2026-11-18",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.14776v1"
+      ],
+      "reason": "提供GPU HBF层仿真证据：约20µs读时延使按需推理慢至12.8倍且320MB常规缓存仅达43.1%，离线每CTA页需求序重放加首访释放以16–40MB缓冲恢复理想HBF性能的88.8%–92.4%，重放开销1%–3%。",
+      "independence_group": "arxiv:2611.14776"
+    },
+    {
+      "item_id": "ef29b53fc8c621e60d57447e",
+      "issue_date": "2026-12-09",
+      "source_urls": [
+        "https://arxiv.org/abs/2611.37426v1"
+      ],
+      "reason": "提供本期触发项在SIMD多核CPU层次的仿真证据：D12/K1预取解耦lookahead与degree，把L2 demand-miss从约60%压到3.2%–3.4%而DRAM流量仅增<0.3%，配合4核簇共享L3与按核扩配内存控制器使64核解码相对单核标量提速114倍。",
+      "independence_group": "arxiv:2611.37426"
+    }
+  ],
+  "evidence_item_ids": [
+    "1a7c4003753e8c94f392cc08",
+    "edab69cf5dfad558b3a9bd4e",
+    "ef29b53fc8c621e60d57447e"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2609.06172v1",
+    "https://arxiv.org/abs/2611.14776v1",
+    "https://arxiv.org/abs/2611.37426v1"
+  ],
+  "independence_groups": [
+    "arxiv:2609.06172",
+    "arxiv:2611.14776",
+    "arxiv:2611.37426"
+  ],
+  "unknowns": [
+    "三条证据中有两条为纯仿真口径（SlipStream为无HBF实物的周期级仿真且对比理想HBF，LinScaleLLM全部CPU结果来自Sniper仿真且端到端仅验证1B模型、与GPU实测口径混用），跨层次真实硬件复现不足。",
+    "三者均强依赖数据无关或可复现的稠密权重访问顺序，在MoE动态专家路由、稀疏激活及长上下文动态KV访问场景下的需求序失配率与流量放大边界尚未验证。",
+    "不同层次的离线记录/剖析开销与在线调度成本（软件张量预取、warp页重放、硬件解耦预取器）在真实大模型与多并发serving下的净收益边界未统一刻画。",
+    "本跨层预取解耦机制与MoE专家分层流式Idea（idea_15ffa6ef1f0591976613）及三项单层候选之间的血缘归属需人工裁定。"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在可及的两类真实硬件受限层次——支持PCIe/UVM超订的GPU与多核SIMD服务器CPU——部署7B至30B级稠密模型与MoE对照模型，统一测量按需访问、传统激进/对象级预取与『解耦提前量与搬运量』预取（张量级选择性预取、需求序页预取、可调lookahead/degree预取）在缺失率、慢速层流量放大倍数与解码吞吐上的权衡曲线。",
+    "inputs": [
+      "7B–30B稠密LLM权重与同等激活参数量的MoE对照模型",
+      "UVM超订GPU平台与多核SIMD CPU平台的性能计数器（L2 miss、DRAM/PCIe流量、页错误数）",
+      "按需、朴素激进预取与选择性/需求序/解耦预取三组对照配置"
+    ],
+    "baselines": [
+      "无预取按需访存基线（默认UVM / 默认硬件预取关闭）",
+      "耦合激进度的传统对象级或高degree预取基线（如DeepUM或高K硬件预取）"
+    ],
+    "metrics": [
+      "慢速层流量放大倍数（实际搬运字节/理论最小权重字节）",
+      "缓存/页表需求缺失率（L2 demand-miss、UVM页错误率）",
+      "端到端解码吞吐（token/s）与每token能耗",
+      "稠密访问与MoE动态路由两类负载下的性能保持率差值"
+    ],
+    "support_criteria": [
+      "在至少两类真实硬件存储层次的稠密模型上，解耦预取策略将流量放大控制在5%以内且显著压低需求缺失率，获得高于按需与传统激进预取两基线的实测解码吞吐。"
+    ],
+    "reject_criteria": [
+      "真实多核CPU或实际超订硬件上，预取调度/追踪开销或并发争用使解耦预取相对默认硬件预取无显著净收益，或稍偏离静态稠密访问即出现严重流量回弹。"
+    ],
+    "limitations": [
+      "HBF尚无公开实物硬件，该层当前只能以高时延慢速层（如CXL/NVMe/模拟时延注入）近似校验。",
+      "商用CPU硬件预取器的lookahead与degree微架构参数未必完全开放软件可调。"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效应齐备，三条独立arXiv分组（arxiv:2609.06172、arxiv:2611.14776、arxiv:2611.37426）跨2026-09-10、2026-11-18与2026-12-09三期联合提出跨存储层次的『预取及时性与流量放大解耦』机制，且身份三元组与既有53个候选、11个Idea及本期兄弟任务冲突候选candidate_4e70a76282f59242e0b8均不同（冲突候选仅覆盖SIMD多核CPU簇控制器扩展与预取，本任务不输出其对象）。但三条证据中两条（SlipStream与LinScaleLLM）均为纯仿真口径且无实物硬件验证，适用边界局限于数据无关/可复现稠密权重访问（MoE动态路由与长上下文KV未测），且与idea_15ffa6ef1f0591976613及三项单层候选的血缘关系需人工判定，按规则先记deferred观察。",
+  "related_candidate_ids": [
+    "candidate_85cbc88f81e2be83c31e",
+    "candidate_c9e9231ff865bba7618a"
+  ],
+  "related_idea_ids": [
+    "idea_15ffa6ef1f0591976613"
+  ],
+  "first_seen_issue": "2026-09-10",
+  "last_updated_issue": "2026-12-09",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_d8e81887b54e1098a6da",
+      "issue_date": "2026-12-09",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可检验效应齐备，三条独立arXiv分组（arxiv:2609.06172、arxiv:2611.14776、arxiv:2611.37426）跨2026-09-10、2026-11-18与2026-12-09三期联合提出跨存储层次的『预取及时性与流量放大解耦』机制，且身份三元组与既有53个候选、11个Idea及本期兄弟任务冲突候选candidate_4e70a76282f59242e0b8均不同（冲突候选仅覆盖SIMD多核CPU簇控制器扩展与预取，本任务不输出其对象）。但三条证据中两条（SlipStream与LinScaleLLM）均为纯仿真口径且无实物硬件验证，适用边界局限于数据无关/可复现稠密权重访问（MoE动态路由与长上下文KV未测），且与idea_15ffa6ef1f0591976613及三项单层候选的血缘关系需人工判定，按规则先记deferred观察。",
+      "evidence_item_ids": [
+        "1a7c4003753e8c94f392cc08",
+        "edab69cf5dfad558b3a9bd4e",
+        "ef29b53fc8c621e60d57447e"
+      ],
+      "actor": "agent"
+    }
+  ]
+}
