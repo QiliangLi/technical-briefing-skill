@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_b5ac76dcec369f87dcee",
+  "identity": {
+    "problem_key": "multi_agent_final_call_preemption_recompute_stall",
+    "mechanism_key": "client_side_kv_pressure_aimd_inflight_admission",
+    "target_key": "multi_agent_vllm_kv_cache_admission"
+  },
+  "idea_type": "solution_concept",
+  "title": "客户端AIMD准入门抑制多Agent KV缓存颠簸：按KV压力与抢占信号调在飞上限，把等待移出vLLM以保住最慢final调用",
+  "problem": "多Agent任务的final调用要等最慢worker完成且显存需求在全程最大；在飞Agent任务数不受KV缓存约束时，vLLM在缓存吃紧处抢占并重算，被拖慢的恰是决定任务完成时间的final调用，形成多Agent服务的KV缓存颠簸。",
+  "hypothesis": "若在planner调用前由客户端设准入门，按KV使用率与增量抢占信号以AIMD调整在飞任务数上限，把排队等待移出KV缓存，则2 GiB缓存突发负载下三目标全达标任务份额较FCFS平均提升20.5个百分点、抢占减少97%、吞吐差3%以内；代价是最高速率下门口等待使到达至final首token均时最多增7.2%。",
+  "mechanism": "准入门设在planner调用前（任务进入重缓存阶段前）：客户端读取KV使用率与增量抢占信号作为拥塞信号，以AIMD规则调整在飞任务数上限——超载有抢占信号时乘性收缩、平稳时加性放开，使在飞并发与KV足迹匹配，抢占重算从引擎内部转移到门口排队。",
+  "target": "vLLM类引擎上多Agent任务服务的KV缓存准入控制面：客户端侧在飞任务数上限与AIMD压力信号门。",
+  "expected_effect": "2 GiB缓存突发负载下三目标全达标任务份额较FCFS平均提升20.5个百分点，抢占减少97%，吞吐差3%以内；最高速率下门口等待使到达至final首token均时最多增7.2%。",
+  "topic_ids": [
+    "cross_region"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-31",
+    "rationale": "Direct模式单触发项：该记录同时支撑具体问题（在飞并发不受KV约束引发vLLM抢占重算、拖慢等待最慢worker且显存需求最大的final调用）、可解释机制（planner调用前客户端设门、按KV使用率与增量抢占信号AIMD调整在飞任务数上限）、目标对象（多Agent服务KV缓存准入控制面）与可检验效应（全达标份额较FCFS提升20.5个百分点、抢占减97%、吞吐差3%内），四要素齐备故立单证据候选；单一独立来源组，按直发惯例记deferred。"
+  },
+  "evidence": [
+    {
+      "item_id": "90ac6fd4050b3f89bbb3eb6f",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.45137v1"
+      ],
+      "reason": "该记录完整给出四要素：问题是多Agent任务final调用等最慢worker且显存需求最大、无准入的在飞并发使vLLM抢占重算拖慢它；机制是planner调用前客户端设门，按KV使用率与增量抢占信号以AIMD调整在飞任务数上限，把等待移出KV缓存；可检验效应是2 GiB缓存突发负载下三目标全达标任务份额较FCFS平均提升20.5个百分点、抢占减少97%、吞吐差3%内。边界：限于单GPU、未修改vLLM与合成负载，最高速率下门口等待使到达至final首token均时最多增7.2%。",
+      "independence_group": "arxiv:2612.45137"
+    }
+  ],
+  "evidence_item_ids": [
+    "90ac6fd4050b3f89bbb3eb6f"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.45137v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.45137"
+  ],
+  "unknowns": [
+    "结论限于单GPU、未修改vLLM与合成负载，多GPU/分布式引擎与真实多Agent trace下AIMD门的收敛性与收益未知",
+    "增量抢占信号在多实例共享池或多副本部署下如何聚合、客户端门与引擎侧遥测的时滞效应未知",
+    "最高速率下门口等待最多增7.2%首token均时，准入收益与门口时延的净权衡在哪些负载区间为负未标定",
+    "与引擎侧准入（闭式稳定阈值、会话上限/按延迟拒绝）及定价式准入在相同负载下的相对优劣未知",
+    "来源侧按KV足迹排队触发准入（而非默认开启）在跨域放置场景的接入方式未验证"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "在未修改vLLM上回放多Agent突发负载（含2 GiB缓存档），实现planner调用前的客户端准入门：按KV使用率与增量抢占信号以AIMD调整在飞任务数上限，与FCFS及静态并发上限对照。",
+    "inputs": [
+      "多Agent突发负载回放（缓存容量与到达率可调，含2 GiB档）",
+      "KV使用率与抢占事件的在线信号读取",
+      "AIMD参数配置（加性增步、乘性减因子、上限初值）"
+    ],
+    "baselines": [
+      "FCFS无准入",
+      "静态并发上限（无AIMD调节）",
+      "仅按抢占事件触发的开关式准入（非AIMD）"
+    ],
+    "metrics": [
+      "三目标全达标任务份额",
+      "抢占次数",
+      "吞吐",
+      "到达至final首token均时"
+    ],
+    "support_criteria": [
+      "突发负载下三目标全达标任务份额较FCFS提升达20.5个百分点量级，抢占减少达97%量级",
+      "吞吐相对FCFS差距保持在3%以内"
+    ],
+    "reject_criteria": [
+      "准入门使吞吐下降超过3%且全达标份额无显著提升",
+      "AIMD门在真实负载下不收敛、在飞上限持续振荡",
+      "门口等待造成的首token时延增幅显著超过7.2%量级且无抢占收益补偿"
+    ],
+    "limitations": [
+      "原证据为单GPU、未修改vLLM与合成负载，多GPU与真实负载外推受限",
+      "AIMD参数依赖负载标定，其他负载分布下可能需重调"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "Direct单证据模式：问题、机制、目标与可检验效应四要素齐备；身份与既有候选/Idea含义不同——相对candidate_2a8955acbd81efafa64e（闭式稳定阈值λc=μ*·λmiss下的引擎侧前缀缓存准入），本候选是客户端侧拥塞控制式AIMD在飞上限、信号为KV使用率与增量抢占，治理对象是多Agent任务并发而非会话负载率；相对candidate_381ec2785dd119ccb844（预期收益定价联动准入压缩逐出），无定价变量、只在门口调并发；相对idea_f50334e3d5c6d81a80c5（池比例预算与回合边界挂起），不依赖池水位与挂起。暂缓原因：单一独立来源组（arxiv:2612.45137），单GPU合成负载与最高速率下门口等待增7.2%的适用边界未获独立支持。",
+  "related_candidate_ids": [
+    "candidate_2a8955acbd81efafa64e",
+    "candidate_381ec2785dd119ccb844"
+  ],
+  "related_idea_ids": [
+    "idea_f50334e3d5c6d81a80c5"
+  ],
+  "first_seen_issue": "2026-12-31",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_412afc8b5f44444084fa",
+      "issue_date": "2026-12-31",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Direct单证据模式：Cardea记录四要素齐备（多Agent final调用等最慢worker且显存需求最大遭vLLM抢占重算拖慢；planner调用前客户端设门、按KV使用率与增量抢占信号AIMD调在飞上限；多Agent服务KV准入控制面；全达标份额较FCFS提升20.5个百分点、抢占减97%、吞吐差3%内），身份与既有准入类候选/Idea含义不同故新建。暂缓：单一独立来源组，单GPU合成负载与门口等待7.2%的适用边界未获独立支持。仅建议验证，不执行任何实验。",
+      "evidence_item_ids": [
+        "90ac6fd4050b3f89bbb3eb6f"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

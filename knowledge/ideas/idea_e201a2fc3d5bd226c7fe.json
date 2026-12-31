@@ -57,6 +57,14 @@
         "https://developer.nvidia.com/blog/how-to-read-data-into-gpu-memory-in-python-with-nvidia-gpudirect-storage"
       ],
       "reason": "NVIDIA官方教程证实KvikIO调用GDS存在两层回退、返回值不能说明数据是否绕经主机内存，并示范用cuFile nvfs/posix统计计数核实真实路径（H100上256次1 GiB读全部走nvidia-fs加速路径、强制兼容模式后改计入posix计数器），为本Idea验证计划中nvfs DMA计数与兼容回退次数指标提供官方可复用的审计方法；教程同时指出未注册缓冲仍多一次GPU内复制（只验证路径选择，无吞吐时延数据，依赖H100、ext4与关闭IOMMU条件）。"
+    },
+    {
+      "item_id": "04f44e1e2d12842f34521afb",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.42535v1"
+      ],
+      "reason": "CGIO给出共享NVMe namespace上GPU直连I/O与宿主内核栈双主权共存的量化结果：无语义协调时陈旧读、静默拒写与非确定覆盖，经reservation写门、含fsync冲刷的五阶段主权交接与fadvise清page cache的版本门后，275次交接全成（中位0.883/1.436ms）、陈旧读100%降为0%、GPU直写checkpoint较torch.save快7.8倍；为本Idea'裸块设备语义下POSIX文件接口与一致性如何补齐'的未知项提供首个已发布的一致性协调机制与开销参照（CGIO保留内核栈而uGDS设备出内核栈，机制不可直接移植，仅作语义补齐的模式与开销参照）。"
     }
   ],
   "evidence_against": [],
@@ -64,7 +72,8 @@
     "设备脱离内核栈后的错误恢复与多租户隔离语义（uGDS自身证据薄弱）",
     "每句柄仅支持一块本地NVMe，多盘与NVMe-oF扩展路径未证",
     "裸块设备语义下POSIX文件接口与一致性如何补齐",
-    "未注册缓冲路径下GPU内额外一次复制的开销未量化（官方教程仅指出存在，未给出数字）"
+    "未注册缓冲路径下GPU内额外一次复制的开销未量化（官方教程仅指出存在，未给出数字）",
+    "CGIO式主权协调保留内核栈，与本Idea设备出内核栈的uGDS模式不同，reservation+交接+版本门能否适配裸块设备句柄未证"
   ],
   "validation_plan": {
     "mode": "prototype",
@@ -105,7 +114,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-09-04",
-  "last_updated_issue": "2026-11-06",
+  "last_updated_issue": "2026-12-31",
   "decision_log": [
     {
       "event_id": "idea_decision_e1fa52e7da0668c9864d",
@@ -130,6 +139,17 @@
       "reason": "NVIDIA官方教程给出cuFile nvfs/posix计数器审计真实数据路径的可复用方法并证实KvikIO两层回退行为，直接支撑本Idea验证计划中的路径计数指标；无新的性能结果，机制与身份不变，维持observing。",
       "evidence_item_ids": [
         "d59c4f170f90422f4b1de849"
+      ]
+    },
+    {
+      "event_id": "idea_decision_1cd4f6a65fdd169152a2",
+      "issue_date": "2026-12-31",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "CGIO为'设备脱离内核栈后一致性语义如何补齐'提供首个已发布的量化协调机制（reservation主权交接+page cache版本门、亚毫秒交接、陈旧读清零、checkpoint快7.8倍），补入证据并新增机制适配未知项；uGDS与CGIO共存模式不同、机制不可直接移植，量化口径不变，维持observing。",
+      "evidence_item_ids": [
+        "04f44e1e2d12842f34521afb"
       ]
     }
   ]

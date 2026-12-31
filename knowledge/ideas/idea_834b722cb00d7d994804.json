@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_834b722cb00d7d994804",
+  "identity": {
+    "problem_key": "shared_namespace_gpu_host_io_correctness",
+    "mechanism_key": "nvme_reservation_sovereignty_handover",
+    "target_key": "gpu_direct_checkpoint_and_mixed_stack"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "GPU直连I/O与主机内核栈在共享NVMe namespace上的双主权共存能否在并发混合负载下保持正确且开销可接受",
+  "problem": "GPU直连I/O路径（用户态库、GPU发起或SmartNIC下沉）与宿主内核栈共用同一NVMe namespace而无语义协调时，主机侧经page cache读到陈旧数据、越权写被静默拒绝、出现非确定覆盖；现有出主机路径的量化评估几乎只报时延与吞吐，不报与内核栈共存的一致性。",
+  "hypothesis": "以reservation写门挡越权写、coordinator驱动含fsync冲刷的五阶段主权交接、fadvise清page cache的版本门实现双主权共存，能否在非分相并发的混合读写负载下保持零陈旧读与零静默拒写，同时把每次主权交接的时延控制在亚毫秒量级并保住GPU直写checkpoint的端到端收益？",
+  "mechanism": "写侧以NVMe reservation持写主权、越权写被reservation写门拒绝；应用显式请求主权迁移时由coordinator驱动执行含fsync冲刷的五阶段交接；读侧以版本门用fadvise清page cache，保证内核栈读者不读陈旧页；GPU侧数据路径仍直连显存不经主机中转。",
+  "expected_effect": "若成立，GPU直存checkpoint与内核栈读者可在单一namespace上安全共存：陈旧读与静默拒写为0、交接开销亚毫秒（CGIO口径中位0.883/1.436ms、275次交接全成）、GPU直写checkpoint较torch.save约7.8倍；若并发非分相负载下正确性失效或两门开销过高，则双主权共存只适用于分相负载，混合负载需退回单一主权（全主机或全GPU直连）方案。",
+  "topic_ids": [
+    "accelerator_io_datapath"
+  ],
+  "status": "observing",
+  "evidence_for": [
+    {
+      "item_id": "04f44e1e2d12842f34521afb",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.42535v1"
+      ],
+      "reason": "CGIO预印本给出共享namespace上GPU直连I/O与宿主内核栈双主权共存的首个量化机制与结果：无语义协调时陈旧读、静默拒写与非确定覆盖，经reservation写门、含fsync冲刷的五阶段主权交接与fadvise清page cache的版本门后，275次交接全部成功（中位0.883/1.436ms）、陈旧读从100%降为0%、GPU直写checkpoint较torch.save快7.8倍，为本Idea的核心机制与量化先验；边界为收益依赖负载分相、两门独立开销未评估、其依赖的GNoF路径不拆分超过MDTS的I/O、超限即超时。"
+    },
+    {
+      "item_id": "ada8f3547af65d6b8dfc29be",
+      "issue_date": "2026-10-27",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.30868v2",
+        "https://arxiv.org/abs/2610.30868"
+      ],
+      "reason": "uGDS把NVMe命令生命周期移入用户空间、设备脱离内核栈仅剩裸块设备语义、POSIX一致性须由外部补齐，从另一方向印证加速器直连路径与内核语义的共存/补齐是控制面出主机路线的共同缺口，为本Idea的问题层提供依据（每句柄仅一块本地NVMe，错误恢复与隔离证据薄弱，尚属原型）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "CGIO仅在负载分相（checkpoint写与内核栈读不并发）下验证，非分相并发混合负载下的正确性与交接时延未测",
+    "reservation门与版本门的独立开销未评估，两门在稳态I/O路径上的额外代价未知",
+    "正确性依赖目标端支持NVMe reservation，无reservation能力的设备或叠加文件系统层下的可用性未证",
+    "GPU侧路径依赖的GNoF不拆分超过MDTS的I/O、超限即超时，大块I/O与多GPU/多主机共享namespace的扩展未证",
+    "主权迁移需应用显式配合，对无改造应用的透明共存方案是否存在未证"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "单GPU节点单NVMe namespace：GPU直连写checkpoint与内核栈读者共存，叠加CGIO式reservation写门+coordinator五阶段交接+fadvise版本门，对照无语义协调直连与纯主机路径，扫描分相与并发两种负载调度。",
+    "inputs": [
+      "checkpoint写与内核栈并发读的混合负载（分相与非分相两种调度）",
+      "主权交接频率扫描",
+      "I/O大小扫描含MDTS边界附近取值",
+      "支持与不支持NVMe reservation的设备对照",
+      "page cache热与冷读对照"
+    ],
+    "baselines": [
+      "torch.save主机路径",
+      "无语义协调的GPU直连写（预期出现陈旧读/静默拒写）",
+      "纯主机内核栈读写"
+    ],
+    "metrics": [
+      "陈旧读次数与静默拒写次数",
+      "主权交接时延P50/P99（对照CGIO中位0.883/1.436ms）",
+      "checkpoint墙钟（对照较torch.save约7.8倍）",
+      "两门在稳态I/O上的吞吐与时延开销",
+      "并发读者吞吐"
+    ],
+    "support_criteria": [
+      "非分相并发混合负载下陈旧读与静默拒写均为0",
+      "交接开销保持亚毫秒量级且checkpoint端到端收益保持",
+      "两门稳态开销不超过个位数百分比"
+    ],
+    "reject_criteria": [
+      "并发负载下出现陈旧读或静默拒写",
+      "交接或门开销抵消checkpoint端到端收益",
+      "正确性依赖目标端reservation导致主流设备不可用"
+    ],
+    "limitations": [
+      "CGIO为单篇预印本、无第三方复测",
+      "单机单namespace，未覆盖多GPU/多主机与远程层",
+      "负载分相依赖未在持续并发下复核"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-10-27",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_990b4f482eb9d04fb202",
+      "issue_date": "2026-12-31",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "observing",
+      "reason": "依据本期CGIO预印本新建观察项：共享namespace上GPU直连I/O与主机内核栈的双主权共存首次有了带量化数字的正确性结果（275次交接全成、陈旧读100%降为0%、checkpoint较torch.save快7.8倍），问题-机制-目标身份与uGDS式'设备出内核栈'、SmartNIC下沉、HBM容量墙外移各Idea均不同；因仅分相负载验证、两门开销与reservation依赖未证，状态置observing。",
+      "evidence_item_ids": [
+        "04f44e1e2d12842f34521afb",
+        "ada8f3547af65d6b8dfc29be"
+      ]
+    }
+  ]
+}

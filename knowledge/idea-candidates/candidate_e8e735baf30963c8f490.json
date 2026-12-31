@@ -1,0 +1,108 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_e8e735baf30963c8f490",
+  "identity": {
+    "problem_key": "dpu_inline_offload_queue_visibility_cap",
+    "mechanism_key": "ethdev_full_queue_xstats_reporting",
+    "target_key": "intel_ipu_e2100_inline_offload_queues"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "DPDK 26.11移除ethdev队列统计上限：DPU随路卸载的全队列xstats能否暴露16队列视图看不到的覆盖缺口",
+  "problem": "DPU随路卸载设备的队列数随链路速率增长（DPDK 26.11起支撑1.6T聚合链路速率），而ethdev的编译期队列统计上限使xstats此前只上报前16个队列，高队列数设备上每队列的卸载覆盖、空转队列与队列间失衡不可见。",
+  "hypothesis": "DPDK 26.11移除ethdev编译期队列统计上限后，Intel IPU E2100这类DPU设备的全部队列都会上报xstats；据此可量化每队列卸载覆盖，并暴露此前16队列视图看不到的覆盖缺口与失衡。",
+  "mechanism": "ethdev取消编译期队列统计上限后，设备按全部队列上报xstats，而此前仅前16个队列可见；该变化只改变可见性，不改动卸载数据路径本身。Intel IPU E2100同期进入官方测试平台，为该机制提供可实测的DPU目标。",
+  "target": "基于DPDK 26.11的Intel IPU E2100随路卸载队列：全部队列的xstats统计视图。",
+  "expected_effect": "与仅前16队列的旧视图相比，全队列xstats给出完整的每队列卸载计数，使覆盖缺口、空转队列与队列间失衡可被度量与归因，为随路卸载覆盖评估提供此前缺失的队列级分辨率。",
+  "topic_ids": [
+    "dpu_inline"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-31",
+    "rationale": "Direct模式：单条触发记录（DPDK 26.11发布说明）同时给出问题（xstats此前仅前16队列）、机制（ethdev移除编译期上限后全部队列上报）与目标（进入官方测试平台的IPU E2100），单记录即支撑完整语义，故以single_evidence承载。"
+  },
+  "evidence": [
+    {
+      "item_id": "c5954138149c5024eae178a1",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://doc.dpdk.org/guides-26.11/rel_notes/release_26_11.html"
+      ],
+      "reason": "DPDK 26.11发布说明给出机制本体：ethdev移除编译期队列统计上限、全部队列上报xstats（此前仅前16个队列），且Intel IPU E2100进入官方测试平台，直接支撑随路卸载队列级可见性候选的问题、机制与目标；记录自述无性能与部署数据，作为待验证的机制来源引用。",
+      "independence_group": "url:https://doc.dpdk.org/guides-26.11/rel_notes/release_26_11.html"
+    }
+  ],
+  "evidence_item_ids": [
+    "c5954138149c5024eae178a1"
+  ],
+  "source_urls": [
+    "https://doc.dpdk.org/guides-26.11/rel_notes/release_26_11.html"
+  ],
+  "independence_groups": [
+    "url:https://doc.dpdk.org/guides-26.11/rel_notes/release_26_11.html"
+  ],
+  "unknowns": [
+    "IPU E2100在DPDK 26.11下是否实际暴露全部队列的xstats未实测（来源仅为发布说明）",
+    "mlx5与BlueField等其他DPU设备家族是否跟进上限移除未确认",
+    "每队列xstats能否区分随路卸载流量与主机流量未确认",
+    "实际部署的队列数分布与可见性收益无定量数据"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "一台搭载Intel IPU E2100的主机运行DPDK 26.11 testpmd，配置超过16个队列并施加随路卸载流量。",
+    "inputs": [
+      "DPDK 26.11（ethdev全队列xstats）",
+      "IPU E2100上多于16个队列的testpmd配置",
+      "带随路卸载的持续流量",
+      "带编译期16队列上限的旧版本统计视图"
+    ],
+    "baselines": [
+      "旧版本仅前16队列的xstats视图",
+      "聚合级（非每队列）统计口径"
+    ],
+    "metrics": [
+      "上报xstats的队列数（应超过16）",
+      "每队列卸载包/字节计数",
+      "16队列视图与全队列视图的覆盖差异",
+      "卸载负载下各队列计数分布（失衡度）"
+    ],
+    "support_criteria": [
+      "多于16个队列在卸载负载下上报非零xstats",
+      "全队列视图暴露出16队列视图看不到的队列级差异（缺口或失衡）",
+      "每队列计数与注入的卸载流量分布一致"
+    ],
+    "reject_criteria": [
+      "IPU E2100实测仍只上报前16队列统计",
+      "每队列xstats无法区分卸载流量或恒为零",
+      "上限移除仅在非DPU设备族生效，IPU E2100不适用"
+    ],
+    "limitations": [
+      "证据仅为DPDK发布说明，无性能与部署数据",
+      "mlx5/BlueField支持情况未确认，结论暂限Intel设备族",
+      "可见性收益依赖部署队列数，低队列数部署收益有限"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可检验效果齐备，但Direct模式仅一条证据、单一独立来源组（DPDK官方发布说明），缺独立支持；记录自述无性能与部署数据、mlx5/BlueField支持未确认，适用边界缺失，故记deferred，待补入独立实测或更多设备族证据后复核。",
+  "related_candidate_ids": [
+    "candidate_b72251a9b28efe24285b"
+  ],
+  "related_idea_ids": [],
+  "first_seen_issue": "2026-12-31",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "dec_e8e735baf30963c8f490_20261231_initial_deferred",
+      "issue_date": "2026-12-31",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "新建候选：Direct模式单条触发记录（DPDK 26.11发布说明）支撑随路卸载全队列xstats可见性机制；单一独立来源组且无性能与部署数据，暂缓，不直接提议晋升。",
+      "evidence_item_ids": [
+        "c5954138149c5024eae178a1"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

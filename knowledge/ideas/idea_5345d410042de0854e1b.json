@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_5345d410042de0854e1b",
+  "identity": {
+    "problem_key": "hierarchical_offload_read_slower_than_recompute",
+    "mechanism_key": "depth_split_shallow_recompute_deep_segment_offload",
+    "target_key": "hierarchical_prefix_cache_p99_ttft"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "分层前缀缓存按深度拆分读写浅层重算深层卸载的收益边界假设",
+  "problem": "分层前缀缓存把 KV 块按层卸到下层，浅层 KV 块从下层读取的延迟可高于 GPU 重算，盲卸载可劣于纯 HBM 服务——放置决策缺少逐层收益判据，卸载可能反向劣化 TTFT。",
+  "hypothesis": "在自有生产 trace 的分层前缀缓存上，用伸缩价值分解给各层定边际价值、HBM 保持完整前缀封闭、第二层只存每请求一段连续深层块（浅层重算、深层卸载、恢复时并行拼接），能否较盲卸载领先≥10 个百分点、逻辑 SSD 写量削减≥85% 且 P99 TTFT 降≥70%？若自有 trace 浅层读取普遍快于重算、或与生产调度器集成的代价吃掉收益，则深度拆分只在长前缀深层占优的负载保留（理论保证目前限于加权单对象分页模型）。",
+  "mechanism": "伸缩价值分解给各层定边际价值；HBM 保持完整前缀封闭，第二层只存每请求一段连续深层块，恢复时并行拼接——浅层用重算替代下层读取。",
+  "expected_effect": "对照口径：四条生产 trace 上 NetLSR 领先盲卸载 10.4–53.5 个百分点、逻辑 SSD 写量削减 87.8%–99.5%、P99 TTFT 降 77.4%；自有栈期望长前缀负载 P99 TTFT 与 SSD 写放大同步下降。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "da65e8b8531de4d69a418b90",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.43473v1"
+      ],
+      "reason": "直接证据：浅层 KV 块下层读取延迟可高于 GPU 重算、盲卸载可劣于纯 HBM 服务，按层边际价值浅层重算、只卸每请求一段连续深层块后，四条生产 trace 领先盲卸载 10.4–53.5 个百分点、逻辑 SSD 写量削减 87.8%–99.5%、P99 TTFT 降 77.4%；边界：理论保证只在加权单对象分页模型中证明，与生产调度器直接集成仍是后续工作。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "自有 trace 的层间读取-重算交叉点分布（浅层读取何时慢于重算）",
+    "与生产调度器直接集成的工程代价（理论保证限于加权单对象分页模型）",
+    "多请求并发下第二层连续深层段的放置竞争",
+    "收益向非生产 trace、更长上下文与非 SSD 介质的外推"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "含一层卸载介质（CPU/SSD）的分层前缀缓存原型，重放自有生产 trace",
+    "inputs": [
+      "自有生产 trace（前缀深度分布）",
+      "层边际价值参数（伸缩价值分解）",
+      "盲卸载与纯 HBM 对照配置"
+    ],
+    "baselines": [
+      "盲卸载（全层卸载）",
+      "纯 HBM 服务",
+      "按可隐藏延迟判据的现有放置（e926234583920f03754c0307、92cbdb7d1a1d2e48eed86d66 口径）"
+    ],
+    "metrics": [
+      "P99 TTFT",
+      "逻辑 SSD 写量",
+      "下层读取量",
+      "重算量"
+    ],
+    "support_criteria": [
+      "较盲卸载 P99 TTFT 降≥70% 且 SSD 写量降≥85%",
+      "不劣于纯 HBM 服务"
+    ],
+    "reject_criteria": [
+      "自有 trace 浅层读取普遍快于重算使深度拆分收益<10%",
+      "调度器集成代价使端到端收益为负"
+    ],
+    "limitations": [
+      "理论保证只在加权单对象分页模型中证明",
+      "与生产调度器直接集成仍是后续工作",
+      "四条生产 trace 的负载构成未披露"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-12-31",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_b13ba1039b25d7810555",
+      "issue_date": "2026-12-31",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：ContigSplit 证明浅层 KV 下层读取延迟可高于 GPU 重算、盲卸载可劣于纯 HBM，按层边际价值拆分读写（浅层重算、深层卸载连续段）在四条生产 trace 领先盲卸载 10.4–53.5 个百分点、P99 TTFT 降 77.4%，把分层放置的『可隐藏延迟』判据细化为按层比较读取与重算的收益边界。",
+      "evidence_item_ids": [
+        "da65e8b8531de4d69a418b90"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_38972c72f454e5422509",
+  "identity": {
+    "problem_key": "offload_prefix_reload_host_pcie_entry_ceiling",
+    "mechanism_key": "scale_up_attached_pool_fpga_bridge_independent_entry",
+    "target_key": "scale_up_attached_kv_pool_offload_serving"
+  },
+  "idea_type": "solution_concept",
+  "title": "Tianqu把KVCache内存池直挂Scale-up互联替代主机PCIe入口：FPGA内存桥接转后端DDR、统一编址拓扑无关规划、行粒度聚集随解码CUDA图，抬高并发前缀重载的并发与吞吐上限",
+  "problem": "卸载serving下并发前缀重载要经主机PCIe访问KVCache池，池入口与主机数据面耦合，重载的并发与吞吐上限受主机PCIe路径制约；Tianqu实测128K前缀重载下主机PCIe路径平均TTFT高出56%、全卸载128K吞吐3682对5655 tok/s，说明池入口路径（互联还是主机PCIe）是卸载下重载性能的一阶变量。",
+  "hypothesis": "把KVCache内存池直接挂上Scale-up互联、为并发前缀重载提供独立于主机PCIe的数据入口，相对主机PCIe池路径能在并发前缀重载与全卸载场景下稳定降低TTFT并抬高输入吞吐上限，且收益随并发重载规模扩大。",
+  "mechanism": "FPGA内存桥接单元把Scale-up互联传输转换到后端DDR，池访问不进主机；统一编址层提供拓扑无关的访问规划；行粒度聚集内核随解码CUDA图执行，把跨行离散的池访问合并为后端内存的高效聚集读取。",
+  "target": "部署在Scale-up互联上的KVCache内存池及其在卸载serving前缀重载路径中的独立数据入口",
+  "expected_effect": "128K前缀重载平均TTFT较主机PCIe路径降56%、输入吞吐升102.7%；全卸载128K时吞吐5655对3682 tok/s。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-31",
+    "rationale": "Direct触发项单独给出完整的问题、机制、目标与可测效应，候选直接落在该记录的池直挂Scale-up互联、经FPGA内存桥接与统一编址为并发前缀重载提供独立数据入口这一机制上。"
+  },
+  "evidence": [
+    {
+      "item_id": "d3cf126d980715b76a8d9566",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.41702v1"
+      ],
+      "reason": "《Tianqu：把KVCache内存池挂上Scale-up互联》给出机制与对照结果：卸载下并发前缀重载经主机PCIe访问池受路径制约，Tianqu用FPGA内存桥接单元把Scale-up互联传输转换到后端DDR、统一编址层做拓扑无关访问规划、行粒度聚集内核随解码CUDA图执行，为并发前缀重载提供独立数据入口；128K前缀重载平均TTFT较主机PCIe路径降56%、输入吞吐升102.7%、全卸载128K吞吐5655对3682 tok/s；边界为H200平台用对等GPU显存代替池硬件、池侧成本与故障处理未报告。",
+      "independence_group": "arxiv:2612.41702"
+    }
+  ],
+  "evidence_item_ids": [
+    "d3cf126d980715b76a8d9566"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.41702v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.41702"
+  ],
+  "unknowns": [
+    "池硬件未落地：H200验证平台用对等GPU显存代替池硬件，真实池侧成本、故障处理与容量行为未报告",
+    "与主机PCIe路径上调度类机制（分池、方向仲裁、分时独占）的相对增量未测，独立入口与入口内仲裁的收益可加性未知",
+    "收益边界未标定：并发重载规模、前缀长度分布与负载混合下收益如何变化未知，Scale-up互联带宽与池侧DDR带宽配比对上限的影响未量化",
+    "仅单一arXiv独立组（arxiv:2612.41702）",
+    "该记录已于2026-12-31进入idea_c8eef37c1d9a2a6dfad0证据链并被定位为把可调度KV数据面扩展到scale-up池入口路径的证据，独立成案还是并入该Idea需人工世系决定"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在带Scale-up互联的测试平台上实现FPGA桥接池入口加统一编址与行粒度聚集内核的原型，接入vLLM或SGLang的KV offload与前缀重载路径，与主机PCIe池路径对照；先复现Tianqu的对等显存模拟设置，再换真实池硬件复测。",
+    "inputs": [
+      "并发前缀重载规模（并发会话数1、8、32档）",
+      "前缀长度（128K为主，含短前缀混合）",
+      "卸载比例（部分卸载与全卸载）",
+      "Scale-up互联带宽与池侧DDR带宽配比",
+      "真实池硬件与对等显存模拟两档"
+    ],
+    "baselines": [
+      "主机PCIe池路径（同池容量）",
+      "纯GPU显存内调度（不卸载）",
+      "对等GPU显存模拟池路径（复现Tianqu设置）"
+    ],
+    "metrics": [
+      "前缀重载平均与P95 TTFT",
+      "输入吞吐",
+      "全卸载吞吐（tok/s）",
+      "池侧成本",
+      "故障注入后的恢复行为"
+    ],
+    "support_criteria": [
+      "在至少两档并发重载规模下，TTFT较主机PCIe路径稳定下降且输入吞吐提升，全卸载吞吐不低于3682 tok/s基线并向5655 tok/s逼近",
+      "收益随并发重载规模单调扩大且decode路径无回归"
+    ],
+    "reject_criteria": [
+      "收益仅在单一前缀长度或单一并发点出现",
+      "池侧成本与故障处理代价抵消TTFT收益，或换成真实池硬件后收益消失"
+    ],
+    "limitations": [
+      "公开证据限H200平台对等显存模拟，真实池硬件行为需另行实测",
+      "机制数据来自论文自报，需独立复现后方可作为采用依据",
+      "未运行任何实验，以上仅为建议"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可测效应完整且身份区别于既有候选与Idea（XM-Sparse把KV与K-index缓存卸载到scale-up内存池是为稀疏注意力解码以互连带宽换HBM容量并做让行DMA预取，XPool是GPU与DRAM不相交零冗余主KV池加pause gate上行保护，umt是统一内存SoC上分配感知RDMA消除主机中转，idea_c8eef37c1d9a2a6dfad0的可调度KV数据面机制是共享主机数据面的分池仲裁与分时调度，均不是为并发前缀重载在互联侧另立池入口；核心增量是池入口路径本身——FPGA桥接直挂Scale-up互联替代主机PCIe），但证据仅单一arXiv独立组，池硬件未落地（H200用对等GPU显存代替）、池侧成本与故障处理未报告，且该记录已于2026-12-31进入idea_c8eef37c1d9a2a6dfad0证据链，独立成案还是并入该Idea需人工世系决定，故暂缓。",
+  "related_candidate_ids": [
+    "candidate_9c17ba40debb80e00f87",
+    "candidate_afef19b86ac859009fd9",
+    "candidate_9c8da8f563cd91216e8c"
+  ],
+  "related_idea_ids": [
+    "idea_c8eef37c1d9a2a6dfad0"
+  ],
+  "first_seen_issue": "2026-12-31",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_38972c72f454e5422509",
+      "issue_date": "2026-12-31",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "问题、机制、目标与可测效应完整且身份区别于既有候选与Idea（XM-Sparse把KV与K-index缓存卸载到scale-up内存池是为稀疏注意力解码以互连带宽换HBM容量并做让行DMA预取，XPool是GPU与DRAM不相交零冗余主KV池加pause gate上行保护，umt是统一内存SoC上分配感知RDMA消除主机中转，idea_c8eef37c1d9a2a6dfad0的可调度KV数据面机制是共享主机数据面的分池仲裁与分时调度，均不是为并发前缀重载在互联侧另立池入口；核心增量是池入口路径本身——FPGA桥接直挂Scale-up互联替代主机PCIe），但证据仅单一arXiv独立组，池硬件未落地（H200用对等GPU显存代替）、池侧成本与故障处理未报告，且该记录已于2026-12-31进入idea_c8eef37c1d9a2a6dfad0证据链，独立成案还是并入该Idea需人工世系决定，故暂缓。",
+      "evidence_item_ids": [
+        "d3cf126d980715b76a8d9566"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

@@ -104,6 +104,14 @@
         "https://arxiv.org/abs/2612.30441v1"
       ],
       "reason": "FALQON-AMP把NVFP4的兑现条件再分成执行相位与软件栈两层（inferred：对象是LoRA微调的逐层混合精度选择）：逐层自动选NVFP4较QLoRA端到端加速1.75倍/1.95倍（14B/32B）、较强基线省25%显存，但收益集中在prefill、decode无增益，位宽图跨数据集Jaccard仅0.731–0.745需重跑，兑现依赖CUTLASS布局与量化缓存等软件条件——支持『保留率按执行上下文（相位、数据集、内核布局）条件化』并给出需逐数据集重跑的边界（仅Qwen2.5单卡LoRA微调）。"
+    },
+    {
+      "item_id": "67f08cd9aec3a8c4339dfcb8",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.20134v1"
+      ],
+      "reason": "ScaleShift给保留率的执行上下文条件集再添『瓶颈位置』一项：4-bit NVFP4 KV cache让B200解码注意力不再访存受限，瓶颈转移到SM端反量化数据流与softmax归约，扩带宽不再自动转化为吞吐；FP4的K与V从共享内存直接进混合精度MMA、块缩放乘进分块部分结果，softmax用固定最大值加2的幂缩放免去跨warp最大值归约后，kernel几何均值1.33倍、最高1.50倍、batch 8/16带宽利用率93%，而vLLM端到端仅1.15倍且精度与NVFP4基线相当；head dim与query组数同倍增时降至1.22–1.26倍、单请求无收益——量化能力兑现率由负载形状与瓶颈是否已转移共同决定（仅测B200与GQA）。"
     }
   ],
   "evidence_against": [],
@@ -112,7 +120,8 @@
     "共享设备与多租户条件下保留率的退化曲线未刻画",
     "精度地板格式与稀疏支撑叠加时收益边界（Blackwell 4:8精度在预算内未恢复）",
     "端侧引擎上『默认调度路径vs直接编程路径』的包络差是否跨代际与厂商稳定（ANE实测仅单台M5 Pro、跨代仅单次或双次点估计、int4无GPU对照）",
-    "SASS调度标记收益仅在NVIDIA上由逆向得到：端到端仅+2.3%至3.6%而摘要的31.9%内核提速缺可见证据支撑，issue槽已满（发射余量不足）时的收益边界未量化，跨架构代际与工具链版本的可复现性未知"
+    "SASS调度标记收益仅在NVIDIA上由逆向得到：端到端仅+2.3%至3.6%而摘要的31.9%内核提速缺可见证据支撑，issue槽已满（发射余量不足）时的收益边界未量化，跨架构代际与工具链版本的可复现性未知",
+    "NVFP4 KV的瓶颈转移判据仅在B200与GQA上实测，跨代际、跨厂商及MHA/MLA等其他注意力形状下『扩带宽前先确认瓶颈位置』的条件未验证"
   ],
   "validation_plan": {
     "mode": "benchmark",
@@ -147,7 +156,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-10-23",
-  "last_updated_issue": "2026-12-28",
+  "last_updated_issue": "2026-12-31",
   "decision_log": [
     {
       "event_id": "idea_decision_9d9eb4b6fafbd99d3472",
@@ -228,6 +237,17 @@
       "reason": "新增FALQON-AMP作为NVFP4能力保留率的执行相位与软件条件证据（inferred）：NVFP4收益集中在prefill、decode无增益，兑现依赖CUTLASS布局与量化缓存等软件条件，且位宽图跨数据集不稳定（Jaccard 0.731–0.745）需逐数据集重跑，把『执行上下文条件』扩展到训练相位与数据集维度；Idea状态保持observing。",
       "evidence_item_ids": [
         "b35b5200d86a1c828032ace2"
+      ]
+    },
+    {
+      "event_id": "idea_decision_02abb08db4fe12d0a906",
+      "issue_date": "2026-12-31",
+      "decision": "evidence_added",
+      "from_status": "observing",
+      "to_status": "observing",
+      "reason": "新增ScaleShift作为NVFP4 KV量化保留率的瓶颈位置条件证据（inferred）：4-bit KV使B200解码注意力不再访存受限后，扩带宽不再自动转化为吞吐，kernel几何均值1.33倍而vLLM端到端仅1.15倍，收益以SM端反量化与softmax归约路径融合、负载形状（batch/head dim/query组数）与瓶颈已转移为条件，把『执行上下文条件』从融合、独占、精度地板、协同重参数化等扩展到瓶颈位置维度；Idea状态保持observing，B200与GQA以外的兑现边界仍未验证。",
+      "evidence_item_ids": [
+        "67f08cd9aec3a8c4339dfcb8"
       ]
     }
   ]

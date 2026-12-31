@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_4d1789164068eed4cea8",
+  "identity": {
+    "problem_key": "moe_weight_kv_static_partition_waste",
+    "mechanism_key": "idle_weight_memory_bounded_borrowing",
+    "target_key": "memory_constrained_moe_serving_ttft"
+  },
+  "idea_type": "research_hypothesis",
+  "title": "MoE 闲置权重显存有界借用转 KV 容量的显存受限服务假设",
+  "problem": "显存受限 MoE 服务把权重（专家）与 KVCache 静态划分显存，驻留专家内存闲置时请求仍要等 KV 容量（ReFrame 口径：Qwen3-235B 权重超四卡显存时完成时间较 vLLM 0.29 加速 2.75×、较 SGLang 0.5.17 加速 2.94×的基数场景，0c2ad6a2899bbb9b26383c82）；DPS 已显示权重区空闲内存改用作 KV 块可把吞吐较 Static FP16 升 2.1–3.3 倍，但该谱系尚未在自有栈落地（7c7c9ee1f42e2759ca57776d）。",
+  "hypothesis": "在自有显存受限 MoE 服务上，用共享物理帧加有界借用（typed frame rebinding 分离物理所有权与逻辑视图，分配失败且压力达阈值借帧、末个 KV 引用释放后归还）能否把完成时间较含 CPU offload 的 vLLM/SGLang 基线加速 2 倍以上且 TTFT 尾部同步改善、专家供给不因借用劣化？若自有负载专家驻留集几乎不闲置、或借用触发阈值过敏感造成切换抖动，则该纪律只在权重溢出明显的配置保留。",
+  "mechanism": "共享物理帧加 typed frame rebinding：物理所有权与逻辑视图分离，KV 分配失败且压力持续达 1,000 毫秒时借用闲置专家帧，末个 KV 引用释放后归还；先私后借、按阈触发、限定单请求的分配纪律。",
+  "expected_effect": "对照口径：Qwen3-235B 权重超四卡显存时完成时间较 vLLM 0.29 加速 2.75×、较 SGLang 0.5.17 加速 2.94×，TTFT 尾部同步改善；自有栈期望权重溢出配置下 KV 等待与抢占减少，收益须与专家供给分开计量。",
+  "topic_ids": [
+    "kv_management"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "0c2ad6a2899bbb9b26383c82",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.41967v1"
+      ],
+      "reason": "直接证据：typed frame rebinding 分离物理所有权与逻辑视图，分配失败且压力达 1,000 毫秒时借帧、末个 KV 引用释放后归还，Qwen3-235B 权重超四卡显存时完成时间较 vLLM 0.29 加速 2.75×、较 SGLang 0.5.17 加速 2.94×、TTFT 尾部同步改善；边界：三基线均加 40 GiB/GPU CPU offload 后对比、原型禁用 prefix caching。"
+    },
+    {
+      "item_id": "7c7c9ee1f42e2759ca57776d",
+      "issue_date": "2026-09-30",
+      "source_urls": [
+        "https://arxiv.org/abs/2609.34380v1"
+      ],
+      "reason": "同族先前形态：DPS 半统一内存把权重区在 FP16/FP8 变体间切换、KV 压力时空闲权重内存改用作 KV 块，vLLM 上三 MoE 模型加生产轨迹吞吐较 Static FP16 升 2.1–3.3 倍且整条轨迹仅 2 次切换，证明权重-KV 弹性借用方向在引擎侧可行；跨条目推断(inferred)：与 ReFrame 同读为『权重显存与 KV 池边界弹性化』的两代实现，借用触发与归还纪律是共同的可移植约束；边界：分页碎片未处理、恢复时延受 PCIe 带宽约束。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "自有负载专家驻留集闲置比例与借帧触发阈值（1,000 毫秒口径）的匹配",
+    "借用对专家供给（换入专家）的干扰与切换抖动",
+    "与前缀缓存共存的边界（原型禁用 prefix caching）",
+    "基线均加 40 GiB/GPU CPU offload 的口径差异，向自有显存配置外推的换算"
+  ],
+  "validation_plan": {
+    "mode": "prototype",
+    "minimal_model": "vLLM/SGLang 之一加共享物理帧与 typed frame rebinding 借用补丁，MoE 权重超单机显存的自有配置",
+    "inputs": [
+      "自有 MoE 负载回放",
+      "显存帽与专家驻留配置扫描",
+      "借帧压力阈值与归还策略参数"
+    ],
+    "baselines": [
+      "vLLM 0.29 + 40 GiB/GPU CPU offload",
+      "SGLang 0.5.17 + 40 GiB/GPU CPU offload",
+      "静态划分同配置（不借用）",
+      "DPS 式权重区切换（阈值带回滞，7c7c9ee1f42e2759ca57776d 口径）"
+    ],
+    "metrics": [
+      "完成时间",
+      "TTFT P50/P95",
+      "借帧次数与归还延迟",
+      "专家供给延迟",
+      "抢占次数"
+    ],
+    "support_criteria": [
+      "完成时间较含 offload 基线加速≥2 倍",
+      "TTFT 尾部不劣化且专家供给无显著延迟"
+    ],
+    "reject_criteria": [
+      "专家驻留集闲置少、借帧触发稀疏使收益<10%",
+      "借用引发专家供给抖动或与 KV 复用冲突"
+    ],
+    "limitations": [
+      "原证据禁用 prefix caching，复用共存未验证",
+      "基线均带 CPU offload，吞吐与精度口径不可直接横比",
+      "原证据限 Qwen3-235B 单一模型"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-09-30",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_8710d4617394e7317e81",
+      "issue_date": "2026-12-31",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "依据已发布证据新建 Idea：ReFrame 把闲置专家显存经 typed frame rebinding 有界借用转为 KV 容量，在权重超显存的 MoE 配置上完成时间较 vLLM/SGLang 加速 2.75×–2.94×，与 DPS 同读为权重-KV 边界弹性化谱系，先私后借、按阈触发、限定单请求的分配纪律值得在自有块管理落地验证。",
+      "evidence_item_ids": [
+        "0c2ad6a2899bbb9b26383c82",
+        "7c7c9ee1f42e2759ca57776d"
+      ]
+    }
+  ]
+}

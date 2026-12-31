@@ -72,6 +72,14 @@
         "https://arxiv.org/abs/2612.32638v1"
       ],
       "reason": "离线代理构建路径证据：SurroKV 把每块离线编码在固定 Wikipedia 代理篇章之后（代理推理时不出现）实现位置无关复用，在线仅重算 10% token，RULER 提升 2.1%–7.8%、LongBench 提升 3.8%–10.5%、SGLang 相对全 prefill 提速 3.0×–4.8×；跨条目推断(inferred)：10% 重算落在本假设 5%–30% 区间内且快于全量预填充，直接对冲 SAFE-KV『修复慢于全量预填充』的反证，并把『修复』拆为离线代理构建与在线少量重算两段，与目标块定向修复、连续 span 修复互为替代形态；边界：LongBench 12 任务上 8B 均值低于 ProphetKV、TTFT 不含 CPU→GPU 传输且缓存常驻 GPU、1024 个代理使每块编码时间增至 1.12–1.20 倍。"
+    },
+    {
+      "item_id": "1bdd65d95d43ff139b180929",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.45125v1"
+      ],
+      "reason": "serving 级位置无关复用证据：SpliceServe 把多文档推理的整篇文档预填充为 INT4 存储条目实现位置无关复用，修复按层组与 decode 步交错并在 KV 池内以融合 kernel 低停顿执行、控制器仅在预期节省超开销时选 PIC，17 个 H20 设置吞吐达 HiCache 前缀缓存的 1.60–3.00 倍、p90 decode 停顿 0.109–0.223 秒、答案质量与全量 prefill 相当；跨条目推断(inferred)：非前缀复用首次给出并发吞吐与在线修复停顿的 serving 口径，直接缓解本假设『并发多租户吞吐下的修复排队与容量竞争』未知项，并补上文档级修复粒度的在线重算对照；边界：MoE 收益明显更小、依赖每配置时序画像、17 个设置中 4 个输出长度显著上升。"
     }
   ],
   "evidence_against": [
@@ -93,7 +101,8 @@
     "连续 span 与目标块定向两种修复取向在多跳负载上的相对收益与组合方式（滚动 Agent 证据为单一模型金融抽取负载）",
     "被包裹内容 KV 级复用的存储与训练成本对总收益的侵蚀（KVUse 口径 KV 每 token 128KiB、写入器逐数据集训练且跨域多不迁移）",
     "位置无关编译复用在推理模型上的修复区间（40% 重算零损失、常规选择类低重算掉分 9-12 格）能否向 RAG 段级复用场景下压迁移，及按完成时间口径与命中率口径的收益换算",
-    "固定代理上下文离线编码的构建成本与代理数量的定标（1024 代理使每块编码时间增至 1.12–1.20 倍），及其相对 SemPIC 式逐块编译的开销对比"
+    "固定代理上下文离线编码的构建成本与代理数量的定标（1024 代理使每块编码时间增至 1.12–1.20 倍），及其相对 SemPIC 式逐块编译的开销对比",
+    "文档级 PIC（SpliceServe 口径）的逐配置时序画像成本、MoE 收益折损与 4/17 输出长度上升对自有 RAG 负载的迁移"
   ],
   "validation_plan": {
     "mode": "benchmark",
@@ -111,7 +120,8 @@
       "SAFE-KV 式风险引导修复",
       "检索 Top-1 定向重算（原地，不移动块序）",
       "PIC 三步修复配方（固定文本后编译、重算注意力最高 20% 块内行、传播均值变化，40% 重算零损失）作 training-free 修复档对照",
-      "固定代理上下文离线编码加 10% 在线重算（SurroKV 口径）作离线构建档对照"
+      "固定代理上下文离线编码加 10% 在线重算（SurroKV 口径）作离线构建档对照",
+      "SpliceServe 式文档级位置无关复用（INT4 条目、池内低停顿修复）作 serving 级并发对照（1bdd65d95d43ff139b180929 口径）"
     ],
     "metrics": [
       "命中率",
@@ -141,7 +151,7 @@
     "execution_status": "suggestion_only"
   },
   "first_seen_issue": "2026-09-28",
-  "last_updated_issue": "2026-12-25",
+  "last_updated_issue": "2026-12-31",
   "decision_log": [
     {
       "event_id": "idea_decision_395e4cd43c6e07064f05",
@@ -209,6 +219,17 @@
       "reason": "新增离线代理构建证据：SurroKV 固定代理上下文离线编码实现位置无关复用、在线仅重算 10%，RULER 升 2.1%–7.8%、LongBench 升 3.8%–10.5%、SGLang 相对全 prefill 提速 3.0×–4.8×，重算区间落在本假设 5%–30% 带内且快于全量预填充，进一步对冲 SAFE-KV 反证；8B 均值低于 ProphetKV、TTFT 不含传输与编码成本增至 1.12–1.20 倍为新增边界，已加入离线构建档对照基线与构建成本未知项，状态维持 seed。",
       "evidence_item_ids": [
         "bb22ed88a9b16424adad19bb"
+      ]
+    },
+    {
+      "event_id": "idea_decision_6fc18e84bc83e7a47fc9",
+      "issue_date": "2026-12-31",
+      "decision": "evidence_added",
+      "from_status": "seed",
+      "to_status": "seed",
+      "reason": "新增 serving 级位置无关复用证据：SpliceServe 文档级 INT4 条目复用加池内低停顿修复在 17 个 H20 设置吞吐达 HiCache 前缀缓存 1.60–3.00 倍、p90 decode 停顿 0.109–0.223 秒且质量与全量 prefill 相当，非前缀复用首次具备并发吞吐与在线修复停顿的 serving 口径，缓解并发修复排队未知项并新增文档级修复粒度对照；MoE 收益折损、逐配置画像成本与输出长度上升为新增边界，已加入 serving 级并发对照基线，状态维持 seed。",
+      "evidence_item_ids": [
+        "1bdd65d95d43ff139b180929"
       ]
     }
   ]

@@ -1,0 +1,101 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_89812fd9904b83ccb019",
+  "identity": {
+    "problem_key": "nccl_distributed_code_testing_multi_gpu_cost_barrier",
+    "mechanism_key": "sm_partitioned_rank_global_memory_nccl_emulation",
+    "target_key": "nccl_multi_rank_collective_testing"
+  },
+  "idea_type": "solution_concept",
+  "title": "SMCCL把NCCL多rank集合通信搬进单GPU：SM分组rank经全局内存互写，不改设备代码复现多卡归约顺序",
+  "problem": "测试NCCL分布式代码通常需要昂贵的多卡环境，通信与数值问题难以在无多卡条件下低成本暴露。",
+  "hypothesis": "若在单GPU上让每个rank占一组SM并经全局内存buffer互写，NCCL 2.32.3设备代码不改编译即可复现多GPU归约顺序，从而无多卡环境也能暴露分布式代码的数值与功能问题。",
+  "mechanism": "每rank占一组SM，rank间经全局内存buffer互写传递集合通信数据；NCCL设备代码不改编译，归约顺序与多GPU保持一致。",
+  "target": "NCCL多rank集合通信代码的单GPU测试与分布式数值一致性CI（无多卡环境）。",
+  "expected_effect": "1142个用例通过；2、4、8块B200流水线GPT与真实NCCL的fp32损失逐比特一致；8字节all-reduce中位7.8µs快于真实NCCL的13.2µs。",
+  "topic_ids": [
+    "ai_chip_accelerator"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-31",
+    "rationale": "Direct任务审阅单条触发记录，其同时给出问题（测试NCCL分布式代码需昂贵多卡环境）、可解释机制（每rank占一组SM、rank间经全局内存buffer互写、NCCL 2.32.3设备代码不改编译且归约顺序与多GPU一致）、目标对象（NCCL多rank集合通信代码测试与分布式数值一致性CI）与可检验效应（1142用例通过、B200流水线GPT fp32损失逐比特一致、8字节all-reduce中位7.8µs快于13.2µs），四要素齐备故立候选。"
+  },
+  "evidence": [
+    {
+      "item_id": "0e60dd3c753b08942aea7123",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.43155v1"
+      ],
+      "reason": "SMCCL给出问题（测试NCCL分布式代码通常需昂贵多卡环境）、机制（每rank占一组SM经全局内存buffer互写，NCCL 2.32.3设备代码不改编译、归约顺序与多GPU一致）、目标（单GPU承载NCCL完整通信语义）与可检验效应（1142个用例通过，2/4/8块B200流水线GPT与真实NCCL fp32损失逐比特一致，8字节all-reduce中位7.8µs快于NCCL 13.2µs），并给出rank流量超显存后退化为模拟内存带宽、NCCL反而更快、不预测集群绝对时间的边界。",
+      "independence_group": "arxiv:2612.43155"
+    }
+  ],
+  "evidence_item_ids": [
+    "0e60dd3c753b08942aea7123"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.43155v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.43155"
+  ],
+  "unknowns": [
+    "rank流量超出单卡显存后模拟内存带宽而非真实链路，此时NCCL反而更快，适用边界需按消息规模与显存容量刻画",
+    "单GPU时延数字不预测集群绝对时间，跨规模外推能力未知",
+    "仅验证NCCL 2.32.3与B200流水线GPT负载，其他NCCL版本、集合通信类型与拓扑未验证",
+    "单一arXiv v1预印本，缺独立复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在单块B200级GPU上用SMCCL运行NCCL测试用例集与8字节all-reduce微基准，对照真实2卡NCCL核验fp32损失一致性与时延。",
+    "inputs": [
+      "NCCL 2.32.3分布式测试用例集",
+      "单GPU（B200级）环境",
+      "8字节all-reduce微基准",
+      "2/4/8卡流水线GPT训练负载"
+    ],
+    "baselines": [
+      "真实多卡NCCL（同版本、同负载）"
+    ],
+    "metrics": [
+      "测试用例通过数",
+      "fp32损失逐比特一致率",
+      "8字节all-reduce中位时延"
+    ],
+    "support_criteria": [
+      "单GPU仿真与真实多卡NCCL的fp32损失逐比特一致且功能用例全部通过"
+    ],
+    "reject_criteria": [
+      "归约顺序与多GPU不一致导致数值偏差，或设备代码需改动才能编译"
+    ],
+    "limitations": [
+      "rank流量超显存后模拟内存带宽而非链路，时延比较仅在链路仿真域内有效",
+      "不预测集群绝对时间"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "四要素齐备且身份（单GPU仿真NCCL多rank集合通信语义用于测试）与既有候选、Idea及快照后新增Idea均不同，但Direct模式仅有单一arXiv v1预印本这一条证据、单一独立来源组，独立支持与跨版本适用边界均缺，按Direct单证据惯例记deferred，待独立复现或跨版本证据后再议晋升。",
+  "related_candidate_ids": [],
+  "related_idea_ids": [
+    "idea_46f7dbdd677133518d37"
+  ],
+  "first_seen_issue": "2026-12-31",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "candidate_decision_724871e43af7a41f1c99",
+      "issue_date": "2026-12-31",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "Direct模式审阅触发证据：问题（NCCL分布式代码测试需昂贵多卡环境）、机制（SM分组rank经全局内存互写、设备代码不改编译、归约顺序与多GPU一致）、目标（NCCL多rank集合通信测试与数值一致性CI）与可检验效应（1142用例通过、fp32损失逐比特一致、all-reduce中位7.8µs）齐备，立为新候选；仅单一独立来源组且适用边界未获独立支持，按Direct单证据惯例记deferred。",
+      "evidence_item_ids": [
+        "0e60dd3c753b08942aea7123"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

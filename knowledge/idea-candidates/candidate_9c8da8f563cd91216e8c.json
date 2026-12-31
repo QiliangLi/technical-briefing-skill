@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "candidate_id": "candidate_9c8da8f563cd91216e8c",
+  "identity": {
+    "problem_key": "unified_memory_soc_kv_transfer_forced_host_staging",
+    "mechanism_key": "allocation_aware_rdma_zero_relay_kv_transport",
+    "target_key": "unified_memory_soc_kv_pool"
+  },
+  "idea_type": "solution_concept",
+  "title": "umt以分配感知RDMA传输消除统一内存SoC上KV池的主机中转：用户态TCP侧信道建RC队列对、预填核直写NIC注册slab零拷贝、解码原位消费",
+  "problem": "统一内存加速器SoC上GPU网络传输沿用离散内存假设：KV池所在设备显存注册失败，传输被迫经主机中转，staging拷贝推高TTFT并浪费带宽；KV池的可网络直达性被物理位置误判，实际由分配与注册方式决定。",
+  "hypothesis": "在统一内存加速器SoC上以分配感知的RDMA传输为KV池提供零中转路径——用户态传输经TCP侧信道建立RC队列对、预填核直接写入NIC注册的主机slab、CPU进度线程发双引擎WRITE、解码原位消费——可消除staging拷贝，使零中转产出快于最优staged管线并降低PD分离服务的TTFT。",
+  "mechanism": "分配感知传输按KV池的分配与注册方式选择网络路径：用户态传输绕过内核网络栈，经TCP侧信道建立RC队列对完成控制面；预填核直接写入经NIC注册的主机slab，CPU进度线程驱动双引擎WRITE完成数据面搬运，解码侧对同一池原位消费，全程无staging中转拷贝。读写方向不对称干扰是该数据面的残留约束。",
+  "target": "统一内存加速器SoC（GB10级）上承载KVCache池的主机内存RDMA传输路径：KV池的分配注册层与用户态传输软件栈。",
+  "expected_effect": "零中转较最优staged管线最高提速28%（17.1对13.3 GB/s）；PD分离SGLang服务的TTFT均值降9.2%、p95降10.3%；代价是主机KV池原型解码延迟增加3.5–3.7%，端到端完整结果因材料截断缺失。",
+  "topic_ids": [
+    "tpn"
+  ],
+  "origin": {
+    "kind": "single_evidence",
+    "trigger_issue": "2026-12-31",
+    "rationale": "Direct模式：本期唯一触发记录同时给出问题（离散内存假设致设备显存注册失败、被迫主机中转）、机制（分配感知RDMA：TCP侧信道建RC队列对、预填核直写NIC注册slab、双引擎WRITE、解码原位消费）、目标对象与可测效果及边界（GB10、解码延迟增3.5–3.7%、端到端缺失）。"
+  },
+  "evidence": [
+    {
+      "item_id": "f29f926bea62239f80d6ca24",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.44428v1"
+      ],
+      "reason": "umt记录给出完整链：统一内存SoC上GPU网络传输沿用离散内存假设致设备显存注册失败、被迫主机中转；分配感知RDMA传输（TCP侧信道建RC队列对、预填核直写NIC注册主机slab、CPU进度线程双引擎WRITE、解码原位消费）提供零中转路径；效果为零中转较最优staged管线最高提速28%（17.1对13.3 GB/s）、PD分离SGLang服务TTFT均值降9.2%与p95降10.3%；边界为限GB10测试床、主机KV池原型解码延迟增3.5–3.7%、端到端结果因材料截断缺失。",
+      "independence_group": "arxiv:2612.44428"
+    }
+  ],
+  "evidence_item_ids": [
+    "f29f926bea62239f80d6ca24"
+  ],
+  "source_urls": [
+    "https://arxiv.org/abs/2612.44428v1"
+  ],
+  "independence_groups": [
+    "arxiv:2612.44428"
+  ],
+  "unknowns": [
+    "结果限于GB10测试床，向其他统一内存SoC与离散内存GPU集群的适用边界未建立",
+    "主机KV池原型解码延迟增加3.5–3.7%，与TTFT收益合并后的端到端净收益未定（材料截断）",
+    "读写方向不对称干扰如何纳入KV传输与准入调度设计未在证据中量化，与candidate_42b6ff79ea337e1d1b40的通路不对称队列隔离机制的关系待厘清",
+    "NIC注册主机slab的容量上限与多请求并发下的注册与带宽分配策略未给出",
+    "证据仅单一arXiv独立组，无独立复现"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在GB10级统一内存SoC测试床上搭建KV池零中转RDMA路径与最优staged管线的对照，并补测PD分离SGLang服务场景的端到端TTFT与解码延迟。",
+    "inputs": [
+      "GB10级统一内存SoC测试床",
+      "PD分离SGLang服务负载",
+      "KV池规模与并发档位扫描",
+      "最优staged管线配置（13.3 GB/s口径）"
+    ],
+    "baselines": [
+      "最优staged管线（证据内基线，17.1对13.3 GB/s口径）",
+      "沿用离散内存假设、设备显存注册失败后经主机中转的默认传输路径"
+    ],
+    "metrics": [
+      "KV传输吞吐（GB/s）",
+      "TTFT均值与p95",
+      "解码延迟增幅",
+      "staging拷贝次数与中转流量占比"
+    ],
+    "support_criteria": [
+      "零中转吞吐保持高于最优staged管线（28%量级）且TTFT均值与p95双降复现",
+      "解码延迟增幅保持在3.5–3.7%量级且端到端TTFT净收益为正"
+    ],
+    "reject_criteria": [
+      "解码延迟增幅吞掉TTFT收益使端到端净劣化",
+      "在注册失败不复现的平台上零中转与staged管线吞吐持平"
+    ],
+    "limitations": [
+      "原始证据限GB10测试床且端到端结果因材料截断缺失",
+      "证据为单一arXiv独立组，结果待独立复现"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "disposition": "deferred",
+  "disposition_reason": "问题、机制、目标与可测效应完整，且身份区别于既有候选与Idea：idea_c8eef37c1d9a2a6dfad0把该记录用作「KV数据面可调度」原则的支持证据，但其身份是节点内数据面争用调度，与分配感知零中转传输机制含义不同，故立独立承载候选并互相关联。证据仅单一arXiv独立组（arxiv:2612.44428）且结果限于GB10测试床、端到端结果缺失，Direct单证据按惯例挂起待补证。",
+  "related_candidate_ids": [
+    "candidate_25ddd6588a4f3c17a200",
+    "candidate_42b6ff79ea337e1d1b40"
+  ],
+  "related_idea_ids": [
+    "idea_c8eef37c1d9a2a6dfad0"
+  ],
+  "first_seen_issue": "2026-12-31",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "candidate_9c8da8f563cd91216e8c:deferred:2026-12-31",
+      "issue_date": "2026-12-31",
+      "decision": "deferred",
+      "from_disposition": null,
+      "to_disposition": "deferred",
+      "reason": "单证据直推且只有单一独立来源组（arxiv:2612.44428）：问题-机制-目标-效应完整且身份区别于既有候选与Idea，但结果限GB10测试床、主机KV池原型解码延迟增3.5–3.7%且端到端结果缺失，挂起待补证。",
+      "evidence_item_ids": [
+        "f29f926bea62239f80d6ca24"
+      ],
+      "actor": "agent"
+    }
+  ]
+}

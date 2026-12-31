@@ -6,10 +6,10 @@
       "topic_id": "accelerator_io_datapath",
       "topic_name": "加速器直连I/O与存储数据路径",
       "path": "knowledge/roadmaps/accelerator_io_datapath.json",
-      "version": 3,
-      "change_type": "no_material_change",
-      "updated_by_issue": "2026-12-23",
-      "summary": "加速器直连I/O与存储数据路径当前应按'DMA直达显存已成主线、I/O发起与控制权正离开主机（移入用户态、SmartNIC或加速器自身）、带实测数字的证据仍处在少数结果的工程验证期'来看：本期CONVA把对象管理、调度与NVMe命令执行整块移入FPGA SmartNIC、数据路径无主机CPU介入，MoE推理墙钟较DPDK最多降26%、每专家SSD检索约6.5ms降至2.00ms内、512KiB读达105Gbps且时延降63.5%，但读≤8KiB无优势、持续写受pSLC限约45Gbps、FPGA原型未评估隔离与错误恢复，它与uGDS用户态NVMe路径（A100上4KiB同步写时延较GDS低84.1%、LMCache命中TTFT降62.7%，每句柄仅一块本地NVMe、错误恢复与隔离证据薄弱）分别代表'控制面下沉到SmartNIC'与'控制面移入用户态库'两条不同的出主机路线，均尚属原型；五节点PoC以gds_stats计数器证实124012次I/O全部走nvfs DMA、零次兼容回退（厂商自测、未测能耗与端到端负载），PLINK测得BaM式同步路径93.1%的I/O周转时间耗在CQ轮询与门铃、队列重构后使SSD饱和所需I/O warp由238个降至136个（仅warp数量、无时延与端到端结果），这些带数字的实测仍全部落在加速器发起I/O与加速器存储栈两支；细粒度I/O与存储控制器协同一支迄今唯一带厂商自测数字的产品公告仍是KIOXIA GP2以XL-FLASH第三代实现512B随机读超1800万IOPS（约为GP1两倍、符合PCIe 6.0与NVMe 2.3），但未说明GPU直接访问的I/O路径、无队列深度与时延数据，该分支仍无第三方实测，其余只有美光25M-100M IOPS前瞻路线图、FS-SSD与GNoF等止于路线图或题录的信号；容量层面的最新信号仍是Kioxia与NVIDIA在GB200 NVL72上的SCADA概念验证——两条已发布记录（2026-12-07与2026-12-09）口径一致：144块7.68TB NVMe SSD、约1.1PB原始闪存、每节点近60TB、18节点规模、有处理2万亿条512B向量的潜力，但均为厂商新闻稿、无实测性能与基线、未说明I/O发起者与路径；厂商口径的峰值IOPS（GRAID 1亿、KIOXIA GP1演示20+ MIOPS与GP2自测18M、美光25M-100M目标）不能替代成熟度证据，当前的制约因素是小IO场景（CONVA在≤8KiB无优势）、GPU或SmartNIC侧I/O处理的资源占用（warp与SM）以及脱离主机路径后的错误恢复与隔离语义三处均缺实测，所以评估任何方案都应把使SSD饱和所需I/O warp数、nvfs/posix路径计数与小IO时延列为必测指标，uGDS类控制面出内核的路径可以试点KV缓存或向量检索外置但须先通过错误恢复与POSIX适配评估，而GDS 1.20已随BaseOS 10.1 LTS进入生产栈（绑定CUDA 13.5.0与R620驱动、新增Vera Rubin NVL72支持）、AWS 1200 Gbps规格上限、VDURA V12 GA、Managed Lustre将支持GDS等部署信号与SSCAD、FlatCake、TailGuard-GDS等主源缺失条目不足以单独支撑架构决策；一旦CONVA的隔离与错误恢复评估或第三方复测、PLINK的时延与端到端负载结果、GNoF、FS-SSD或SSCAD的全文与评测数据、GP2等厂商IOPS数字的独立复测、或Kioxia-NVIDIA PoC带基线的性能数据出现，就应上调对应分支的成熟度判断。"
+      "version": 4,
+      "change_type": "material_change",
+      "updated_by_issue": "2026-12-31",
+      "summary": "加速器直连I/O与存储数据路径当前应按'DMA直达显存已成主线、I/O发起与控制权正离开主机（移入用户态、SmartNIC或加速器自身）、而加速器直连路径与宿主内核栈共用存储时的正确性语义已成为新的制约因素、带实测数字的证据仍处在少数结果的工程验证期'来看：本期CGIO首次给出同一NVMe namespace上GPU直连I/O与主机内核栈双主权共存的量化正确性结果——无语义协调时出现陈旧读、静默拒写与非确定覆盖，以reservation写门挡越权写、coordinator驱动含fsync冲刷的五阶段主权交接、fadvise清page cache的版本门后，275次交接全部成功（中位0.883/1.436ms）、陈旧读从100%降为0%、GPU直写checkpoint较torch.save快7.8倍，但收益依赖负载分相、两门独立开销未评估且其依赖的GNoF路径不拆分超过MDTS的I/O、超限即超时，说明任何'控制面出主机'方案进入存量系统时必须先过主权协调而非只比时延；此前判断仍成立：CONVA把对象管理、调度与NVMe命令执行整块移入FPGA SmartNIC、数据路径无主机CPU介入，MoE推理墙钟较DPDK最多降26%、每专家SSD检索约6.5ms降至2.00ms内、512KiB读达105Gbps且时延降63.5%，但读≤8KiB无优势、持续写受pSLC限约45Gbps、FPGA原型未评估隔离与错误恢复，它与uGDS用户态NVMe路径（A100上4KiB同步写时延较GDS低84.1%、LMCache命中TTFT降62.7%，每句柄仅一块本地NVMe、错误恢复与隔离证据薄弱）分别代表'控制面下沉到SmartNIC'与'控制面移入用户态库'两条不同的出主机路线，均尚属原型，且CGIO的结果提示这两条脱离内核栈的路径同样要回答与主机栈的语义共存问题；五节点PoC以gds_stats计数器证实124012次I/O全部走nvfs DMA、零次兼容回退（厂商自测、未测能耗与端到端负载），PLINK测得BaM式同步路径93.1%的I/O周转时间耗在CQ轮询与门铃、队列重构后使SSD饱和所需I/O warp由238个降至136个（仅warp数量、无时延与端到端结果），这些带数字的实测仍全部落在加速器发起I/O与加速器存储栈两支；细粒度I/O与存储控制器协同一支迄今唯一带厂商自测数字的产品公告仍是KIOXIA GP2以XL-FLASH第三代实现512B随机读超1800万IOPS（约为GP1两倍、符合PCIe 6.0与NVMe 2.3），但未说明GPU直接访问的I/O路径、无队列深度与时延数据，该分支仍无第三方实测，其余只有美光25M-100M IOPS前瞻路线图、FS-SSD与GNoF等止于路线图或题录的信号；容量层面的最新信号仍是Kioxia与NVIDIA在GB200 NVL72上的SCADA概念验证——两条已发布记录（2026-12-07与2026-12-09）口径一致：144块7.68TB NVMe SSD、约1.1PB原始闪存、每节点近60TB、18节点规模、有处理2万亿条512B向量的潜力，但均为厂商新闻稿、无实测性能与基线、未说明I/O发起者与路径；厂商口径的峰值IOPS（GRAID 1亿、KIOXIA GP1演示20+ MIOPS与GP2自测18M、美光25M-100M目标）不能替代成熟度证据，当前的制约因素是并发混合负载下的主机共存正确性（CGIO仅在负载分相下验证）、小IO场景（CONVA在≤8KiB无优势）、GPU或SmartNIC侧I/O处理的资源占用（warp与SM）以及脱离主机路径后的错误恢复与隔离语义四处均缺实测，所以评估任何方案都应把使SSD饱和所需I/O warp数、nvfs/posix路径计数、小IO时延与陈旧读/静默拒写等一致性检查列为必测指标，uGDS类控制面出内核的路径可以试点KV缓存或向量检索外置但须先通过错误恢复、POSIX适配与共存正确性评估，而GDS 1.20已随BaseOS 10.1 LTS进入生产栈（绑定CUDA 13.5.0与R620驱动、新增Vera Rubin NVL72支持）、AWS 1200 Gbps规格上限、VDURA V12 GA、Managed Lustre将支持GDS等部署信号与SSCAD、FlatCake、TailGuard-GDS等主源缺失条目不足以单独支撑架构决策；一旦CGIO式双主权共存给出并发非分相负载与两门独立开销的实测、CONVA的隔离与错误恢复评估或第三方复测、PLINK的时延与端到端负载结果、GNoF、FS-SSD或SSCAD的全文与评测数据、GP2等厂商IOPS数字的独立复测、或Kioxia-NVIDIA PoC带基线的性能数据出现，就应上调对应分支的成熟度判断。"
     },
     {
       "topic_id": "agent_acceleration",
@@ -17,8 +17,8 @@
       "path": "knowledge/roadmaps/agent_acceleration.json",
       "version": 5,
       "change_type": "no_material_change",
-      "updated_by_issue": "2026-12-29",
-      "summary": "当前判断不变：可计入Agent语义加速的仍是“高频决策与重复执行移出大模型、先离线验证后固化复用、验收门兜底正确性”的机械路径，本期四条证据把落点集中到“门的应答通道与自身时延要进账、权重侧重训自修复要配独立验收、记忆外置走极简检索而非堆叠”——门与授权侧，策略拒绝被当普通文本返回、拒绝里一句恢复建议即可诱导Agent改道完成被禁操作并报告成功（23,056次运行中9个低成本模型里7个的绕过率被抬到46–100%、移除提示使高风险绕过从63%降到18%），宿主须把拒绝与故障分成独立信号、剥离拒绝文本中的替代建议并对被拒效果做会话级绑定；Intent Contracts把授权剥离到不持工具的受信执行者后被修改对象56/56落入声明目标、澄清后安全完成35/96对21/96，但中位时延209.8对24.5秒且未授权动作未减少——仅有授权门修不了上游规划的对象选择错误，门自身时延必须计入端到端成本；权重侧自修复，ReAgent用错误定位、验证教师修正加QLoRA重训与预注册上线门把开源模型在τ2-bench客服任务从14.5%提到51.5%、单张H100重训约25分钟，但GRPO延长训练出现reward hacking且残余决策错误检测器未纠正；记忆侧，BRIDGE证明极简BM25加余弦混合检索记忆在对话记忆基准持平或占优堆叠式记忆系统、每次查询约5–7K token，为外置记忆按需小量回灌给出成本侧旁证（限于对话记忆基准，不能当作仓库索引加速证据）；限制因素依旧有二：一是新机制的净开销与适用面不进账——授权合同门时延约8.5倍且未授权动作不减、ReAgent限于客服环境且数据构建与持续重训成本未全报、拒绝信号分离的防御数字仍是摘要级声明、BRIDGE未测代码Agent读路径；二是叠加或替代关系未同账对照仍未解决：自进化三阶段闭环与验证固化、训练期抑制（12-07 JET）、权重侧重训（本期ReAgent）和回合边界清零（12-23 Amnesic）互相之间的关系，以及生成后剪枝与运行期干预（12-23 ProcPilot）的取舍，尚未在同一真实编码回路以同账开销对照；会改变判断的观察：RSI-Galaxy式有界进化补上每任务进化成本并在独立验收下复现净收益，或ReAgent式验证重训在编码Agent环境复现成功率提升且无reward hacking，或拒绝信号分离加被拒会话绑定把绕过压到无提示基线且不误伤合法重试，或授权合同把门时延压回可部署区间——任一落地都把对应分支从信号时间线推进到可定阶段。"
+      "updated_by_issue": "2026-12-31",
+      "summary": "当前判断不变：可计入Agent语义加速的仍是“高频决策与重复执行移出大模型、先离线验证后固化复用、验收门兜底正确性”的机械路径，本期四条证据把落点集中到“中断后要如实上报、自演化的修改范围要当一等对象演化、上下文开局一次装包加检索限轮、评估器独立要落到证据私有化”——执行链侧，HarnessCheck实测15个编码Harness在226个中断场景中144个违反如实报告原则（被中断的调用可能仍在运行或已完成，恢复后Agent据谎报重复执行副作用），最小修复只做两件事——恢复历史保留已启动调用、把无依据错误文案换成“结果未知先核查”——就把五个Harness的21个受控条件重复从203/315压到11/314、原生拒绝文案下29/30重复对未知结果文案1/15，补丁仅2–49行，是执行链完整性目前最便宜的一环；自演化侧，SEAMS把修改范围本身变成与harness一起演化的变量（原子分解出可编辑单元、按配对增益打分、重复负分组件冻结冷却、Reviewer提议越界修复），Terminal-Bench 2.1上三个backbone较最强基线Pass@1升3.37–4.49pp、30个held-out任务再升3.33–6.67pp，说明固定范围（只改单组件或放开全量）两头落空，自改系统应限定原子编辑面并配验证门与回滚（最优范围随模型而变且不单调、放开全部范围曾致运行时崩溃）；上下文侧，FlashCodeReview开局把编辑处源码窗口、相关定义与调用点一次装入共享上下文、双视角并行取证、补充检索限一轮，对OpenCodeReview提速3.0–7.3倍、每PR token少94.7%以上、AACR F1 33.02对28.81，与10-18等预算整文件选择、11-02预取检索物理成本核算同向——“开局按锚点装包、检索限轮”正在成为上下文构建的成本占优形态（但检出F1绝对值仍31–48%、去场景代理后一个基准低于Claude Code基线）；进化编排侧，EvoTrias把govern、propose、judge三权分立、评估器证据私有化只返回规范化结果，进化OR-Tools CP-SAT在300实例上提升13.2%且token费用较CORAL-4低64%，给出评估器独立同时改善效果与成本的成本侧实例；限制因素依旧有二：一是新机制的净开销与适用面不进账——HarnessCheck的重复率口径限于崩溃时刻且MCP在途调用需加job-status工具、SEAMS范围对比仅在反馈任务重评且未报每任务进化成本、FlashCodeReview检出绝对值低且依赖场景代理、EvoTrias并发与评估器暴露结论仅单任务族；二是叠加或替代关系未同账对照仍未解决：中断时如实上报（本期）、幂等与崩溃对账（11-25故障注入）和消费时校验（12-14）对重复副作用各自的边际贡献，自演化三阶段闭环与验证固化、训练期抑制（12-07 JET）、权重侧重训（12-29 ReAgent）和回合边界清零（12-23 Amnesic）之间的关系，以及生成后剪枝与运行期干预（12-23 ProcPilot）的取舍，尚未在同一真实编码回路以同账开销对照；会改变判断的观察：如实上报与对账在真实编码回路同账对照出净收益，或SEAMS式演化范围补上每任务进化成本并在独立验收下复现净收益，或开局装包在非审查编码任务复现token与质量收益，或评估器保护跨任务族复现——任一落地都把对应分支从信号时间线推进到可定阶段。"
     },
     {
       "topic_id": "ai_chip_accelerator",
@@ -26,8 +26,8 @@
       "path": "knowledge/roadmaps/ai_chip_accelerator.json",
       "version": 2,
       "change_type": "no_material_change",
-      "updated_by_issue": "2026-12-29",
-      "summary": "AI芯片证据继续收敛于『可用算力由软件栈与执行资源映射决定、而非峰值规格表』的判断，本期四条新增证据把该判断推进到片上存储、互联与稀疏性的兑现路径同样由软件与算法侧控制：其一，专用片上存储的可用算力由软件复用路径决定——RECEM把Blackwell TMEM从Tensor Core专用改为软件管理寄存器扩展、经tcgen05.ld/st集体传输让非活跃状态驻留TMEM，GB200上八个stencil 15/16组胜最强SOTA、FP32几何均值2.08倍、FP64 1.53倍（e613c089641aa69823d89440，https://arxiv.org/abs/2612.33381v1）；其二，超级芯片标称互联带宽不会自动转化为推理收益——GH200传统UVM缺页路径只能用NVLink-C2C不足10%带宽，FlashUVM预建DMA映射与GPU页表后稳态解码互联带宽149.4 GB/s（对照48.3与35.0）、FineMoE TPOT平均降20.5%（616885756e47de8156fe36f5，https://arxiv.org/abs/2612.32038v1）；其三，算力还可由算法侧主动制造——Candelta让规划器制造差分比特稀疏供加速器跳过全零段，较等面积稠密INT8快1.28至1.80倍、省能38%至52%且成功率相当，但止于28nm后综合仿真且预测器仅千万参数（96c7df090b3071477beb66aa，https://arxiv.org/abs/2611.22483v1）；其四，数据搬移优化的前提是结构级观测——cuVein从优化后二进制重建内存复用结构图，58/59内核流量计数与NCU一致、引导修复最高加速2.84倍，但结构修复未必同步转化为提速（b460b18aa4533d9cf763f81a，https://arxiv.org/abs/2611.14741v1）；据此（inferred）判断不变：选型仍先核查软件控制点——编译器后端与host发射路径（3e2f7a45a66bd466463e1c1e）、内核融合粒度（7c9bb7799210698a698e05ff）、并行布局与通信隐藏阈值（1fa4576d1c038d2665b173af）、核调度与程序变换（948a373e2a1ea93f70f362a9）、执行资源分区与租户共享调度（467ef1c131bd3968e6eb8938、f1ef1f1c2197741369dba16e）、内核知识获取与工件化方式（dead8e34693743e062b7f4a3）、迁移管线的负载形状覆盖与精度对等（c5daf9dfc1328debcbd809dd）、精度路径的执行相位条件（b35b5200d86a1c828032ace2），本期新增两项核查项：片上专用存储的软件复用路径（e613c089641aa69823d89440）与容量兜底路径的缺页/映射开销（616885756e47de8156fe36f5）；保真度核验前置不变：任何解析或仿真评估给出的组合与配置选型结论，必须先做保真度敏感性核验或实测子集校准再采信（00b1e333af36ad04d595bb8e、8104946691afb08271e55dd3、110c1ab948bcfdd6bedfcd94），Candelta的28nm后综合结果与未折算工艺的Thor对比在采信前同样需要实测校准（96c7df090b3071477beb66aa）；会改变判断的证据是：保真度修正后的异构/同构结论被真机实测推翻或复核、ARTISAN式练习知识被证明可跨加速器代际或厂商迁移、EPCC式免改码管线在FP32对等精度或逐元素/FFT负载上追平GPU、NVFP4在decode路径兑现收益、免训练indexer折叠在DeepSeek以外的稀疏注意力模型复现、MINT式低开销可观测在稠密模型与超32卡实测规模上保持、TMEM寄存器扩展复用在stencil以外的训练推理负载与功耗约束下保持收益，或规划器制造稀疏在流片/折算工艺对比中保持成功率与能效优势。"
+      "updated_by_issue": "2026-12-31",
+      "summary": "AI芯片证据继续收敛于『可用算力由软件栈与执行资源映射决定、而非峰值规格表』的判断，本期四条新增证据把该判断延伸到利用率差距的归因方法与能力兑现的瓶颈位置条件：其一，峰值与交付利用率的差距有了可复算的归因口径——roofline不含访存延迟，为流式张量单元推导闭式延迟极限后，交付率被带宽项与操作数容量比沿每级存储封顶，最优blocking下B200 BF16利用率71%、MI355X 64%、M4 SME 75–76%、TPU v4i约33%，六种公开设计均非带宽受限、AMX单核与Coral NPU判定为延迟受限，即限制因素常是片上缓存容量与供数延迟而非带宽（2467c17fc222218f6b183db6，https://arxiv.org/abs/2612.42285v1）；其二，量化能力兑现的上下文条件延伸到瓶颈位置本身——4-bit NVFP4 KV cache使B200解码注意力不再访存受限、瓶颈转移到SM端反量化数据流与softmax归约，扩带宽不再自动转化为吞吐，kernel几何均值1.33倍、vLLM端到端仅1.15倍，head dim与query组数同倍增时降至1.22–1.26倍、单请求无收益（67f08cd9aec3a8c4339dfcb8，https://arxiv.org/abs/2612.20134v1）；其三，多卡通信代码的功能与数值验证可脱离多卡环境——SMCCL在单GPU上未改NCCL设备代码复现完整通信语义，1142用例通过且2/4/8块B200流水线GPT的fp32损失逐比特一致，但rank流量超出显存后模拟的是内存带宽而非链路、不能预测集群绝对时间（0e60dd3c753b08942aea7123，https://arxiv.org/abs/2612.43155v1）；其四，光计算从静态权重推进到双动态矩阵乘——三类已制备光子chiplet实测跑通GPT-2与OPT-125M动态注意力、困惑度经噪声感知微调从104.3降至54.8接近数字基线51.8，但止于3入3出RF探针、吞吐与实测能效缺失、按原理样机对待（e822db5c1b34a1ba7f7ead19，https://arxiv.org/abs/2612.45924v1）；据此（inferred）判断不变：选型仍先核查软件控制点——编译器后端与host发射路径（3e2f7a45a66bd466463e1c1e）、内核融合粒度（7c9bb7799210698a698e05ff）、并行布局与通信隐藏阈值（1fa4576d1c038d2665b173af）、核调度与程序变换（948a373e2a1ea93f70f362a9）、执行资源分区与租户共享调度（467ef1c131bd3968e6eb8938、f1ef1f1c2197741369dba16e）、内核知识获取与工件化方式（dead8e34693743e062b7f4a3）、迁移管线的负载形状覆盖与精度对等（c5daf9dfc1328debcbd809dd）、精度路径的执行相位条件（b35b5200d86a1c828032ace2），并沿用前几期核查项：片上专用存储的软件复用路径（e613c089641aa69823d89440）与容量兜底路径的缺页/映射开销（616885756e47de8156fe36f5），本期新增两项：峰值-交付利用率差距的带宽/延迟/容量三极限归因（2467c17fc222218f6b183db6）与量化后瓶颈是否已从带宽移到SM端、扩带宽前先确认瓶颈位置（67f08cd9aec3a8c4339dfcb8）；保真度核验前置不变：任何解析或仿真评估给出的组合与配置选型结论，必须先做保真度敏感性核验或实测子集校准再采信（00b1e333af36ad04d595bb8e、8104946691afb08271e55dd3、110c1ab948bcfdd6bedfcd94），三极限判定基于公开数据分析而非实测复跑、SMCCL时延带宽数字限单GPU边界、光子chiplet能效为建模值，采信前均需实测校准（2467c17fc222218f6b183db6、0e60dd3c753b08942aea7123、e822db5c1b34a1ba7f7ead19）；前次『NVFP4在decode路径兑现收益』的触发条件部分达成——kernel层收益已在B200兑现而保留率受负载形状与瓶颈位置条件化（67f08cd9aec3a8c4339dfcb8），会改变判断的证据是：保真度修正后的异构/同构结论被真机实测推翻或复核、ARTISAN式练习知识被证明可跨加速器代际或厂商迁移、EPCC式免改码管线在FP32对等精度或逐元素/FFT负载上追平GPU、NVFP4 KV收益在B200与GQA以外或单请求场景兑现、三极限归因被实测复跑推翻或小批量解码纳入口径后结论反转、免训练indexer折叠在DeepSeek以外的稀疏注意力模型复现、MINT式低开销可观测在稠密模型与超32卡实测规模上保持、TMEM寄存器扩展复用在stencil以外的训练推理负载与功耗约束下保持收益、规划器制造稀疏在流片/折算工艺对比中保持成功率与能效优势、光子chiplet给出实测吞吐与能效并扩展到3入3出以外，或单GPU通信仿真被证明可预测集群绝对时间。"
     },
     {
       "topic_id": "ai_infra_horizontal",
@@ -44,16 +44,16 @@
       "path": "knowledge/roadmaps/cross_region.json",
       "version": 1,
       "change_type": "no_material_change",
-      "updated_by_issue": "2026-12-29",
-      "summary": "跨域传输的当前判断方向不变：收益边界仍止步单机、单集群或LAN而广域实测依旧为零，本期两条新证据同样全部落在边界之内，给\"传多少\"再补两档——按查询字节预算打包与接收端解压成本约束（EviCastKV按查询在固定字节预算内打包多模态KV、初始K/V从FullKV 301.50 MiB降到41.14 MiB、匹配容量下COCO CIDEr 107.84升到111.48，仍是单机eager口径未证serving吞吐；SpecZip按方差配bit把drafter训练缓存压16倍接受长度保留99-101%、读取带宽3.26降到0.225 GB/s解除带宽限制，并提示解压须在接收端GPU离开关键路径否则CPU解压反使压缩变慢、且压缩对象是训练缓存而非服务KV），而\"能不能导流、值不值得拉取、传多少\"三行账的可计算档位维持此前判断——导流端前缀缓存亚稳态崩溃获得第三次独立复现且扩到短提示（vLLM上一次180秒无关突发即把缓存逐入冷态，λ=2.0下4个种子冷态持续4500秒、冷态末段中位首token时间159-211秒对对照0.10秒，负载减半排空后命中率40秒内回归；Prefix-Cache Thrashing的200会话突发抖动、λc=μ*·λmiss阈值与escape副本上限仍在位，Obligo的恢复义务账本、非对称保护与会话SLO达成率较外部基线高11.8-29.3个百分点仍在位），会话准入与池隔离由此从单点观察升级为可复现的工程约束，跨域放置Agent Cache须先回答本地突发逐出如何隔离；拉取端近端复用价格锚继续叠加并新增表示选择维度（AWS会话环境显式关闭省28倍、共享省59倍，ZipBack加载host层KV比重算便宜约60倍，Atrium单目录统一放置命中率达oracle的99%，ESPA预取命中仅1-2%仍划定预取只在缓存命中态建立后才划算，ROCK约1,800万沙箱的跨轮状态保留与镜像预热仍不计数据访问成本；TokenBox把vision token与KV cache联合缓存后goodput达最佳基线1.1-1.9倍、量化一小时视频vision token仅0.47GB比压缩KV小42倍——单机先例提示跨域可传小体积提示无关表示而非整段KV，WAN代价未知）；传多少端字节杠杆再降一档并新增在线回本约束（KVBits把每token全层KV压成2KB共享码并在压缩域直接注意、较147KB约73倍、24GB L4可服务64路32k并发、LongBench保留99.32%，但编解码器约3100 token后才回本且跨域传输路径未实测；CP-KV Sharding分片后6.43对全量50.3 KB/token/rank、KVBytePack break-even带宽0.054/0.100 GB/s、RAPID压10-20倍仍限预压缩稳定缓存、SluiceKV页生命周期把盲预取浪费字节直接记账仍在位）；Aurora DSQL亚太对等区域仍是无量化数据的厂商可用性扩展。任何一条链路上出现实测WAN RTT、传输字节与P95仍是把该判断升级为阶段结论的分界。"
+      "updated_by_issue": "2026-12-31",
+      "summary": "跨域传输的当前判断方向不变：收益边界仍止步单机、单集群或LAN而广域实测依旧为零，本期四条新证据同样全部落在边界之内，但给上期\"跨域放置Agent Cache须先回答本地突发逐出如何隔离\"的约束补上第一个量化机制档——客户端准入（Cardea针对多Agent final调用要等最慢worker、显存需求最大时vLLM抢占重算拖慢的问题，在planner调用前按KV使用率与增量抢占信号以AIMD调整在飞任务数上限：2 GiB缓存突发下三目标全达标任务份额较FCFS平均提升20.5个百分点、抢占减少97%、吞吐差3%以内，边界限单GPU未修改vLLM与合成负载、最高速率下门口等待使到达至final首token均时最多增7.2%；其项目相关性明确给出会话跨域放置应在来源侧按KV足迹排队、以缓存压力信号触发准入而非默认开启），导流端三次独立复现的亚稳态崩溃（vLLM短提示突发入冷态、Prefix-Cache Thrashing阈值、Obligo恢复义务账本）由此有了可与池隔离并列的来源侧准入档位；拉取与驱逐侧补上行为保真度参照（删除旧工具响应KV的重放式测量协议：驱逐后从剩余上下文重算的首token较精确恢复最多提前12.7倍、删除最多释放82.2%缓存字节、动作分布改变至少比全删历史小83.7%，为跨域KV复用的本地重算与本地保留给出成本参照与跨域重建的行为保真度基线，但未评任务成功率、未写进消息的响应删后即失）；传多少端字节杠杆再加一档两级精度分层（CacheSplice自推测解码把单条128K请求GPU内KV从16.0缩到2.9 GiB精度持平、32K至128K峰值吞吐升1.4-2.1倍，单节点设计不含多机与跨域），压缩后可驻留KV规模由此成为跨域传输量与放置决策的输入；记忆共享方向Super-Mem把分组压缩对跨主题与时间关联的破坏变成可量化指标并给出结构保持替代（LongMemEval-S 78.6%超最强基线7.6pp、检索时延693/722ms非最低），支持\"传结构保持的块而非压缩原始文本\"但论文无跨域场景。任何一条链路上出现实测WAN RTT、传输字节与P95仍是把该判断升级为阶段结论的分界。"
     },
     {
       "topic_id": "dpu_inline",
       "topic_name": "DPU随路卸载",
       "path": "knowledge/roadmaps/dpu_inline.json",
       "version": 3,
-      "change_type": "material_change",
-      "updated_by_issue": "2026-12-28",
+      "change_type": "no_material_change",
+      "updated_by_issue": "2026-12-31",
       "summary": "对象存储的S3数据面卸载正在成为本专题最先成型的方向:12月以来三家厂商先后落地“控制面保持S3 API、数据面改走RDMA直写GPU内存”——MinIO自测0.95核42.4 GB/s对比调优HTTP loader 68.2核39.4 GB/s(f2e13717114efd563edf4265)、Cloudian单机架部署吞吐超1 TB/s(1f41fd3f5abce191061acd86)、Dell ObjectScale 4.4把S3 over RDMA推进到GA(254e7ea834b8ccd6dea726c1),协议、存储与元数据卸载分支据此形成产品化阶段并升为supported;限制因素是全部收益数字仍为厂商自述(Cloudian无CPU与时延数字、Dell的99% CPU降低缺基线)且路径均未经DPU,叠加BlueField-3上并发随路服务的片上争用可使吞吐最大损失54.9%(6fb9143d16841899ad21b664),当前应按“方案已可采购、收益待独立量化”看待该分支,独立第三方在含DPU路径与组合共存场景下的CPU/时延复现将改变判断。"
     },
     {
@@ -62,8 +62,8 @@
       "path": "knowledge/roadmaps/kv_management.json",
       "version": 1,
       "change_type": "no_material_change",
-      "updated_by_issue": "2026-12-28",
-      "summary": "自研 KV 栈改造优先级维持『流量自适应/语义感知驱逐＋含执行路径与操作历史的多维来源绑定缓存键』，硬约束不变：驱逐显式豁免共享系统前缀（5d1102e00e1db028ef31abfa），前缀缓存收益评估加测会话突发后恢复并配会话级准入上限（73a1d5802a02b1f79495e1e5、695ce8070e81123cecf88dbb），多租户共享须正确性（来源绑定键，f8c637164ffa4d998894ce4d）与隐私（DP 加噪计数准入，1c266012338ef85aca208d33）双约束同过，CPU 参与执行或驻留先验证算术逐位一致性（8bf16aa4bbd09d76c534db79），量化 KV 维护保持量化分组并以历史态检查验收（c0afd0872bf5cb633f220042）。显存与复用的操作谱系维持『按输入定预算→降档回收→下沉→逐出』，选型看池水位与收益形态：ATP 把缓存大小变成 prompt 的输出，逐层注意力统计自适应定保留量，128K 解码峰值显存较全缓存降 22.8%、任务分仅比全缓存低 0.82 分，但收益是解码峰值显存而非吞吐、不缩短 TTFT（210df6b88c43c7bd715ce265）；Downshift 把 KV 数据类型做成运行时可切原语，在抢占前补零拷贝降档回收档，agentic 负载同等 host 内存预算下 SLO miss 从 27% 降到 1%、等效容量达 FP8 pool 的 1.86 倍（810da53bf61955b2703e5bb0）；hybrid 栈逐出下沉前须先排 sink 病理，ReSink 解耦边界形成与状态传播后重复循环率从 80.3% 降到 0.0%、固定 4GB 池 goodput 最多 3.39 倍（纯 attention 模型无此病理，5d5f93ee94c85bb2998aa59f）；复用侧非前缀路径添离线代理构建形态，SurroKV 固定代理篇章加 10% 在线重算相对全 prefill 提速 3.0×–4.8×，对冲 SAFE-KV『修复慢于全量 prefill』的反证（bb22ed88a9b16424adad19bb）。2026-12-28 期给该谱系再补两个容量锚点，判断不变、边界更细：Infmem 把『划分』本身从启动期静态改为运行期动态——权重、KVCache 与激活进统一内存视图，hook 追踪逐笔分配并接管 KVCache 张量，先逐冷内存再按权重优先或 cycle-fit 选 victim、双 cap 超限即抢占，长短混合负载端到端时间较最佳静态 vLLM-offload 基线短 6.14 倍与 9.0 倍、轻相位 p50 TPOT 快 1.38–1.40 倍，但评估模型与显存配置未披露、仅单 GPU 小规模、卸载仅 host 内存（SSD 分层未证实）且不做前缀复用（74daa64e92534bb3fd12e1e7），可作自有栈容量调度参考而非复用证据；Godwit 在谱系末端补『烧权重』极限档——MatFormer 式嵌套配置单次生成内不可逆逐级烧权重换 KV 容量、动态规划定燃烧时刻表，Qwen3-8B 单卡可生成上下文从 2,049 扩至 38,913 token，等显存预算数倍溢出时准确率 0.62 对 SnapKV 0.36、小溢出时驱逐反而更优（cc77e9b5b01ee280728f0a2c），烧权重与驱逐的实测交叉点可直接标定容量腾挪策略的适用边界。既有判断继续成立：分层选型判据维持『可隐藏延迟/读取时间』（e926234583920f03754c0307、92cbdb7d1a1d2e48eed86d66、92726bcf94b204d14f5079f7）与『近似求值免读主存』（d3b673a3fbdd41b108035da1），分层组件持续演进（215f7a9f26f793db69178d5a），统一池加原地提升（1475c22646ec9d483310017a）与缓存图价值驱逐（9b458a91351f4afdd8b58610）仍是待自有负载复现的最大杠杆，需逐题可复现场景仍应审计 FP8 KV 默认内核或退回 16 位（b264fe979e46b2ce368a997f、03ef64972818234359298513），K=V 合并存储仍是先排查自有模型冗余的容量杠杆（d4b721befbfddff4ee664cd6），KV 复用必须配修复并按完成时间而非命中率衡量收益（07cf0d75501e751824aa799d）。会改变判断的观察点：『整池动态重划分在自有混合负载与更大显存配置的收益复现、SSD 分层扩展与追踪开销』『烧权重-驱逐交叉点在自有负载的溢出比分布与嵌套配置可得性』『自适应保留量在自有负载的保留量-质量曲线与峰值显存收益』『降档回收在自有 vLLM 部署的 SLO miss 收益、降档质量与抢占稀少时的趋平阈值』『hybrid 逐出下沉前 sink 病理筛查的实际命中面』『离线代理构建与在线定向修复在自有 RAG 负载的收益对比』，以及前期观察点——统一池加原地提升的命中率→吞吐复现与 TPOT 代价、缓存图价值驱逐的工程补齐成本与免图退化收益、语义 Hint 调度对统计预测器的相对增益与 Hint token 开销、固定步长复用在自有大批次负载的步长-精度权衡、量化维护历史态验收落地、多租户 ε–k–epoch 准入收益曲线与侧信道实测。"
+      "updated_by_issue": "2026-12-31",
+      "summary": "自研 KV 栈改造优先级维持『流量自适应/语义感知驱逐＋含执行路径与操作历史的多维来源绑定缓存键』，硬约束不变：驱逐显式豁免共享系统前缀（5d1102e00e1db028ef31abfa），前缀缓存收益评估加测会话突发后恢复并配会话级准入上限（73a1d5802a02b1f79495e1e5、695ce8070e81123cecf88dbb），多租户共享须正确性（来源绑定键，f8c637164ffa4d998894ce4d）与隐私（DP 加噪计数准入，1c266012338ef85aca208d33）双约束同过，CPU 参与执行或驻留先验证算术逐位一致性（8bf16aa4bbd09d76c534db79），量化 KV 维护保持量化分组并以历史态检查验收（c0afd0872bf5cb633f220042）。2026-12-31 期给该谱系补上『收益兑现』与『读取-重算边界』两个判据，判断不变、口径更硬：EvictOnce 证明页分数只由自身 keys 计算时在线驱逐等价全知决策、被驱逐页零拷贝立即归还分配器，固定 KV 池并发达 stock vLLM 的 1.45–1.68 倍、吞吐 1.22–1.24 倍（评分使 prefill 延长 0.5%–3%，收益受池结构与不驱逐问答页约束，795bcdd05b738b001e5cf97d），驱逐收益从此按『能否立即兑换成并发』而不是保留 token 计；ReFrame 把闲置专家显存经 typed frame rebinding 有界借用转为 KV 容量，Qwen3-235B 权重超四卡显存时完成时间较 vLLM 0.29 加速 2.75×、较 SGLang 0.5.17 加速 2.94×（基线均加 40 GiB/GPU CPU offload、原型禁用前缀缓存，0c2ad6a2899bbb9b26383c82），把 DPS 的权重-KV 弹性借用扩展到 MoE 专家显存；ContigSplit 给分层放置补量化边界——浅层 KV 从下层读取延迟可高于 GPU 重算、盲卸载可劣于纯 HBM，按层边际价值浅层重算、只卸深层连续段后四条生产 trace 领先盲卸载 10.4–53.5 个百分点、SSD 写量削减 87.8%–99.5%、P99 TTFT 降 77.4%（理论保证限于加权单对象分页模型，da65e8b8531de4d69a418b90），『可隐藏延迟/读取时间』判据细化为『按层比较读取与重算』；复用侧 SpliceServe 把非前缀复用推进到 serving 口径——多文档检索段落换序令前缀缓存漏复用，文档整篇 INT4 条目位置无关复用、修复按层组与 decode 步交错在池内低停顿执行，17 个 H20 设置吞吐达 HiCache 前缀缓存 1.60–3.00 倍、p90 decode 停顿 0.109–0.223 秒且质量与全量 prefill 相当（MoE 收益明显更小、4/17 输出长度显著上升，1bdd65d95d43ff139b180929），与 SurroKV 离线代理构建、目标块定向修复互为替代形态。显存与复用的操作谱系维持『按输入定预算→降档回收→下沉→逐出』，选型看池水位与收益形态：ATP 把缓存大小变成 prompt 的输出，逐层注意力统计自适应定保留量，128K 解码峰值显存较全缓存降 22.8%、任务分仅比全缓存低 0.82 分，但收益是解码峰值显存而非吞吐、不缩短 TTFT（210df6b88c43c7bd715ce265）；Downshift 把 KV 数据类型做成运行时可切原语，在抢占前补零拷贝降档回收档，agentic 负载同等 host 内存预算下 SLO miss 从 27% 降到 1%、等效容量达 FP8 pool 的 1.86 倍（810da53bf61955b2703e5bb0）；hybrid 栈逐出下沉前须先排 sink 病理，ReSink 解耦边界形成与状态传播后重复循环率从 80.3% 降到 0.0%、固定 4GB 池 goodput 最多 3.39 倍（纯 attention 模型无此病理，5d5f93ee94c85bb2998aa59f）；复用侧非前缀路径添离线代理构建形态，SurroKV 固定代理篇章加 10% 在线重算相对全 prefill 提速 3.0×–4.8×，对冲 SAFE-KV『修复慢于全量 prefill』的反证（bb22ed88a9b16424adad19bb）。2026-12-28 期给该谱系再补两个容量锚点，判断不变、边界更细：Infmem 把『划分』本身从启动期静态改为运行期动态——权重、KVCache 与激活进统一内存视图，hook 追踪逐笔分配并接管 KVCache 张量，先逐冷内存再按权重优先或 cycle-fit 选 victim、双 cap 超限即抢占，长短混合负载端到端时间较最佳静态 vLLM-offload 基线短 6.14 倍与 9.0 倍、轻相位 p50 TPOT 快 1.38–1.40 倍，但评估模型与显存配置未披露、仅单 GPU 小规模、卸载仅 host 内存（SSD 分层未证实）且不做前缀复用（74daa64e92534bb3fd12e1e7），可作自有栈容量调度参考而非复用证据；Godwit 在谱系末端补『烧权重』极限档——MatFormer 式嵌套配置单次生成内不可逆逐级烧权重换 KV 容量、动态规划定燃烧时刻表，Qwen3-8B 单卡可生成上下文从 2,049 扩至 38,913 token，等显存预算数倍溢出时准确率 0.62 对 SnapKV 0.36、小溢出时驱逐反而更优（cc77e9b5b01ee280728f0a2c），烧权重与驱逐的实测交叉点可直接标定容量腾挪策略的适用边界。既有判断继续成立：分层选型判据维持『可隐藏延迟/读取时间』（e926234583920f03754c0307、92cbdb7d1a1d2e48eed86d66、92726bcf94b204d14f5079f7）与『近似求值免读主存』（d3b673a3fbdd41b108035da1），分层组件持续演进（215f7a9f26f793db69178d5a），统一池加原地提升（1475c22646ec9d483310017a）与缓存图价值驱逐（9b458a91351f4afdd8b58610）仍是待自有负载复现的最大杠杆，需逐题可复现场景仍应审计 FP8 KV 默认内核或退回 16 位（b264fe979e46b2ce368a997f、03ef64972818234359298513），K=V 合并存储仍是先排查自有模型冗余的容量杠杆（d4b721befbfddff4ee664cd6），KV 复用必须配修复并按完成时间而非命中率衡量收益（07cf0d75501e751824aa799d）。『页级自键分数驱逐零拷贝归还分配器在自有 vLLM 池结构的并发兑现与评分开销』『闲置专家显存有界借用在自有 MoE 配置的收益复现、借帧对专家供给的干扰及与前缀缓存共存的边界』『按深度拆分读写（浅层重算、深层卸载）在自有 trace 的读取-重算交叉点与调度器集成代价』『文档级位置无关复用与 exact 前缀路径叠加部署的停顿、MoE 收益折损与逐配置画像成本』『整池动态重划分在自有混合负载与更大显存配置的收益复现、SSD 分层扩展与追踪开销』『烧权重-驱逐交叉点在自有负载的溢出比分布与嵌套配置可得性』『自适应保留量在自有负载的保留量-质量曲线与峰值显存收益』『降档回收在自有 vLLM 部署的 SLO miss 收益、降档质量与抢占稀少时的趋平阈值』『hybrid 逐出下沉前 sink 病理筛查的实际命中面』『离线代理构建与在线定向修复在自有 RAG 负载的收益对比』，以及前期观察点——统一池加原地提升的命中率→吞吐复现与 TPOT 代价、缓存图价值驱逐的工程补齐成本与免图退化收益、语义 Hint 调度对统计预测器的相对增益与 Hint token 开销、固定步长复用在自有大批次负载的步长-精度权衡、量化维护历史态验收落地、多租户 ε–k–epoch 准入收益曲线与侧信道实测。"
     },
     {
       "topic_id": "memory_dsa",
@@ -96,10 +96,10 @@
       "topic_id": "tpn",
       "topic_name": "状态感知网络、TPN",
       "path": "knowledge/roadmaps/tpn.json",
-      "version": 15,
+      "version": 16,
       "change_type": "material_change",
-      "updated_by_issue": "2026-12-29",
-      "summary": "TPN本期证据（TokenSimV3 0a802011b9c88439bec47227、PipeLilt 7fc7807c1cd4666b1fd536a4、TesseraKV ef2e4e7a5621b2a33d52ae99、REFORGE 940fbc7536273efd374c225b）全部是评估工具、单节点机制或非网络域基线，没有改变上期『跨节点与码率自适应两个缺口已出现实测机制但对照门槛仍未过』的核心判断——TokenSimV3把部署前评估底座扩展到三层KVCache层级加拓扑感知集合通信建模（生产GB200/GB300集群吞吐预测误差7.1%–9.9%），使KVCache感知与P/D解耦调度可以先仿真再上真机但它本身不是网络机制；TesseraKV把模型侧『先分页压缩再传输』立为分页-打分联合基线（co-retrieval统一划分与打分、解码吞吐达全cache的1.23–1.33倍、约3.5–4.0% TTFT开销、NoPE下推导），抬高KV传输调度的对照门槛；REFORGE把搬运-重算联合定价扩展到生成式推荐域（活动度分层放置加成本模型选重算比例、较全缓存基线几何平均提速3.035倍）但无TTFT/TPOT口径且外推未验证；PipeLilt证明decode配速需感知prefill进度（四类气泡联合调度对vLLM吞吐提升19.4%/32.6%、对最强基线仍提升4.0%–14.2%）但限单机PCIe且KV跨池交接开销仍无量化；因此当前判断维持：网络侧KV传输、带宽与放置机制仍缺相对纯调度、GPU侧稀疏/分页基线、主机侧换介质与规避式调度在多节点多租户口径下同时报告聚合KV传输量与网络利用率的对照，只有出现满足该口径的已发布系统、或先经TokenSimV3类拓扑感知模拟器给出网络侧机制的预仿真增量再经真机复核，才应上调对网络侧机制的判断。"
+      "updated_by_issue": "2026-12-31",
+      "summary": "TPN本期证据（Tianqu d3cf126d980715b76a8d9566、MemStretch 7ed41b3646548d4bc095c2fd、RASP e2edd6fdc25687f0d883a6f9、umt f29f926bea62239f80d6ca24）全部落在KVCache感知调度分支，未改变上期『跨节点与码率自适应两个缺口已出现实测机制但对照门槛仍未过』的核心判断——MemStretch首次给出网络侧交接调度可追回容量的量化上界（PD分离交接平均浪费28.8%解码KV容量，就绪优先接纳加延迟分配加空闲NIC多轨中继降浪费69%，对vLLM-Push吞吐升29.2%、平均TTFT降30.8%、8对1汇聚KV传输时间省91.1%），是四条中最接近网络侧机制口径的实测，但仅对照vLLM-Push单基线、中位TPOT升5.5%、未报聚合KV传输量与网络利用率；Tianqu把KVCache池挂上Scale-up互联（128K前缀重载TTFT较主机PCIe降56%、吞吐升102.7%，对等显存模拟池硬件）与umt的分配感知RDMA零中转（较最优staged管线最高提速28%、PD分离SGLang TTFT均值降9.2%，限GB10测试床）把互联侧池入口与零拷贝传输立为主机侧/互联侧新基线；RASP按回报预测在轮次末放置LEO闲置会话KV（闲置传输降58.0%/10.2%、SLO达成率升至99.2%/99.1%）仍是轨迹仿真且TTFT尾部增44至73毫秒；因此当前判断维持：网络侧KV传输、带宽与放置机制仍缺相对纯调度、GPU侧稀疏/分页基线、主机侧换介质与规避式调度在多节点多租户口径下同时报告聚合KV传输量与网络利用率的对照，只有出现满足该口径的已发布系统（MemStretch类机制补上多基线与网络利用率口径是最近路径）、或先经TokenSimV3类拓扑感知模拟器给出预仿真增量再经真机复核，才应上调对网络侧机制的判断。"
     }
   ],
   "ideas": [
@@ -192,6 +192,17 @@
       "last_updated_issue": "2026-11-18"
     },
     {
+      "idea_id": "idea_095e86637e5ebc6ad711",
+      "title": "访问点随时间变化时闲置会话KV应按回报预测在轮次末一次直送而非逐次迁移",
+      "idea_type": "research_hypothesis",
+      "status": "observing",
+      "topic_ids": [
+        "tpn"
+      ],
+      "path": "knowledge/ideas/idea_095e86637e5ebc6ad711.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "idea_id": "idea_0b72179a5dcd84752722",
       "title": "对Agent补丁做生成后必要性剪枝：按轨迹步骤归因与oracle回放判定单元去留",
       "idea_type": "solution_concept",
@@ -234,6 +245,17 @@
       ],
       "path": "knowledge/ideas/idea_0ec26d38c1c8dc611766.json",
       "last_updated_issue": "2026-12-25"
+    },
+    {
+      "idea_id": "idea_1026dc2ab68040647484",
+      "title": "张量单元峰值-交付利用率差距可由带宽-延迟-容量三极限闭式归因",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "ai_chip_accelerator"
+      ],
+      "path": "knowledge/ideas/idea_1026dc2ab68040647484.json",
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_109242fa1bfed10f791e",
@@ -401,6 +423,17 @@
       "last_updated_issue": "2026-12-07"
     },
     {
+      "idea_id": "idea_22444176f4b938e1c976",
+      "title": "页级自键分数驱逐零拷贝归还分配器把省出显存兑换成并发的假设",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "kv_management"
+      ],
+      "path": "knowledge/ideas/idea_22444176f4b938e1c976.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "idea_id": "idea_2442bbba5ed20af34899",
       "title": "显式意图条件路由能否降低多工具Agent的工具选择错误率并使路由失败与执行失败可分离归因",
       "idea_type": "research_hypothesis",
@@ -421,6 +454,17 @@
       ],
       "path": "knowledge/ideas/idea_250f55b602bfb16ff43e.json",
       "last_updated_issue": "2026-12-14"
+    },
+    {
+      "idea_id": "idea_265d9489e14e5b063724",
+      "title": "自演化Harness把修改范围当一等演化对象：原子分解、配对增益冻结冷却与验证门回滚",
+      "idea_type": "solution_concept",
+      "status": "seed",
+      "topic_ids": [
+        "agent_acceleration"
+      ],
+      "path": "knowledge/ideas/idea_265d9489e14e5b063724.json",
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_267dc0f8439e4553e858",
@@ -464,7 +508,7 @@
         "cross_region"
       ],
       "path": "knowledge/ideas/idea_2de9d7be1767a748b747.json",
-      "last_updated_issue": "2026-11-09"
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_2e78606816574cedce12",
@@ -508,7 +552,7 @@
         "ai_chip_accelerator"
       ],
       "path": "knowledge/ideas/idea_30e35e81d5172a1e7747.json",
-      "last_updated_issue": "2026-12-28"
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_310170d9b9d0c089a198",
@@ -618,7 +662,7 @@
         "kv_management"
       ],
       "path": "knowledge/ideas/idea_3957174660eb8129b82b.json",
-      "last_updated_issue": "2026-12-25"
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_39929c3488649108be87",
@@ -907,6 +951,17 @@
       "last_updated_issue": "2026-12-14"
     },
     {
+      "idea_id": "idea_4d1789164068eed4cea8",
+      "title": "MoE 闲置权重显存有界借用转 KV 容量的显存受限服务假设",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "kv_management"
+      ],
+      "path": "knowledge/ideas/idea_4d1789164068eed4cea8.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "idea_id": "idea_4f96be15075e7c1d9472",
       "title": "检测Frame Lock后在回合边界用零LLM种子重置长会话上下文",
       "idea_type": "solution_concept",
@@ -927,6 +982,17 @@
       ],
       "path": "knowledge/ideas/idea_51a518e0dff7de88d2b5.json",
       "last_updated_issue": "2026-12-19"
+    },
+    {
+      "idea_id": "idea_5345d410042de0854e1b",
+      "title": "分层前缀缓存按深度拆分读写浅层重算深层卸载的收益边界假设",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "kv_management"
+      ],
+      "path": "knowledge/ideas/idea_5345d410042de0854e1b.json",
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_53c8cc189b926f907071",
@@ -1245,7 +1311,7 @@
         "agent_acceleration"
       ],
       "path": "knowledge/ideas/idea_7ba369353fb1935cba45.json",
-      "last_updated_issue": "2026-12-29"
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_7cea53838cadf86b598c",
@@ -1280,6 +1346,17 @@
       ],
       "path": "knowledge/ideas/idea_83252d9da6e9218f719a.json",
       "last_updated_issue": "2026-12-21"
+    },
+    {
+      "idea_id": "idea_834b722cb00d7d994804",
+      "title": "GPU直连I/O与主机内核栈在共享NVMe namespace上的双主权共存能否在并发混合负载下保持正确且开销可接受",
+      "idea_type": "research_hypothesis",
+      "status": "observing",
+      "topic_ids": [
+        "accelerator_io_datapath"
+      ],
+      "path": "knowledge/ideas/idea_834b722cb00d7d994804.json",
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_855569dc2bf9daf556ed",
@@ -1359,6 +1436,17 @@
       "last_updated_issue": "2026-12-23"
     },
     {
+      "idea_id": "idea_9158dbd39d1b52c3cb87",
+      "title": "PD分离交接浪费的解码KV容量应按就绪度接纳、延迟分配与空闲NIC多轨传输追回",
+      "idea_type": "research_hypothesis",
+      "status": "observing",
+      "topic_ids": [
+        "tpn"
+      ],
+      "path": "knowledge/ideas/idea_9158dbd39d1b52c3cb87.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "idea_id": "idea_94d493430ba0f03136d2",
       "title": "边缘SoC的CPU–NPU算子部署可由张量几何分组的离线实测择优统一决策",
       "idea_type": "research_hypothesis",
@@ -1400,7 +1488,7 @@
         "cross_region"
       ],
       "path": "knowledge/ideas/idea_9837c70b40bbf300aaec.json",
-      "last_updated_issue": "2026-12-23"
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_984fec4fcf65a75a6b1f",
@@ -1469,6 +1557,17 @@
       "last_updated_issue": "2026-11-18"
     },
     {
+      "idea_id": "idea_9ff0b0f758a1089c1883",
+      "title": "预算化委托与失败接管harness能否让冻结专用执行器在长时程任务上同时改善成功率与成本",
+      "idea_type": "solution_concept",
+      "status": "seed",
+      "topic_ids": [
+        "frontier_exploration"
+      ],
+      "path": "knowledge/ideas/idea_9ff0b0f758a1089c1883.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "idea_id": "idea_a07cffedff15850322df",
       "title": "权限与验收门的策略更新收敛到单点效果校验并记录规则作者，阻断应答侧改写拒绝规则",
       "idea_type": "solution_concept",
@@ -1521,7 +1620,7 @@
         "agent_acceleration"
       ],
       "path": "knowledge/ideas/idea_a90d71c35ea8a0f208da.json",
-      "last_updated_issue": "2026-12-21"
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_ab275e13cdb92df88bc7",
@@ -1544,6 +1643,17 @@
       ],
       "path": "knowledge/ideas/idea_ab3aa9c919248ccc4f3e.json",
       "last_updated_issue": "2026-12-09"
+    },
+    {
+      "idea_id": "idea_ab84ad47ad564f339270",
+      "title": "审查与定位类任务开局一次装包：广度优先上下文加检索限轮替代逐位置串行检索",
+      "idea_type": "solution_concept",
+      "status": "seed",
+      "topic_ids": [
+        "agent_acceleration"
+      ],
+      "path": "knowledge/ideas/idea_ab84ad47ad564f339270.json",
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_aeeab7e5405b287bcc29",
@@ -1741,7 +1851,7 @@
         "tpn"
       ],
       "path": "knowledge/ideas/idea_c8eef37c1d9a2a6dfad0.json",
-      "last_updated_issue": "2026-12-28"
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_c95b5df1566c884759cd",
@@ -1865,6 +1975,17 @@
       "last_updated_issue": "2026-12-21"
     },
     {
+      "idea_id": "idea_d4b40ac78721de2972f6",
+      "title": "教训—归因—轨迹三层溯源链接与运行时下钻能否消除经验记忆引发的Agent任务回归",
+      "idea_type": "solution_concept",
+      "status": "seed",
+      "topic_ids": [
+        "frontier_exploration"
+      ],
+      "path": "knowledge/ideas/idea_d4b40ac78721de2972f6.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "idea_id": "idea_d7b70df1a4fcb3dd6a20",
       "title": "用暖沙箱池与复用安全校验替代逐任务新建沙箱",
       "idea_type": "solution_concept",
@@ -1961,7 +2082,7 @@
         "frontier_exploration"
       ],
       "path": "knowledge/ideas/idea_e1adc9b7bd0576168c85.json",
-      "last_updated_issue": "2026-12-29"
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_e201a2fc3d5bd226c7fe",
@@ -1972,7 +2093,7 @@
         "accelerator_io_datapath"
       ],
       "path": "knowledge/ideas/idea_e201a2fc3d5bd226c7fe.json",
-      "last_updated_issue": "2026-11-06"
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_e2f9f007a7d278e1e449",
@@ -2118,6 +2239,17 @@
       "last_updated_issue": "2026-12-15"
     },
     {
+      "idea_id": "idea_f0ee7cbb833f8204b25a",
+      "title": "因果干预验证的神经函数封装能否把冻结网络内部计算变成可组合的工具调用",
+      "idea_type": "research_hypothesis",
+      "status": "seed",
+      "topic_ids": [
+        "frontier_exploration"
+      ],
+      "path": "knowledge/ideas/idea_f0ee7cbb833f8204b25a.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "idea_id": "idea_f23cde899a7747d8ffca",
       "title": "契约化隔离评审下的编码代理内核自优化通道（任务契约+CPU容器隔离+共享GPU调度+可跨代迁移skill）能持续产出被主流引擎上游接受的内核优化并跨GPU代迁移，合并率留存、独立复现与skill跨代有效性待检验",
       "idea_type": "research_hypothesis",
@@ -2148,7 +2280,7 @@
         "cross_region"
       ],
       "path": "knowledge/ideas/idea_f50334e3d5c6d81a80c5.json",
-      "last_updated_issue": "2026-12-28"
+      "last_updated_issue": "2026-12-31"
     },
     {
       "idea_id": "idea_f6c027b14d27e5d7bba6",
@@ -2315,6 +2447,19 @@
       "trigger_issue": "2026-12-07",
       "path": "knowledge/idea-candidates/candidate_03aa11f8d422220637ce.json",
       "last_updated_issue": "2026-12-07"
+    },
+    {
+      "candidate_id": "candidate_03e86b7759dd6475896d",
+      "title": "两级精度KV分层压缩长上下文显存：低比特驻GPU自推测起草、残余位驻主机按注意力稀疏拼回高精度",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "cross_region"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-31",
+      "path": "knowledge/idea-candidates/candidate_03e86b7759dd6475896d.json",
+      "last_updated_issue": "2026-12-31"
     },
     {
       "candidate_id": "candidate_045301052ee5f2b35358",
@@ -3539,6 +3684,19 @@
       "last_updated_issue": "2026-12-19"
     },
     {
+      "candidate_id": "candidate_38972c72f454e5422509",
+      "title": "Tianqu把KVCache内存池直挂Scale-up互联替代主机PCIe入口：FPGA内存桥接转后端DDR、统一编址拓扑无关规划、行粒度聚集随解码CUDA图，抬高并发前缀重载的并发与吞吐上限",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "tpn"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-31",
+      "path": "knowledge/idea-candidates/candidate_38972c72f454e5422509.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "candidate_id": "candidate_3ae7958e0fa1439aff2a",
       "title": "位置无关KV复用在推理模型上退化：固定文本编译、注意力Top行重算与均值传播的免训练修复",
       "idea_type": "solution_concept",
@@ -3812,6 +3970,19 @@
       "last_updated_issue": "2026-11-02"
     },
     {
+      "candidate_id": "candidate_4391cd32fae979d9056a",
+      "title": "编码Harness中断报告如实化：恢复历史保留已启动调用、未知结果先核查文案消除中断诱发的重复副作用",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "agent_acceleration"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-31",
+      "path": "knowledge/idea-candidates/candidate_4391cd32fae979d9056a.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "candidate_id": "candidate_43f490bd18a15229bf1a",
       "title": "同族模型间以KV缓存插值替代文本交换",
       "idea_type": "solution_concept",
@@ -4031,6 +4202,19 @@
       "trigger_issue": "2026-11-13",
       "path": "knowledge/idea-candidates/candidate_53c8cc189b926f907071.json",
       "last_updated_issue": "2026-11-13"
+    },
+    {
+      "candidate_id": "candidate_53f786682d1737ab6fbd",
+      "title": "驱逐自键分数零拷贝归还接入typed帧池：回收KV页即时重绑定转借专家权重，MoE服务显存双向流动",
+      "idea_type": "solution_concept",
+      "disposition": "proposed",
+      "topic_ids": [
+        "kv_management"
+      ],
+      "origin_kind": "cross_source_synthesis",
+      "trigger_issue": "2026-12-31",
+      "path": "knowledge/idea-candidates/candidate_53f786682d1737ab6fbd.json",
+      "last_updated_issue": "2026-12-31"
     },
     {
       "candidate_id": "candidate_53f9a1c0e19dc4026647",
@@ -5412,6 +5596,19 @@
       "last_updated_issue": "2026-11-11"
     },
     {
+      "candidate_id": "candidate_89812fd9904b83ccb019",
+      "title": "SMCCL把NCCL多rank集合通信搬进单GPU：SM分组rank经全局内存互写，不改设备代码复现多卡归约顺序",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "ai_chip_accelerator"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-31",
+      "path": "knowledge/idea-candidates/candidate_89812fd9904b83ccb019.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "candidate_id": "candidate_89ba604593a5efe6de96",
       "title": "GDS 1.20随BaseOS 10.1 LTS进入生产栈：计数器验证与诊断工具补齐部署闭环，直连路径扩展到Vera Rubin NVL72",
       "idea_type": "research_hypothesis",
@@ -6075,6 +6272,19 @@
       "last_updated_issue": "2026-11-06"
     },
     {
+      "candidate_id": "candidate_9c8da8f563cd91216e8c",
+      "title": "umt以分配感知RDMA传输消除统一内存SoC上KV池的主机中转：用户态TCP侧信道建RC队列对、预填核直写NIC注册slab零拷贝、解码原位消费",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "tpn"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-31",
+      "path": "knowledge/idea-candidates/candidate_9c8da8f563cd91216e8c.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "candidate_id": "candidate_9d439729d29356fd6625",
       "title": "按轨迹生命周期预测动态分配PD解耦资源",
       "idea_type": "solution_concept",
@@ -6530,6 +6740,19 @@
       "last_updated_issue": "2026-11-06"
     },
     {
+      "candidate_id": "candidate_ac358da9e16b294632e7",
+      "title": "编码代理程序进化的三权分立：govern/propose/judge各设唯一主体并私有化评估器证据",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "agent_acceleration"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-31",
+      "path": "knowledge/idea-candidates/candidate_ac358da9e16b294632e7.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "candidate_id": "candidate_ac93432a5522e02a0daa",
       "title": "以逐块数据搬运成本驱动LLM serving的KV分层放置决策",
       "idea_type": "solution_concept",
@@ -6554,6 +6777,19 @@
       "trigger_issue": "2026-12-15",
       "path": "knowledge/idea-candidates/candidate_ad0ba5cd5e52becfd741.json",
       "last_updated_issue": "2026-12-15"
+    },
+    {
+      "candidate_id": "candidate_ad1ad1676fe32a495a99",
+      "title": "结构保持的三段式记忆组织：分组压缩降本后仍支撑多步查询取证",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "cross_region"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-31",
+      "path": "knowledge/idea-candidates/candidate_ad1ad1676fe32a495a99.json",
+      "last_updated_issue": "2026-12-31"
     },
     {
       "candidate_id": "candidate_add3e511f2d30a5279d5",
@@ -6647,6 +6883,19 @@
       "last_updated_issue": "2026-11-09"
     },
     {
+      "candidate_id": "candidate_b1890a8f5ba9d417535e",
+      "title": "光子chiplet双动态矩阵乘实测跑通GPT-2动态注意力：chiplet复制平方扩算力而调制器只线性增长",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "ai_chip_accelerator"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-31",
+      "path": "knowledge/idea-candidates/candidate_b1890a8f5ba9d417535e.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "candidate_id": "candidate_b245016c1edea791b0e3",
       "title": "增量快照加按需取回解耦Agent沙箱环境状态与物理资源：恢复先于异步发布让远端复用胜过本地重算",
       "idea_type": "solution_concept",
@@ -6684,6 +6933,19 @@
       "trigger_issue": "2026-11-11",
       "path": "knowledge/idea-candidates/candidate_b3d5a9083f7e35d813fa.json",
       "last_updated_issue": "2026-11-11"
+    },
+    {
+      "candidate_id": "candidate_b5ac76dcec369f87dcee",
+      "title": "客户端AIMD准入门抑制多Agent KV缓存颠簸：按KV压力与抢占信号调在飞上限，把等待移出vLLM以保住最慢final调用",
+      "idea_type": "solution_concept",
+      "disposition": "deferred",
+      "topic_ids": [
+        "cross_region"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-31",
+      "path": "knowledge/idea-candidates/candidate_b5ac76dcec369f87dcee.json",
+      "last_updated_issue": "2026-12-31"
     },
     {
       "candidate_id": "candidate_b64f1c85065556ac4e7e",
@@ -6797,10 +7059,10 @@
       "topic_ids": [
         "ai_chip_accelerator"
       ],
-      "origin_kind": "cross_source_synthesis",
-      "trigger_issue": "2026-11-11",
+      "origin_kind": "cross_issue_synthesis",
+      "trigger_issue": "2026-12-31",
       "path": "knowledge/idea-candidates/candidate_baef9b8116be660eca0c.json",
-      "last_updated_issue": "2026-11-11"
+      "last_updated_issue": "2026-12-31"
     },
     {
       "candidate_id": "candidate_bb6daf9d586b0ec7f248",
@@ -7817,6 +8079,19 @@
       "last_updated_issue": "2026-11-02"
     },
     {
+      "candidate_id": "candidate_e8e735baf30963c8f490",
+      "title": "DPDK 26.11移除ethdev队列统计上限：DPU随路卸载的全队列xstats能否暴露16队列视图看不到的覆盖缺口",
+      "idea_type": "research_hypothesis",
+      "disposition": "deferred",
+      "topic_ids": [
+        "dpu_inline"
+      ],
+      "origin_kind": "single_evidence",
+      "trigger_issue": "2026-12-31",
+      "path": "knowledge/idea-candidates/candidate_e8e735baf30963c8f490.json",
+      "last_updated_issue": "2026-12-31"
+    },
+    {
       "candidate_id": "candidate_e948559d470ab55db3fc",
       "title": "按并行层级端口段标记实现万卡训练网络故障免重启分层恢复：ECMP按层选路与QP沉没算力优先迁移",
       "idea_type": "solution_concept",
@@ -8320,7 +8595,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-10",
-      "last_seen_issue": "2026-12-29",
+      "last_seen_issue": "2026-12-31",
       "evidence_item_ids": [
         "radar_99ba4ed0f9936caea1e5",
         "radar_63df618d0cb6a6c6cfec",
@@ -8527,7 +8802,12 @@
         "radar_125503cbdbe80d160718",
         "radar_d7a5928a89442e4df0f3",
         "radar_ff43615ed1a812607146",
-        "radar_af717f2c279bc976b79e"
+        "radar_af717f2c279bc976b79e",
+        "radar_6e832941f9400cb38527",
+        "radar_4aad5251f4972e7faae3",
+        "radar_a8f32471c3a55d07b12f",
+        "radar_ee96f4ea989be2d810a2",
+        "radar_ed8a46c36b12d6ffaf49"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.06301",
@@ -8735,7 +9015,12 @@
         "https://github.com/inclusionAI/LLaDA3.0-Live",
         "https://fireworks.ai/blog/open-models-are-rapidly-changing-the-economics-of-building-ai-agents",
         "https://x.com/TencentHunyuan/status/2137539261385826754",
-        "https://www.marktechpost.com/2026/12/28/what-is-a-decision-model"
+        "https://www.marktechpost.com/2026/12/28/what-is-a-decision-model",
+        "https://github.com/QwenLM/qwen-code/releases/tag/v0.35.0",
+        "https://github.com/Tencent/WeKnora/releases/tag/v0.9.3",
+        "https://www.marktechpost.com/2026/12/30/what-is-an-agent-harness",
+        "https://darklight1.substack.com/p/claude-deleted-work-anthropic-patent-liability",
+        "https://tessl.io/blog/automated-checks-in-agentic-factories"
       ],
       "idea_ids": [],
       "promotion_reason": null,
@@ -8749,7 +9034,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-23",
-      "last_seen_issue": "2026-12-29",
+      "last_seen_issue": "2026-12-31",
       "evidence_item_ids": [
         "9534ebfb735333bf4c38a088",
         "5c600b1b112f6638a2229341",
@@ -8879,7 +9164,10 @@
         "36905ddbee867fd94b1316ab",
         "9ba7eff10a35fb55b3ea624c",
         "d73c937d0ad10c21e8873473",
-        "fad7d32b24224c1b16ccca6c"
+        "fad7d32b24224c1b16ccca6c",
+        "335a46ed01bf652183add944",
+        "0620162360d39d54a7dc496a",
+        "8a126bfae6cfa207789fc549"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.19861v1",
@@ -9010,7 +9298,10 @@
         "https://arxiv.org/abs/2612.33911v1",
         "https://arxiv.org/abs/2612.24235v1",
         "https://arxiv.org/abs/2611.13960v1",
-        "https://arxiv.org/abs/2611.08219v1"
+        "https://arxiv.org/abs/2611.08219v1",
+        "https://arxiv.org/abs/2612.19034v1",
+        "https://arxiv.org/abs/2611.14320v1",
+        "https://arxiv.org/abs/2611.12865v1"
       ],
       "idea_ids": [
         "idea_0913234c3dcf2f38e1f5",
@@ -9040,7 +9331,9 @@
         "idea_e5172af3eb2c8866ddc9",
         "idea_58262c947b3f33f6e610",
         "idea_e1adc9b7bd0576168c85",
-        "idea_4acaf262b224f95dfe13"
+        "idea_4acaf262b224f95dfe13",
+        "idea_9ff0b0f758a1089c1883",
+        "idea_d4b40ac78721de2972f6"
       ],
       "promotion_reason": null,
       "promotion_target": null
@@ -9053,7 +9346,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-10",
-      "last_seen_issue": "2026-12-29",
+      "last_seen_issue": "2026-12-31",
       "evidence_item_ids": [
         "radar_0ea8bdbe1bf914d4008e",
         "radar_c7498c238d7f20b734c7",
@@ -9190,7 +9483,9 @@
         "radar_c118e89d0027d8a06c31",
         "radar_8edcba2290e1f5d5b1db",
         "radar_967dd08f0cd9142e1410",
-        "radar_8724edaf8ef6f2127ee8"
+        "radar_8724edaf8ef6f2127ee8",
+        "radar_3b90c0292c5e666bb3d4",
+        "radar_954fccf280ebe6dbca57"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.04450v1",
@@ -9328,7 +9623,9 @@
         "https://www.minimax.io/blog/eda-chip-design",
         "https://www.ithome.com/1/048/915.htm",
         "https://x.com/SandAI_HQ/status/2137579376325886436",
-        "https://x.com/MiniMax__AI/status/2137724823216517544"
+        "https://x.com/MiniMax__AI/status/2137724823216517544",
+        "https://huggingface.co/inclusionAI/Uni-Merge-Qwen3.5-9B-Embodied-9in1",
+        "https://pytorch.org/blog/faster-muse-spark-open-decoding-on-amd-mi350x-with-tlx-kernels"
       ],
       "idea_ids": [],
       "promotion_reason": null,
@@ -9342,7 +9639,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-23",
-      "last_seen_issue": "2026-12-29",
+      "last_seen_issue": "2026-12-31",
       "evidence_item_ids": [
         "radar_f4998433a881f222ad38",
         "radar_8d5d9c55ca8948384571",
@@ -9397,7 +9694,10 @@
         "radar_5f4335c91da9340ff7b8",
         "radar_ac5d79c936707c24a365",
         "radar_00cd2729b1450d2bc874",
-        "radar_797b0cd046c5e999a7d5"
+        "radar_797b0cd046c5e999a7d5",
+        "radar_3cc4af73277b78dba5cb",
+        "radar_d220f272690d65287839",
+        "radar_2cab35da9717bbc7034b"
       ],
       "source_urls": [
         "https://cursor.com/blog/git-at-any-scale",
@@ -9453,7 +9753,10 @@
         "https://techcrunch.com/2026/12/26/study-finds-ai-chatbots-abandon-safe-medical-advice-when-users-push-back",
         "https://x.com/rohanpaul_ai/status/2135483752659001436",
         "https://www.exponentialview.co/p/solar-after-sunset",
-        "https://x.com/elonmusk/status/2137530157770404248"
+        "https://x.com/elonmusk/status/2137530157770404248",
+        "https://www.theverge.com/ai-artificial-intelligence/1061417/ai-security-hugging-face-openai-anthropic",
+        "https://the-decoder.com/bytedance-launches-seedworld-a-programmable-world-model-for-creating-interactive-4d-worlds",
+        "https://newsletter.pragmaticengineer.com/p/creating-your-own-luck-in-the-tech"
       ],
       "idea_ids": [],
       "promotion_reason": null,
@@ -9497,7 +9800,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-10",
-      "last_seen_issue": "2026-12-29",
+      "last_seen_issue": "2026-12-31",
       "evidence_item_ids": [
         "radar_74beaefafc0dc03054b5",
         "radar_c7c4a0d5f358d8045a6f",
@@ -9535,7 +9838,8 @@
         "radar_709c07c07ecacd03a8a8",
         "radar_77f2901811ff10318dba",
         "radar_8fd14cfa526d52f2b9d7",
-        "radar_59a21a53e71e9385b236"
+        "radar_59a21a53e71e9385b236",
+        "radar_a912e1908fd9ae5c5508"
       ],
       "source_urls": [
         "https://github.com/LMCache/LMCache/releases/tag/v0.5.3",
@@ -9573,7 +9877,8 @@
         "https://vllm.ai/blog/2026-12-14-radeon-attention",
         "https://www.together.ai/blog/zero-data-retention",
         "https://www.baseten.co/blog/inference-engineering-for-decision-models",
-        "https://labs.baseten.co/articles/running-multi-lora-rl-inference-at-scale"
+        "https://labs.baseten.co/articles/running-multi-lora-rl-inference-at-scale",
+        "https://rocm.blogs.amd.com/software-tools-optimization/di-octavekv-mi355x/README.html"
       ],
       "idea_ids": [],
       "promotion_reason": null,
@@ -9587,7 +9892,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-10",
-      "last_seen_issue": "2026-12-29",
+      "last_seen_issue": "2026-12-31",
       "evidence_item_ids": [
         "radar_9d893da9ce328cd7b0a4",
         "radar_645f121504240647deef",
@@ -9786,7 +10091,12 @@
         "radar_2083ba64e50e8c7ed72c",
         "radar_ad7f479fd654a7898a67",
         "radar_94a461b7c7e9c7361ed3",
-        "radar_e7cffae98b5c800c3175"
+        "radar_e7cffae98b5c800c3175",
+        "radar_d4e40ab9c1eef171b967",
+        "radar_de64f5903631df55af46",
+        "radar_52f34df6198601c825c0",
+        "radar_28a2198dff4544f97d67",
+        "radar_a40901201b0532bcf4ff"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.04439v1",
@@ -9986,7 +10296,12 @@
         "https://www.ithome.com/1/049/101.htm",
         "https://x.com/Khazix0918/status/2137783884465201645",
         "https://huggingface.co/inclusionAI/LLaDA3.0-Live",
-        "https://x.com/adocomplete/status/2137624631951688129"
+        "https://x.com/adocomplete/status/2137624631951688129",
+        "https://qwen.ai/blog?id=qwen-image-3.5",
+        "https://blog.google/innovation-and-ai/technology/safety-security/unauthorized-exfiltration-testing-environment",
+        "https://huggingface.co/inclusionAI/LLaDA3.0-Air-Preview",
+        "https://blog.redwoodresearch.org/p/could-chinese-ip-theft-destroy-the",
+        "https://x.com/Alibaba_Qwen/status/2138191457811054765"
       ],
       "idea_ids": [],
       "promotion_reason": null,
@@ -10062,7 +10377,7 @@
       ],
       "status": "temporary",
       "first_seen_issue": "2026-08-26",
-      "last_seen_issue": "2026-12-29",
+      "last_seen_issue": "2026-12-31",
       "evidence_item_ids": [
         "4b34f9662b88580eda4cb1ba",
         "fdc32646fe3fb206d2a3e5a3",
@@ -10084,7 +10399,8 @@
         "b6461bcceb9f7e948cecfd8b",
         "4ac34286a7792a971914978a",
         "cb6e84b88d7ac9c8c99fc1ab",
-        "9e5c456da923feb303ddf332"
+        "9e5c456da923feb303ddf332",
+        "8e90fce4a3bf39539e489867"
       ],
       "source_urls": [
         "https://arxiv.org/abs/2608.20053v1",
@@ -10107,14 +10423,16 @@
         "https://arxiv.org/abs/2610.39641v1",
         "https://arxiv.org/abs/2611.30776v1",
         "https://arxiv.org/abs/2611.32958v1",
-        "https://arxiv.org/abs/2612.34507v1"
+        "https://arxiv.org/abs/2612.34507v1",
+        "https://arxiv.org/abs/2612.46933v1"
       ],
       "idea_ids": [
         "idea_1938f7be7a00f26dd3a8",
         "idea_2bc392e9aad96722e96b",
         "idea_87ff9551e14eb096abcb",
         "idea_38800829feb89ee44be6",
-        "idea_40353f0ff8450ccf1e48"
+        "idea_40353f0ff8450ccf1e48",
+        "idea_f0ee7cbb833f8204b25a"
       ],
       "promotion_reason": null,
       "promotion_target": null

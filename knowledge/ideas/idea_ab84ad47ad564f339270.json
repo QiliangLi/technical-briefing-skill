@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "idea_id": "idea_ab84ad47ad564f339270",
+  "identity": {
+    "problem_key": "serial_per_location_retrieval_cost",
+    "mechanism_key": "one_shot_breadth_context_pack",
+    "target_key": "code_review_agent_token_efficiency"
+  },
+  "idea_type": "solution_concept",
+  "title": "审查与定位类任务开局一次装包：广度优先上下文加检索限轮替代逐位置串行检索",
+  "problem": "代码审查与定位类Agent逐位置串行检索，每轮只取一处证据，检索轮数与token随变更规模线性放大：OpenCodeReview基线慢3.0–7.3倍、每PR token多94.7%以上，而逐轮检索还破坏缓存前缀、推高物理成本。",
+  "hypothesis": "以diff锚点为根、开局一次把编辑处源码窗口、相关定义与调用点装入共享上下文，双视角并行取证并把补充检索限制在一轮，能在保持或提升检出质量（F1）的同时，把检索轮数、token与wall time压到远低于逐位置串行检索。",
+  "mechanism": "开局共享上下文包：一次装入编辑处源码窗口、相关定义与调用点；通用与场景双视角并行取证互不阻塞；补充检索限一轮且按锚点归位；证据包在同PR内复用，避免重复读取。",
+  "expected_effect": "提速3.0–7.3倍、每PR token少94.7%以上、AACR基准F1 33.02对28.81的量级；把该形态迁移到自有编码Agent的审查与定位上下文构建，等预算下质量不降。",
+  "topic_ids": [
+    "agent_acceleration"
+  ],
+  "status": "seed",
+  "evidence_for": [
+    {
+      "item_id": "16f930da8d18ffe58ff6a0ad",
+      "issue_date": "2026-12-31",
+      "source_urls": [
+        "https://arxiv.org/abs/2612.45092v1"
+      ],
+      "reason": "FlashCodeReview直接实测该机制：广度优先开局装包加补充检索限一轮，对OpenCodeReview提速3.0–7.3倍、每PR token少94.7%以上、AACR基准F1 33.02对28.81（F1绝对值仅31–48%、去掉场景代理后在一个基准上低于Claude Code基线）。"
+    },
+    {
+      "item_id": "521fb45f2cbd6ea0aa1cf6c1",
+      "issue_date": "2026-10-18",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.21073v1"
+      ],
+      "reason": "等预算下整文件选择胜过压缩与检索基线6.3pp且配对显著：修补须逐字复现被改行，而按相似度检索与压缩都破坏该前提——支持“开局宁可多装、少做逐轮取舍”的上下文形态（单轮补丁调用、仅Python基准）。"
+    },
+    {
+      "item_id": "8c4e6d80b1f1777a2b0c593c",
+      "issue_date": "2026-11-02",
+      "source_urls": [
+        "https://arxiv.org/abs/2610.34763v1"
+      ],
+      "reason": "物理成本核算显示预取检索执行成本低于按需搜索：禁用缓存时EAGER较grep每任务省46.3k token、调用少35.7%且质量非劣，而改写历史让更短提示反而更贵——为“一次装包优于逐轮检索”补上缓存物理成本侧依据（两个100任务异栈队列、能耗为代理值）。"
+    }
+  ],
+  "evidence_against": [],
+  "unknowns": [
+    "检出F1绝对值仍仅31–48%，场景代理依赖明显（去掉后一个基准低于Claude Code基线）",
+    "审查之外的编码任务（多轮修复、实现、重构）能否迁移未测",
+    "装包粒度（diff锚点窗口大小）与检出质量的剂量关系未公布",
+    "与生产前缀缓存的物理成本交互未报"
+  ],
+  "validation_plan": {
+    "mode": "benchmark",
+    "minimal_model": "在同一编码Agent的审查与定位任务集上配对比较：逐位置串行检索基线对开局一次装包加补充检索限一轮，报告同一套检出质量与成本指标。",
+    "inputs": [
+      "带缺陷标注的PR审查任务集与代码定位任务集",
+      "逐位置串行检索与装包两种上下文构建配置",
+      "逐轮token、检索轮数、wall time与前缀缓存命中计量"
+    ],
+    "baselines": [
+      "逐位置串行检索（OpenCodeReview式）",
+      "提示压缩基线",
+      "整文件选择（10-18式）"
+    ],
+    "metrics": [
+      "检出F1与误报率",
+      "每任务token与检索轮数",
+      "wall time与前缀缓存命中",
+      "每正确检出成本"
+    ],
+    "support_criteria": [
+      "token与轮数显著下降且F1不低于逐轮基线",
+      "收益在审查与定位两类任务同时成立"
+    ],
+    "reject_criteria": [
+      "F1下降超过容忍或收益依赖单一基准",
+      "计入缓存物理成本后装包不再便宜"
+    ],
+    "limitations": [
+      "审查与定位任务面，不含开放实现任务",
+      "单模型单harness结论不可外推",
+      "场景代理的构建成本未计入"
+    ],
+    "execution_status": "suggestion_only"
+  },
+  "first_seen_issue": "2026-10-18",
+  "last_updated_issue": "2026-12-31",
+  "decision_log": [
+    {
+      "event_id": "idea_decision_a4b5cf78583b8e29fe2d",
+      "issue_date": "2026-12-31",
+      "decision": "created",
+      "from_status": null,
+      "to_status": "seed",
+      "reason": "已发布证据给出明确问题（逐位置串行检索的轮数与token成本）与可检验机制（开局一次装包加检索限轮），并有等预算装包与预取成本两条同向旁证，建立方案概念Idea；当前没有执行任何仿真或实验。",
+      "evidence_item_ids": [
+        "16f930da8d18ffe58ff6a0ad",
+        "521fb45f2cbd6ea0aa1cf6c1",
+        "8c4e6d80b1f1777a2b0c593c"
+      ]
+    }
+  ]
+}
